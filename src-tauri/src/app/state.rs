@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use crate::app::lifecycle::{AppLifecycle, LifecycleSnapshot};
+use crate::db::service::MediaDatabaseService;
 use crate::errors::AppResult;
 use crate::player::engine::PlayerEngine;
 use crate::services::diagnostics::DiagnosticsService;
@@ -10,6 +11,7 @@ use crate::windows::WindowService;
 /// Central managed Tauri state owning core services and lifecycle coordination.
 pub struct AppState {
     diagnostics: Arc<DiagnosticsService>,
+    database: Arc<MediaDatabaseService>,
     windows: Arc<WindowService>,
     player: Arc<PlayerEngine>,
     lifecycle: AppLifecycle,
@@ -17,12 +19,21 @@ pub struct AppState {
 
 impl AppState {
     pub fn new() -> Self {
+        Self::new_with_database(Arc::new(MediaDatabaseService::new()))
+    }
+
+    pub fn new_in_memory() -> Self {
+        Self::new_with_database(Arc::new(MediaDatabaseService::new_in_memory()))
+    }
+
+    pub fn new_with_database(database: Arc<MediaDatabaseService>) -> Self {
         let diagnostics = Arc::new(DiagnosticsService::new());
         let windows = Arc::new(WindowService::new());
         let player = Arc::new(PlayerEngine::new());
 
         let services: Vec<Arc<dyn ManagedService>> = vec![
             Arc::clone(&diagnostics) as Arc<dyn ManagedService>,
+            Arc::clone(&database) as Arc<dyn ManagedService>,
             Arc::clone(&windows) as Arc<dyn ManagedService>,
         ];
 
@@ -30,6 +41,7 @@ impl AppState {
 
         Self {
             diagnostics,
+            database,
             windows,
             player,
             lifecycle,
@@ -64,6 +76,10 @@ impl AppState {
 
     pub fn diagnostics(&self) -> &Arc<DiagnosticsService> {
         &self.diagnostics
+    }
+
+    pub fn database(&self) -> &Arc<MediaDatabaseService> {
+        &self.database
     }
 
     pub fn windows(&self) -> &Arc<WindowService> {
@@ -130,23 +146,29 @@ mod tests {
 
     #[test]
     fn initializes_and_shuts_down_in_reverse_order() {
-        let state = AppState::new();
+        let state = AppState::new_with_database(Arc::new(MediaDatabaseService::new_in_memory()));
         let init_snap = state.initialize().expect("initial startup should succeed");
         assert_eq!(init_snap.phase, LifecyclePhase::Initialized);
-        assert_eq!(init_snap.initialized_services, vec!["diagnostics", "window"]);
-        assert_eq!(init_snap.active_service_count, 2);
+        assert_eq!(
+            init_snap.initialized_services,
+            vec!["diagnostics", "database", "window"]
+        );
+        assert_eq!(init_snap.active_service_count, 3);
         assert!(state.has_active_resources());
 
         let shut_snap = state.shutdown().expect("shutdown should succeed");
         assert_eq!(shut_snap.phase, LifecyclePhase::Shutdown);
-        assert_eq!(shut_snap.shutdown_order, vec!["window", "diagnostics"]);
+        assert_eq!(
+            shut_snap.shutdown_order,
+            vec!["window", "database", "diagnostics"]
+        );
         assert_eq!(shut_snap.active_service_count, 0);
         assert!(!state.has_active_resources());
     }
 
     #[test]
     fn duplicate_initialization_is_rejected() {
-        let state = AppState::new();
+        let state = AppState::new_with_database(Arc::new(MediaDatabaseService::new_in_memory()));
         state.initialize().expect("first init succeeds");
         let err = state.initialize().expect_err("duplicate init must fail");
         assert!(matches!(err, AppError::AlreadyInitialized(_)));
@@ -177,7 +199,7 @@ mod tests {
 
     #[test]
     fn shutdown_before_initialization_and_repeated_shutdown_are_safe() {
-        let state = AppState::new();
+        let state = AppState::new_with_database(Arc::new(MediaDatabaseService::new_in_memory()));
         let snap1 = state
             .shutdown()
             .expect("shutdown before init should be safe");
@@ -191,7 +213,7 @@ mod tests {
 
     #[test]
     fn blocks_state_and_service_access_after_shutdown() {
-        let state = AppState::new();
+        let state = AppState::new_with_database(Arc::new(MediaDatabaseService::new_in_memory()));
         state.initialize().expect("init succeeds");
         assert!(state.require_active().is_ok());
 

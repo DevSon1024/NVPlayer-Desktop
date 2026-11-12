@@ -135,7 +135,7 @@ mod tests {
 
     #[test]
     fn title_bar_theme_validates_arguments_and_blocks_after_shutdown() {
-        let state = AppState::new();
+        let state = AppState::new_in_memory();
         state.initialize().expect("init succeeds");
 
         let invalid = apply_title_bar_theme(&state, "neon", Some(false));
@@ -151,7 +151,7 @@ mod tests {
 
     #[test]
     fn video_bounds_validates_dimensions_and_blocks_after_shutdown() {
-        let state = AppState::new();
+        let state = AppState::new_in_memory();
         state.initialize().expect("init succeeds");
 
         let invalid = apply_video_bounds(

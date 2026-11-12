@@ -1,14 +1,26 @@
 pub mod app;
 pub mod commands;
+pub mod db;
 pub mod errors;
 pub mod player;
 pub mod services;
 pub mod windows;
 
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::Arc;
 use tauri::{Emitter, Manager};
 
 use app::state::AppState;
+use commands::database::{
+    db_backup_create, db_backup_restore, db_get_status, db_library_add_or_update,
+    db_library_clear_thumbnail_keys, db_library_get_all, db_library_get_recent, db_library_remove,
+    db_library_search, db_library_update_metadata, db_library_update_position,
+    db_library_update_thumbnail_key, db_playlist_add_files, db_playlist_add_items,
+    db_playlist_create, db_playlist_delete, db_playlist_get_all, db_playlist_get_details,
+    db_playlist_remove_item, db_playlist_rename, db_playlist_reorder_items, db_settings_export_json,
+    db_settings_get_all, db_settings_import_json, db_settings_reset, db_settings_set,
+    db_settings_set_all,
+};
 use commands::diagnostics::{
     app_get_info, app_get_logs, app_get_poc_video, app_get_security_state, app_ping,
     app_runtime_diagnostics,
@@ -83,8 +95,64 @@ pub fn run() {
 
             let status_handle = app.handle().clone();
             let fs_handle = app.handle().clone();
+            let db_for_events = Arc::clone(state.database());
+            let last_saved_pos_ms = Arc::new(AtomicI64::new(0));
+            let skip_poc_persist =
+                cfg!(debug_assertions) && std::env::var_os("NOSVED_POC_VIDEO").is_some();
+
             state.player().set_emitters(
                 Some(Arc::new(move |status| {
+                    if !skip_poc_persist {
+                        if let Some(ref current_file) = status.current_file {
+                            let has_meta = status.duration.is_some()
+                                || status.video_width.is_some()
+                                || status.video_height.is_some();
+                            let pos_to_save = match status.position {
+                                Some(pos) if pos > 1.0 => {
+                                    let now_ms = crate::db::current_epoch_millis();
+                                    let prev_ms = last_saved_pos_ms.load(Ordering::Relaxed);
+                                    let ended = matches!(
+                                        status.media_state,
+                                        crate::player::state::MediaPlaybackState::Ended
+                                    );
+                                    if now_ms - prev_ms > 4000 || status.paused || ended {
+                                        last_saved_pos_ms.store(now_ms, Ordering::Relaxed);
+                                        Some(pos)
+                                    } else {
+                                        None
+                                    }
+                                }
+                                _ => None,
+                            };
+
+                            if has_meta || pos_to_save.is_some() {
+                                let db_clone = Arc::clone(&db_for_events);
+                                let file_clone = current_file.clone();
+                                let dur = status.duration;
+                                let vw = status.video_width.map(i64::from);
+                                let vh = status.video_height.map(i64::from);
+                                tauri::async_runtime::spawn_blocking(move || {
+                                    if has_meta {
+                                        let _ = db_clone.add_or_update_media(
+                                            &file_clone,
+                                            Some(crate::db::AddOrUpdateMediaMetadata {
+                                                duration: dur,
+                                                video_width: vw,
+                                                video_height: vh,
+                                            }),
+                                        );
+                                    }
+                                    if let Some(pos) = pos_to_save {
+                                        let _ = db_clone.update_playback_position(
+                                            &file_clone,
+                                            pos,
+                                            dur,
+                                        );
+                                    }
+                                });
+                            }
+                        }
+                    }
                     let _ = status_handle.emit("player:playback-status-update", status);
                 })),
                 Some(Arc::new(move || {
@@ -144,6 +212,33 @@ pub fn run() {
             window_set_video_bounds,
             window_get_state,
             window_get_video_surface_status,
+            db_get_status,
+            db_library_get_all,
+            db_library_get_recent,
+            db_library_search,
+            db_library_add_or_update,
+            db_library_remove,
+            db_library_update_position,
+            db_library_update_metadata,
+            db_library_update_thumbnail_key,
+            db_library_clear_thumbnail_keys,
+            db_playlist_create,
+            db_playlist_rename,
+            db_playlist_delete,
+            db_playlist_get_all,
+            db_playlist_get_details,
+            db_playlist_add_items,
+            db_playlist_add_files,
+            db_playlist_remove_item,
+            db_playlist_reorder_items,
+            db_settings_get_all,
+            db_settings_set,
+            db_settings_set_all,
+            db_settings_reset,
+            db_settings_export_json,
+            db_settings_import_json,
+            db_backup_create,
+            db_backup_restore,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Nosved Player Desktop Tauri application");

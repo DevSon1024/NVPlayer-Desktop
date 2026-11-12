@@ -181,7 +181,7 @@ mod tests {
 
     #[test]
     fn rejects_invalid_log_limits_and_access_after_shutdown() {
-        let state = AppState::new();
+        let state = AppState::new_in_memory();
         assert!(matches!(
             query_logs(&state, Some(10)),
             Err(AppError::NotInitialized(_))

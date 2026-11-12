@@ -34,7 +34,7 @@ mod tests {
 
     #[test]
     fn path_validation_blocks_after_shutdown_and_rejects_bad_paths() {
-        let state = AppState::new();
+        let state = AppState::new_in_memory();
         state.initialize().expect("init succeeds");
         assert!(validate_local_path_syntax("   ", "filePath").is_err());
         assert!(validate_local_path_syntax("relative/movie.mp4", "filePath").is_err());
