@@ -40,6 +40,9 @@ export const App: React.FC = () => {
     settings,
     systemAccentColor,
     isIsolated,
+    tauriDiagnostics,
+    tauriPing,
+    handleTauriPingTest,
     handleUpdateSetting,
     handleResetSettings,
     handleClearThumbnailCache,
@@ -546,6 +549,9 @@ export const App: React.FC = () => {
               isFullscreen={isAppFullscreen || isPlayerFullscreen}
               systemAccentColor={systemAccentColor}
               onClearThumbnailCache={handleClearThumbnailCache}
+              tauriDiagnostics={tauriDiagnostics}
+              tauriPing={tauriPing}
+              onTestTauriPing={handleTauriPingTest}
             />
           )}
 

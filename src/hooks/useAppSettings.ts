@@ -6,6 +6,14 @@ import {
   serializeSettingsToRaw,
   applyThemeToDom,
 } from '../types/settings';
+import {
+  isTauriRuntime,
+  getTauriAppInfo,
+  getTauriRuntimeDiagnostics,
+  pingRustBackend,
+  TauriPingResponse,
+  TauriRuntimeDiagnostics,
+} from '../utils/tauriDiagnostics';
 
 export interface AppInfo {
   name: string;
@@ -31,8 +39,40 @@ export function useAppSettings() {
   } | null>(null);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [systemAccentColor, setSystemAccentColor] = useState<string | null>(null);
+  const [tauriDiagnostics, setTauriDiagnostics] = useState<TauriRuntimeDiagnostics | null>(null);
+  const [tauriPing, setTauriPing] = useState<TauriPingResponse | null>(null);
+
+  const handleTauriPingTest = useCallback(async (): Promise<TauriPingResponse | null> => {
+    if (!isTauriRuntime()) return null;
+    try {
+      const res = await pingRustBackend();
+      setTauriPing(res);
+      return res;
+    } catch (err) {
+      console.error('[useAppSettings] Tauri ping failed:', err);
+      return null;
+    }
+  }, []);
 
   useEffect(() => {
+    if (isTauriRuntime()) {
+      getTauriAppInfo()
+        .then((info) => {
+          if (info) setAppInfo(info);
+        })
+        .catch(console.error);
+      getTauriRuntimeDiagnostics()
+        .then((diag) => {
+          if (diag) setTauriDiagnostics(diag);
+        })
+        .catch(console.error);
+      pingRustBackend()
+        .then((ping) => {
+          if (ping) setTauriPing(ping);
+        })
+        .catch(console.error);
+    }
+
     if (!window.nosvedAPI) return;
 
     window.nosvedAPI.getAppInfo().then(setAppInfo).catch(console.error);
@@ -230,6 +270,9 @@ export function useAppSettings() {
     setSettings,
     systemAccentColor,
     isIsolated,
+    tauriDiagnostics,
+    tauriPing,
+    handleTauriPingTest,
     handleUpdateSetting,
     handleResetSettings,
     handleClearThumbnailCache,

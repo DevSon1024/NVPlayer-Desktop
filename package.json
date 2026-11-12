@@ -7,7 +7,9 @@
   "main": "dist-electron/main.js",
   "scripts": {
     "dev": "vite",
+    "dev:tauri": "vite --mode tauri",
     "build": "tsc --noEmit && vite build",
+    "build:tauri-frontend": "tsc --noEmit && vite build --mode tauri",
     "typecheck": "tsc --noEmit",
     "test": "node scripts/test-shell.mjs",
     "test:packaged": "node scripts/test-packaged-app.mjs",
@@ -15,7 +17,10 @@
     "dist": "npm run build && electron-builder",
     "dist:installer": "npm run build && electron-builder --win nsis",
     "dist:portable": "npm run build && electron-builder --win portable",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "tauri": "tauri",
+    "tauri:dev": "tauri dev",
+    "tauri:build": "tauri build"
   },
   "build": {
     "appId": "com.nosved.player",
@@ -61,6 +66,7 @@
     }
   },
   "dependencies": {
+    "@tauri-apps/api": "^2.12.4",
     "koffi": "^3.3.3",
     "lucide-react": "^1.55.0",
     "react": "^19.0.0",
@@ -68,6 +74,7 @@
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.3",
+    "@tauri-apps/cli": "^2.12.4",
     "@types/node": "^22.13.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",

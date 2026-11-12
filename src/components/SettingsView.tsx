@@ -24,6 +24,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import type { PlaybackStatus } from '../types/electron';
+import type { TauriPingResponse, TauriRuntimeDiagnostics } from '../utils/tauriDiagnostics';
 import {
   AppSettings,
   AVAILABLE_PALETTES,
@@ -43,6 +44,9 @@ interface SettingsViewProps {
   isFullscreen: boolean;
   systemAccentColor?: string | null;
   onClearThumbnailCache?: () => Promise<boolean>;
+  tauriDiagnostics?: TauriRuntimeDiagnostics | null;
+  tauriPing?: TauriPingResponse | null;
+  onTestTauriPing?: () => Promise<TauriPingResponse | null>;
 }
 
 type SettingsSection = 'appearance' | 'player' | 'engine' | 'subtitles' | 'backup' | 'diagnostics';
@@ -95,6 +99,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   isFullscreen,
   systemAccentColor,
   onClearThumbnailCache,
+  tauriDiagnostics,
+  tauriPing,
+  onTestTauriPing,
 }) => {
   const [activeSection, setActiveSection] = useState<SettingsSection>('appearance');
   const [feedbackMessage, setFeedbackMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -1114,6 +1121,48 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </div>
                 </div>
               </div>
+
+              {tauriDiagnostics && (
+                <div className="bg-surface border border-border rounded-xl p-4 flex flex-col gap-3 shadow-sm md:col-span-2 lg:col-span-3">
+                  <div className="flex items-center justify-between border-b border-border/50 pb-2">
+                    <div className="flex items-center gap-2 text-primary font-semibold text-xs">
+                      <Cpu size={16} />
+                      <span>Tauri 2 Rust Runtime</span>
+                    </div>
+                    {onTestTauriPing && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onTestTauriPing().catch(console.error);
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-primary-container text-on-primary-container text-[11px] font-semibold cursor-pointer border-none hover:opacity-90 transition-opacity"
+                      >
+                        Test Rust Ping
+                      </button>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-muted-foreground">Tauri Version</span>
+                      <span className="font-mono text-foreground font-medium text-[11px]">v{tauriDiagnostics.tauriVersion}</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-muted-foreground">Identifier</span>
+                      <span className="font-mono text-foreground font-medium text-[11px]">{tauriDiagnostics.identifier}</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-muted-foreground">Platform / Arch</span>
+                      <span className="font-mono text-foreground font-medium text-[11px]">{tauriDiagnostics.platform} / {tauriDiagnostics.arch}</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-muted-foreground">Rust IPC Ping</span>
+                      <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                        {tauriPing ? `${tauriPing.status} (${tauriPing.timestamp})` : 'Pending'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         )}
