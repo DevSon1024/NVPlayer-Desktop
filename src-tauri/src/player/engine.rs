@@ -28,6 +28,7 @@ struct EngineControlState {
 pub struct PlayerEngine {
     dll_override: Option<PathBuf>,
     resource_dir: Mutex<Option<PathBuf>>,
+    video_hwnd: Mutex<Option<isize>>,
     control: Mutex<EngineControlState>,
     handle_slot: Arc<Mutex<Option<MpvHandle>>>,
     playback_status: Arc<Mutex<PlaybackStatus>>,
@@ -44,6 +45,7 @@ impl PlayerEngine {
         Self {
             dll_override,
             resource_dir: Mutex::new(resource_dir),
+            video_hwnd: Mutex::new(None),
             control: Mutex::new(EngineControlState {
                 lifecycle: PlayerLifecycleState::Uninitialized,
                 api_version: None,
@@ -62,6 +64,16 @@ impl PlayerEngine {
         if let Ok(mut guard) = self.resource_dir.lock() {
             *guard = Some(dir);
         }
+    }
+
+    pub fn set_video_window_hwnd(&self, hwnd: Option<isize>) {
+        if let Ok(mut guard) = self.video_hwnd.lock() {
+            *guard = hwnd.filter(|h| *h != 0);
+        }
+    }
+
+    pub fn video_window_hwnd(&self) -> Option<isize> {
+        self.video_hwnd.lock().ok().and_then(|g| *g)
     }
 
     pub fn set_emitters(
@@ -232,9 +244,13 @@ impl PlayerEngine {
             let api_ver = lib.client_api_version()?;
             let mut handle = MpvHandle::create(lib)?;
 
-            // Phase 03: Headless/diagnostic vo=null & ao=null when requested or no Win32 HWND yet.
-            let _ = headless;
-            handle.set_property_string("vo", "null")?;
+            let hwnd = if headless { None } else { self.video_window_hwnd() };
+            if let Some(wid) = hwnd {
+                handle.set_property_string("wid", &wid.to_string())?;
+                handle.set_property_string("vo", "gpu")?;
+            } else {
+                handle.set_property_string("vo", "null")?;
+            }
             if headless {
                 let _ = handle.set_property_string("ao", "null");
             }
@@ -1225,6 +1241,132 @@ mod tests {
         );
         assert!(engine.initialize_with_headless(true).is_err());
         assert_eq!(engine.get_status().state, PlayerLifecycleState::Failed);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn attaches_win32_child_hwnd_with_vo_gpu_and_falls_back_to_vo_null() {
+        use crate::windows::video_surface::NativeVideoSurface;
+        use crate::windows::WindowSurfaceBounds;
+        use std::ptr::{null, null_mut};
+        use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+        use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            CreateWindowExW, DefWindowProcW, DestroyWindow, RegisterClassW, WS_OVERLAPPEDWINDOW,
+            WNDCLASSW,
+        };
+
+        unsafe extern "system" fn test_proc(
+            hwnd: HWND,
+            msg: u32,
+            wparam: WPARAM,
+            lparam: LPARAM,
+        ) -> LRESULT {
+            DefWindowProcW(hwnd, msg, wparam, lparam)
+        }
+
+        // 1. Without HWND, initialize(false) falls back safely to vo=null.
+        let engine_no_hwnd = PlayerEngine::new();
+        engine_no_hwnd
+            .initialize_with_headless(false)
+            .expect("init without hwnd falls back cleanly");
+        assert_eq!(
+            engine_no_hwnd.get_property_string("vo").unwrap().as_deref(),
+            Some("null")
+        );
+        engine_no_hwnd.shutdown_engine().unwrap();
+
+        // 2. With live child HWND, initialize(false) configures wid and vo=gpu.
+        let parent = unsafe {
+            let cls: Vec<u16> = "NosvedEngineTestHost\0".encode_utf16().collect();
+            let ttl: Vec<u16> = "NosvedEngineTest\0".encode_utf16().collect();
+            let h_inst = GetModuleHandleW(null());
+            let wc = WNDCLASSW {
+                style: 0,
+                lpfnWndProc: Some(test_proc),
+                cbClsExtra: 0,
+                cbWndExtra: 0,
+                hInstance: h_inst,
+                hIcon: null_mut(),
+                hCursor: null_mut(),
+                hbrBackground: null_mut(),
+                lpszMenuName: null(),
+                lpszClassName: cls.as_ptr(),
+            };
+            let _ = RegisterClassW(&wc);
+            CreateWindowExW(
+                0,
+                cls.as_ptr(),
+                ttl.as_ptr(),
+                WS_OVERLAPPEDWINDOW,
+                0,
+                0,
+                640,
+                480,
+                null_mut(),
+                null_mut(),
+                h_inst,
+                null(),
+            ) as isize
+        };
+        assert_ne!(parent, 0);
+
+        let mut surface = NativeVideoSurface::new();
+        let child_hwnd = surface.create(parent).expect("create child surface");
+        surface
+            .apply_bounds(WindowSurfaceBounds {
+                x: 0,
+                y: 0,
+                width: 640,
+                height: 360,
+                visible: true,
+            })
+            .expect("apply bounds");
+
+        let temp_dir = std::env::temp_dir().join(format!("nv_phase4_test_{}", std::process::id()));
+        let _ = fs::create_dir_all(&temp_dir);
+        let valid_avi = temp_dir.join("phase4_surface.avi");
+        write_synthetic_avi(&valid_avi);
+
+        let engine = PlayerEngine::new();
+        engine.set_video_window_hwnd(Some(child_hwnd));
+        engine
+            .initialize_with_headless(false)
+            .expect("init with child HWND succeeds");
+
+        assert_eq!(
+            engine.get_property_string("wid").unwrap().as_deref(),
+            Some(child_hwnd.to_string().as_str())
+        );
+        assert_eq!(
+            engine.get_property_string("vo").unwrap().as_deref(),
+            Some("gpu")
+        );
+
+        engine
+            .load_media(&valid_avi.to_string_lossy())
+            .expect("load synthetic avi into vo=gpu surface");
+        let loaded = wait_until(Duration::from_secs(3), || {
+            engine
+                .get_playback_status()
+                .map(|s| {
+                    matches!(
+                        s.media_state,
+                        MediaPlaybackState::Playing | MediaPlaybackState::Paused
+                    )
+                })
+                .unwrap_or(false)
+        });
+        assert!(loaded, "vo=gpu playback should load cleanly on child HWND");
+
+        // Shutdown player BEFORE destroying child surface & parent HWND.
+        engine.shutdown_engine().expect("engine shutdown succeeds");
+        engine.set_video_window_hwnd(None);
+        surface.destroy();
+        unsafe {
+            DestroyWindow(parent as HWND);
+        }
+        let _ = fs::remove_dir_all(&temp_dir);
     }
 }
 

@@ -41,8 +41,10 @@ impl AppState {
     }
 
     pub fn shutdown(&self) -> AppResult<LifecycleSnapshot> {
-        // Tear down native libmpv player BEFORE window and diagnostics services.
+        // Tear down native libmpv player BEFORE window and diagnostics services so libmpv
+        // releases the Win32 video child HWND prior to DestroyWindow.
         let player_res = self.player.shutdown_engine();
+        self.player.set_video_window_hwnd(None);
         let lifecycle_res = self.lifecycle.shutdown();
         player_res?;
         lifecycle_res

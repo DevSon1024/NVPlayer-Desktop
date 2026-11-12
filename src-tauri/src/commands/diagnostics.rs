@@ -145,6 +145,19 @@ pub fn app_get_logs(
     query_logs(&state, limit)
 }
 
+#[tauri::command]
+pub fn app_get_poc_video(state: State<'_, AppState>) -> AppResult<Option<String>> {
+    state.require_active()?;
+    if cfg!(debug_assertions) {
+        Ok(std::env::var("NOSVED_POC_VIDEO")
+            .ok()
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty()))
+    } else {
+        Ok(None)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

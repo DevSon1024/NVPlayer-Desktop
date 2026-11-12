@@ -1,9 +1,22 @@
+use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::app::state::AppState;
 use crate::errors::{AppError, AppResult};
 use crate::services::diagnostics::LogLevel;
 use crate::windows::{TitleBarThemeMode, WindowStateSnapshot, WindowSurfaceBounds};
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct VideoSurfaceInfo {
+    pub attached: bool,
+    pub valid: bool,
+    pub visible: bool,
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+}
 
 pub fn apply_fullscreen_state(
     app: &AppHandle,
@@ -99,6 +112,21 @@ pub fn window_set_video_bounds(
 pub fn window_get_state(state: State<'_, AppState>) -> AppResult<WindowStateSnapshot> {
     state.require_active()?;
     state.windows().snapshot()
+}
+
+#[tauri::command]
+pub fn window_get_video_surface_status(state: State<'_, AppState>) -> AppResult<VideoSurfaceInfo> {
+    state.require_active()?;
+    let st = state.windows().video_surface_status()?;
+    Ok(VideoSurfaceInfo {
+        attached: st.hwnd != 0,
+        valid: st.valid,
+        visible: st.visible,
+        x: st.x,
+        y: st.y,
+        width: st.width,
+        height: st.height,
+    })
 }
 
 #[cfg(test)]

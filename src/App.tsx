@@ -1,5 +1,8 @@
 import React, { useEffect, useState } from 'react';
+import { invoke } from '@tauri-apps/api/core';
 import { ArrowLeft } from 'lucide-react';
+import { TauriVideoSurfacePoc } from './components/TauriVideoSurfacePoc';
+import { isTauriRuntime } from './utils/tauriDiagnostics';
 import { Navbar, TabType } from './components/Navbar';
 import { PlayerView } from './components/PlayerView';
 import { HomeView } from './components/HomeView';
@@ -24,7 +27,7 @@ import { usePlaylists } from './hooks/usePlaylists';
 
 const FULLSCREEN_SHORTCUT_KEY = 'KeyF';
 
-export const App: React.FC = () => {
+const MainApp: React.FC = () => {
   const [activeTab, setActiveTab] = useState<TabType>('home');
   const [previousTab, setPreviousTab] = useState<TabType>('home');
 
@@ -626,6 +629,37 @@ export const App: React.FC = () => {
       </main>
     </div>
   );
+};
+
+export const App: React.FC = () => {
+  const [pocVideoPath, setPocVideoPath] = useState<string | null>(() => {
+    if (!isTauriRuntime()) return null;
+    const params = new URLSearchParams(window.location.search);
+    const explicit = params.get('pocVideo');
+    if (explicit !== null) return explicit;
+    return params.get('poc') === 'video' ? '' : null;
+  });
+
+  useEffect(() => {
+    if (!isTauriRuntime() || pocVideoPath !== null) return;
+    let active = true;
+    invoke<string | null>('app_get_poc_video')
+      .then((val) => {
+        if (active && typeof val === 'string' && val.trim().length > 0) {
+          setPocVideoPath(val.trim());
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [pocVideoPath]);
+
+  if (isTauriRuntime() && pocVideoPath !== null) {
+    return <TauriVideoSurfacePoc initialVideoPath={pocVideoPath} />;
+  }
+
+  return <MainApp />;
 };
 
 export default App;

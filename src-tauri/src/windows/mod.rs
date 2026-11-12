@@ -2,8 +2,11 @@ use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
+pub mod video_surface;
+
 use crate::errors::{AppError, AppResult};
 use crate::services::ManagedService;
+use video_surface::{NativeSurfaceStatus, NativeVideoSurface};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -50,6 +53,11 @@ impl Default for WindowSurfaceBounds {
 
 impl WindowSurfaceBounds {
     pub fn validate(self) -> AppResult<Self> {
+        if !(-32768..=32768).contains(&self.x) || !(-32768..=32768).contains(&self.y) {
+            return Err(AppError::ValidationFailed(
+                "Window surface coordinates exceed supported desktop virtual bounds".to_string(),
+            ));
+        }
         if self.width > 16384 || self.height > 16384 {
             return Err(AppError::ValidationFailed(
                 "Window surface bounds exceed supported display dimensions".to_string(),
@@ -68,6 +76,7 @@ pub struct WindowStateSnapshot {
     pub overlay_visible: bool,
     pub cursor_tracker_active: bool,
     pub video_bounds: WindowSurfaceBounds,
+    pub video_surface_attached: bool,
 }
 
 #[derive(Debug)]
@@ -78,6 +87,8 @@ struct WindowInnerState {
     overlay_visible: bool,
     cursor_tracker_active: bool,
     video_bounds: WindowSurfaceBounds,
+    minimized: bool,
+    video_surface: NativeVideoSurface,
 }
 
 impl Default for WindowInnerState {
@@ -89,6 +100,8 @@ impl Default for WindowInnerState {
             overlay_visible: false,
             cursor_tracker_active: false,
             video_bounds: WindowSurfaceBounds::default(),
+            minimized: false,
+            video_surface: NativeVideoSurface::new(),
         }
     }
 }
@@ -121,6 +134,7 @@ impl WindowService {
             overlay_visible: guard.overlay_visible,
             cursor_tracker_active: guard.cursor_tracker_active,
             video_bounds: guard.video_bounds,
+            video_surface_attached: guard.video_surface.is_valid(),
         })
     }
 
@@ -162,6 +176,64 @@ impl WindowService {
         Ok(guard.title_bar_theme)
     }
 
+    pub fn create_video_surface(&self, parent_hwnd: isize) -> AppResult<isize> {
+        self.ensure_active()?;
+        let mut guard = self
+            .inner
+            .lock()
+            .map_err(|_| AppError::Internal("WindowService mutex poisoned".to_string()))?;
+        guard.video_surface.create(parent_hwnd)
+    }
+
+    pub fn video_hwnd(&self) -> isize {
+        self.inner
+            .lock()
+            .map(|guard| guard.video_surface.hwnd())
+            .unwrap_or(0)
+    }
+
+    pub fn set_minimized(&self, minimized: bool) -> AppResult<bool> {
+        self.ensure_active()?;
+        let mut guard = self
+            .inner
+            .lock()
+            .map_err(|_| AppError::Internal("WindowService mutex poisoned".to_string()))?;
+        guard.minimized = minimized;
+        if guard.video_surface.is_valid() {
+            let _ = guard.video_surface.set_visible(!minimized);
+        }
+        Ok(guard.minimized)
+    }
+
+    pub fn set_video_visible(&self, visible: bool) -> AppResult<bool> {
+        self.ensure_active()?;
+        let mut guard = self
+            .inner
+            .lock()
+            .map_err(|_| AppError::Internal("WindowService mutex poisoned".to_string()))?;
+        if guard.minimized && visible {
+            return guard.video_surface.set_visible(false);
+        }
+        guard.video_surface.set_visible(visible)
+    }
+
+    pub fn video_surface_status(&self) -> AppResult<NativeSurfaceStatus> {
+        self.ensure_active()?;
+        let guard = self
+            .inner
+            .lock()
+            .map_err(|_| AppError::Internal("WindowService mutex poisoned".to_string()))?;
+        Ok(guard.video_surface.status())
+    }
+
+    pub fn destroy_video_surface(&self) -> bool {
+        if let Ok(mut guard) = self.inner.lock() {
+            guard.video_surface.destroy()
+        } else {
+            false
+        }
+    }
+
     pub fn set_video_bounds(&self, bounds: WindowSurfaceBounds) -> AppResult<WindowSurfaceBounds> {
         self.ensure_active()?;
         let validated = bounds.validate()?;
@@ -170,6 +242,19 @@ impl WindowService {
             .lock()
             .map_err(|_| AppError::Internal("WindowService mutex poisoned".to_string()))?;
         guard.video_bounds = validated;
+
+        if guard.video_surface.is_valid() {
+            let effective = if guard.minimized {
+                WindowSurfaceBounds {
+                    visible: false,
+                    ..validated
+                }
+            } else {
+                validated
+            };
+            guard.video_surface.apply_bounds(effective)?;
+        }
+
         Ok(guard.video_bounds)
     }
 
@@ -207,19 +292,20 @@ impl ManagedService for WindowService {
     }
 
     fn shutdown(&self) -> AppResult<()> {
-        if self.active.swap(false, Ordering::SeqCst) {
-            if let Ok(mut guard) = self.inner.lock() {
-                guard.cursor_tracker_active = false;
-                guard.overlay_visible = false;
-                guard.video_bounds.visible = false;
-                guard.is_fullscreen = false;
-            }
+        let _was_active = self.active.swap(false, Ordering::SeqCst);
+        if let Ok(mut guard) = self.inner.lock() {
+            guard.cursor_tracker_active = false;
+            guard.overlay_visible = false;
+            guard.video_bounds.visible = false;
+            guard.is_fullscreen = false;
+            guard.minimized = false;
+            let _ = guard.video_surface.destroy();
         }
         Ok(())
     }
 
     fn is_active(&self) -> bool {
-        self.active.load(Ordering::SeqCst)
+        self.active.load(Ordering::SeqCst) || self.video_hwnd() != 0
     }
 }
 
@@ -253,6 +339,112 @@ mod tests {
             svc.set_video_bounds(bad),
             Err(AppError::ValidationFailed(_))
         ));
+
+        let bad_coord = WindowSurfaceBounds {
+            x: 99999,
+            y: 0,
+            width: 100,
+            height: 100,
+            visible: true,
+        };
+        assert!(matches!(
+            svc.set_video_bounds(bad_coord),
+            Err(AppError::ValidationFailed(_))
+        ));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn window_service_manages_video_surface_bounds_minimize_and_shutdown() {
+        use std::ptr::{null, null_mut};
+        use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+        use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            CreateWindowExW, DefWindowProcW, DestroyWindow, RegisterClassW, WS_OVERLAPPEDWINDOW,
+            WNDCLASSW,
+        };
+
+        unsafe extern "system" fn svc_wnd_proc(
+            hwnd: HWND,
+            msg: u32,
+            wparam: WPARAM,
+            lparam: LPARAM,
+        ) -> LRESULT {
+            DefWindowProcW(hwnd, msg, wparam, lparam)
+        }
+
+        let parent = unsafe {
+            let cls: Vec<u16> = "NosvedSvcTestParent\0".encode_utf16().collect();
+            let ttl: Vec<u16> = "NosvedSvcTest\0".encode_utf16().collect();
+            let h_inst = GetModuleHandleW(null());
+            let wc = WNDCLASSW {
+                style: 0,
+                lpfnWndProc: Some(svc_wnd_proc),
+                cbClsExtra: 0,
+                cbWndExtra: 0,
+                hInstance: h_inst,
+                hIcon: null_mut(),
+                hCursor: null_mut(),
+                hbrBackground: null_mut(),
+                lpszMenuName: null(),
+                lpszClassName: cls.as_ptr(),
+            };
+            let _ = RegisterClassW(&wc);
+            CreateWindowExW(
+                0,
+                cls.as_ptr(),
+                ttl.as_ptr(),
+                WS_OVERLAPPEDWINDOW,
+                0,
+                0,
+                1280,
+                720,
+                null_mut(),
+                null_mut(),
+                h_inst,
+                null(),
+            ) as isize
+        };
+        assert_ne!(parent, 0);
+
+        let svc = WindowService::new();
+        svc.initialize().expect("init succeeds");
+        let child = svc.create_video_surface(parent).expect("attach surface succeeds");
+        assert_eq!(svc.video_hwnd(), child);
+
+        svc.set_video_bounds(WindowSurfaceBounds {
+            x: 0,
+            y: 40,
+            width: 1280,
+            height: 600,
+            visible: true,
+        })
+        .expect("set bounds succeeds");
+        assert!(svc.video_surface_status().unwrap().visible);
+
+        // Minimizing hides child HWND; restore re-shows it.
+        svc.set_minimized(true).expect("minimize succeeds");
+        assert!(!svc.video_surface_status().unwrap().visible);
+        svc.set_minimized(false).expect("restore succeeds");
+        assert!(svc.video_surface_status().unwrap().visible);
+
+        // Fullscreen state toggle + restore preserves valid attached surface.
+        assert!(svc.set_fullscreen(true).unwrap());
+        svc.set_video_bounds(WindowSurfaceBounds {
+            x: 0,
+            y: 0,
+            width: 1920,
+            height: 1080,
+            visible: true,
+        })
+        .unwrap();
+        assert!(!svc.set_fullscreen(false).unwrap());
+
+        svc.shutdown().expect("shutdown succeeds");
+        assert_eq!(svc.video_hwnd(), 0);
+        unsafe {
+            DestroyWindow(parent as HWND);
+        }
     }
 }
 

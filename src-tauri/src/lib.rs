@@ -10,7 +10,8 @@ use tauri::{Emitter, Manager};
 
 use app::state::AppState;
 use commands::diagnostics::{
-    app_get_info, app_get_logs, app_get_security_state, app_ping, app_runtime_diagnostics,
+    app_get_info, app_get_logs, app_get_poc_video, app_get_security_state, app_ping,
+    app_runtime_diagnostics,
 };
 use commands::lifecycle::{
     app_get_lifecycle_status, app_initialize, app_shutdown, app_validate_path,
@@ -25,8 +26,8 @@ use commands::player::{
     player_set_volume, player_shutdown, player_toggle_mute, player_toggle_pause,
 };
 use commands::window::{
-    window_get_state, window_is_fullscreen, window_set_fullscreen, window_set_title_bar_theme,
-    window_set_video_bounds, window_toggle_fullscreen,
+    window_get_state, window_get_video_surface_status, window_is_fullscreen, window_set_fullscreen,
+    window_set_title_bar_theme, window_set_video_bounds, window_toggle_fullscreen,
 };
 use services::diagnostics::LogLevel;
 
@@ -43,6 +44,41 @@ pub fn run() {
 
             if let Ok(res_dir) = app.path().resource_dir() {
                 state.player().set_resource_dir(res_dir);
+            }
+
+            #[cfg(windows)]
+            if let Some(main_win) = app.get_webview_window("main") {
+                match main_win.hwnd() {
+                    Ok(raw_hwnd) => {
+                        let parent_hwnd = raw_hwnd.0 as isize;
+                        match state.windows().create_video_surface(parent_hwnd) {
+                            Ok(child_hwnd) => {
+                                state.player().set_video_window_hwnd(Some(child_hwnd));
+                                state.diagnostics().record(
+                                    LogLevel::Info,
+                                    "window",
+                                    format!(
+                                        "Native video child surface attached (parent={parent_hwnd}, child={child_hwnd})"
+                                    ),
+                                );
+                            }
+                            Err(err) => {
+                                state.diagnostics().record(
+                                    LogLevel::Error,
+                                    "window",
+                                    format!("Failed to attach native video surface: {err}"),
+                                );
+                            }
+                        }
+                    }
+                    Err(err) => {
+                        state.diagnostics().record(
+                            LogLevel::Error,
+                            "window",
+                            format!("Failed to resolve main window HWND: {err}"),
+                        );
+                    }
+                }
             }
 
             let status_handle = app.handle().clone();
@@ -69,6 +105,7 @@ pub fn run() {
             app_get_security_state,
             app_runtime_diagnostics,
             app_get_logs,
+            app_get_poc_video,
             app_test_native_mpv,
             app_initialize,
             app_shutdown,
@@ -106,6 +143,7 @@ pub fn run() {
             window_set_title_bar_theme,
             window_set_video_bounds,
             window_get_state,
+            window_get_video_surface_status,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Nosved Player Desktop Tauri application");
@@ -126,6 +164,43 @@ pub fn run() {
                         format!("Blocked window close while active resources failed teardown: {err}"),
                     );
                 }
+            }
+        }
+        tauri::RunEvent::WindowEvent {
+            label,
+            event: tauri::WindowEvent::Resized(size),
+            ..
+        } if label == "main" => {
+            let state = app_handle.state::<AppState>();
+            let is_min = size.width == 0
+                || size.height == 0
+                || app_handle
+                    .get_webview_window("main")
+                    .and_then(|w| w.is_minimized().ok())
+                    .unwrap_or(false);
+            let _ = state.windows().set_minimized(is_min);
+        }
+        tauri::RunEvent::WindowEvent {
+            label,
+            event: tauri::WindowEvent::ScaleFactorChanged { scale_factor, .. },
+            ..
+        } if label == "main" => {
+            let state = app_handle.state::<AppState>();
+            state.diagnostics().record(
+                LogLevel::Info,
+                "window",
+                format!("Display scale factor changed to {scale_factor}"),
+            );
+            let _ = app_handle.emit("window:scale-factor-changed", scale_factor);
+        }
+        tauri::RunEvent::WindowEvent {
+            label,
+            event: tauri::WindowEvent::Destroyed,
+            ..
+        } if label == "main" => {
+            let state = app_handle.state::<AppState>();
+            if state.has_active_resources() {
+                let _ = state.shutdown();
             }
         }
         tauri::RunEvent::ExitRequested { api, .. } => {
