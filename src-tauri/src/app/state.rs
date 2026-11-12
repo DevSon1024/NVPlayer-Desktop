@@ -1,0 +1,201 @@
+use std::sync::Arc;
+
+use crate::app::lifecycle::{AppLifecycle, LifecycleSnapshot};
+use crate::errors::AppResult;
+use crate::services::diagnostics::DiagnosticsService;
+use crate::services::ManagedService;
+use crate::windows::WindowService;
+
+/// Central managed Tauri state owning core services and lifecycle coordination.
+pub struct AppState {
+    diagnostics: Arc<DiagnosticsService>,
+    windows: Arc<WindowService>,
+    lifecycle: AppLifecycle,
+}
+
+impl AppState {
+    pub fn new() -> Self {
+        let diagnostics = Arc::new(DiagnosticsService::new());
+        let windows = Arc::new(WindowService::new());
+
+        let services: Vec<Arc<dyn ManagedService>> = vec![
+            Arc::clone(&diagnostics) as Arc<dyn ManagedService>,
+            Arc::clone(&windows) as Arc<dyn ManagedService>,
+        ];
+
+        let lifecycle = AppLifecycle::new(services, Some(Arc::clone(&diagnostics)));
+
+        Self {
+            diagnostics,
+            windows,
+            lifecycle,
+        }
+    }
+
+    pub fn initialize(&self) -> AppResult<LifecycleSnapshot> {
+        self.lifecycle.initialize()
+    }
+
+    pub fn shutdown(&self) -> AppResult<LifecycleSnapshot> {
+        self.lifecycle.shutdown()
+    }
+
+    pub fn lifecycle_snapshot(&self) -> AppResult<LifecycleSnapshot> {
+        self.lifecycle.snapshot()
+    }
+
+    pub fn require_active(&self) -> AppResult<()> {
+        self.lifecycle.require_active()
+    }
+
+    pub fn has_active_resources(&self) -> bool {
+        self.lifecycle.has_active_resources()
+    }
+
+    pub fn diagnostics(&self) -> &Arc<DiagnosticsService> {
+        &self.diagnostics
+    }
+
+    pub fn windows(&self) -> &Arc<WindowService> {
+        &self.windows
+    }
+}
+
+impl Default for AppState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::lifecycle::LifecyclePhase;
+    use crate::errors::AppError;
+    use crate::windows::TitleBarThemeMode;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    struct MockService {
+        name: &'static str,
+        fail_init: bool,
+        active: AtomicBool,
+    }
+
+    impl MockService {
+        fn new(name: &'static str, fail_init: bool) -> Self {
+            Self {
+                name,
+                fail_init,
+                active: AtomicBool::new(false),
+            }
+        }
+    }
+
+    impl ManagedService for MockService {
+        fn name(&self) -> &'static str {
+            self.name
+        }
+
+        fn initialize(&self) -> AppResult<()> {
+            if self.fail_init {
+                return Err(AppError::Internal("simulated init failure".to_string()));
+            }
+            self.active.store(true, Ordering::SeqCst);
+            Ok(())
+        }
+
+        fn shutdown(&self) -> AppResult<()> {
+            self.active.store(false, Ordering::SeqCst);
+            Ok(())
+        }
+
+        fn is_active(&self) -> bool {
+            self.active.load(Ordering::SeqCst)
+        }
+    }
+
+    #[test]
+    fn initializes_and_shuts_down_in_reverse_order() {
+        let state = AppState::new();
+        let init_snap = state.initialize().expect("initial startup should succeed");
+        assert_eq!(init_snap.phase, LifecyclePhase::Initialized);
+        assert_eq!(init_snap.initialized_services, vec!["diagnostics", "window"]);
+        assert_eq!(init_snap.active_service_count, 2);
+        assert!(state.has_active_resources());
+
+        let shut_snap = state.shutdown().expect("shutdown should succeed");
+        assert_eq!(shut_snap.phase, LifecyclePhase::Shutdown);
+        assert_eq!(shut_snap.shutdown_order, vec!["window", "diagnostics"]);
+        assert_eq!(shut_snap.active_service_count, 0);
+        assert!(!state.has_active_resources());
+    }
+
+    #[test]
+    fn duplicate_initialization_is_rejected() {
+        let state = AppState::new();
+        state.initialize().expect("first init succeeds");
+        let err = state.initialize().expect_err("duplicate init must fail");
+        assert!(matches!(err, AppError::AlreadyInitialized(_)));
+        state.shutdown().expect("cleanup succeeds");
+    }
+
+    #[test]
+    fn partial_initialization_failure_rolls_back_started_services() {
+        let first = Arc::new(MockService::new("first", false));
+        let second = Arc::new(MockService::new("second", true));
+        let lifecycle = AppLifecycle::new(
+            vec![
+                Arc::clone(&first) as Arc<dyn ManagedService>,
+                Arc::clone(&second) as Arc<dyn ManagedService>,
+            ],
+            None,
+        );
+
+        let err = lifecycle
+            .initialize()
+            .expect_err("second service failure must fail initialization");
+        assert!(matches!(err, AppError::InitializationFailed { .. }));
+        assert!(!first.is_active(), "first service must be rolled back");
+        assert!(!second.is_active());
+        assert_eq!(lifecycle.phase().unwrap(), LifecyclePhase::Failed);
+        assert_eq!(lifecycle.snapshot().unwrap().shutdown_order, vec!["first"]);
+    }
+
+    #[test]
+    fn shutdown_before_initialization_and_repeated_shutdown_are_safe() {
+        let state = AppState::new();
+        let snap1 = state
+            .shutdown()
+            .expect("shutdown before init should be safe");
+        assert_eq!(snap1.phase, LifecyclePhase::Shutdown);
+        assert!(!state.has_active_resources());
+
+        let snap2 = state.shutdown().expect("repeated shutdown should be safe");
+        assert_eq!(snap2.phase, LifecyclePhase::Shutdown);
+        assert_eq!(snap2.active_service_count, 0);
+    }
+
+    #[test]
+    fn blocks_state_and_service_access_after_shutdown() {
+        let state = AppState::new();
+        state.initialize().expect("init succeeds");
+        assert!(state.require_active().is_ok());
+
+        state
+            .windows()
+            .set_title_bar_theme(TitleBarThemeMode::Dark, true)
+            .expect("active window service works");
+
+        state.shutdown().expect("shutdown succeeds");
+
+        assert!(matches!(
+            state.require_active(),
+            Err(AppError::AlreadyShutdown(_))
+        ));
+        assert!(matches!(
+            state.windows().is_fullscreen(),
+            Err(AppError::NotInitialized(_))
+        ));
+    }
+}
+

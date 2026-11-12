@@ -1,0 +1,160 @@
+use tauri::{AppHandle, Emitter, Manager, State};
+
+use crate::app::state::AppState;
+use crate::errors::{AppError, AppResult};
+use crate::services::diagnostics::LogLevel;
+use crate::windows::{TitleBarThemeMode, WindowStateSnapshot, WindowSurfaceBounds};
+
+pub fn apply_fullscreen_state(
+    app: &AppHandle,
+    state: &AppState,
+    fullscreen: bool,
+) -> AppResult<bool> {
+    state.require_active()?;
+    let win = app
+        .get_webview_window("main")
+        .ok_or_else(|| AppError::WindowUnavailable("Main window not found".to_string()))?;
+
+    win.set_fullscreen(fullscreen)
+        .map_err(|err| AppError::Internal(format!("Failed to set fullscreen: {err}")))?;
+
+    let updated = state.windows().set_fullscreen(fullscreen)?;
+    state.diagnostics().record(
+        LogLevel::Info,
+        "window",
+        format!("Fullscreen updated to {updated}"),
+    );
+    let _ = app.emit("window:fullscreen-change", updated);
+    Ok(updated)
+}
+
+pub fn apply_title_bar_theme(
+    state: &AppState,
+    theme_mode: &str,
+    is_amoled: Option<bool>,
+) -> AppResult<TitleBarThemeMode> {
+    state.require_active()?;
+    let parsed = TitleBarThemeMode::parse(theme_mode)?;
+    let amoled = is_amoled.unwrap_or(false);
+    let updated = state.windows().set_title_bar_theme(parsed, amoled)?;
+    state.diagnostics().record(
+        LogLevel::Info,
+        "window",
+        format!("Title bar theme updated: {updated:?} (amoled={amoled})"),
+    );
+    Ok(updated)
+}
+
+pub fn apply_video_bounds(
+    state: &AppState,
+    bounds: WindowSurfaceBounds,
+) -> AppResult<WindowSurfaceBounds> {
+    state.require_active()?;
+    state.windows().set_video_bounds(bounds)
+}
+
+#[tauri::command]
+pub fn window_is_fullscreen(state: State<'_, AppState>) -> AppResult<bool> {
+    state.require_active()?;
+    state.windows().is_fullscreen()
+}
+
+#[tauri::command]
+pub fn window_set_fullscreen(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    fullscreen: bool,
+) -> AppResult<bool> {
+    apply_fullscreen_state(&app, &state, fullscreen)
+}
+
+#[tauri::command]
+pub fn window_toggle_fullscreen(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> AppResult<bool> {
+    state.require_active()?;
+    let current = state.windows().is_fullscreen()?;
+    apply_fullscreen_state(&app, &state, !current)
+}
+
+#[tauri::command]
+pub fn window_set_title_bar_theme(
+    state: State<'_, AppState>,
+    theme_mode: String,
+    is_amoled: Option<bool>,
+) -> AppResult<TitleBarThemeMode> {
+    apply_title_bar_theme(&state, &theme_mode, is_amoled)
+}
+
+#[tauri::command]
+pub fn window_set_video_bounds(
+    state: State<'_, AppState>,
+    bounds: WindowSurfaceBounds,
+) -> AppResult<WindowSurfaceBounds> {
+    apply_video_bounds(&state, bounds)
+}
+
+#[tauri::command]
+pub fn window_get_state(state: State<'_, AppState>) -> AppResult<WindowStateSnapshot> {
+    state.require_active()?;
+    state.windows().snapshot()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn title_bar_theme_validates_arguments_and_blocks_after_shutdown() {
+        let state = AppState::new();
+        state.initialize().expect("init succeeds");
+
+        let invalid = apply_title_bar_theme(&state, "neon", Some(false));
+        assert!(matches!(invalid, Err(AppError::InvalidInput(_))));
+
+        let ok = apply_title_bar_theme(&state, "dark", Some(true));
+        assert_eq!(ok, Ok(TitleBarThemeMode::Dark));
+
+        state.shutdown().expect("shutdown succeeds");
+        let after_shut = apply_title_bar_theme(&state, "light", Some(false));
+        assert!(matches!(after_shut, Err(AppError::AlreadyShutdown(_))));
+    }
+
+    #[test]
+    fn video_bounds_validates_dimensions_and_blocks_after_shutdown() {
+        let state = AppState::new();
+        state.initialize().expect("init succeeds");
+
+        let invalid = apply_video_bounds(
+            &state,
+            WindowSurfaceBounds {
+                x: 0,
+                y: 0,
+                width: 99999,
+                height: 720,
+                visible: true,
+            },
+        );
+        assert!(matches!(invalid, Err(AppError::ValidationFailed(_))));
+
+        let valid = apply_video_bounds(
+            &state,
+            WindowSurfaceBounds {
+                x: 10,
+                y: 20,
+                width: 1280,
+                height: 720,
+                visible: true,
+            },
+        );
+        assert!(valid.is_ok());
+
+        state.shutdown().expect("shutdown succeeds");
+        assert!(matches!(
+            apply_video_bounds(&state, WindowSurfaceBounds::default()),
+            Err(AppError::AlreadyShutdown(_))
+        ));
+    }
+}
+

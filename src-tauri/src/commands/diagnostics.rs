@@ -1,8 +1,9 @@
 use serde::Serialize;
-use std::time::{SystemTime, UNIX_EPOCH};
-use tauri::AppHandle;
+use tauri::{AppHandle, State};
 
+use crate::app::state::AppState;
 use crate::errors::{AppError, AppResult};
+use crate::services::diagnostics::{current_timestamp_ms, DiagnosticLogEntry};
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -12,6 +13,15 @@ pub struct AppInfoResponse {
     pub is_packaged: bool,
     pub platform: String,
     pub arch: String,
+    pub runtime: String,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SecurityStateResponse {
+    pub context_isolated: bool,
+    pub node_integration_disabled: bool,
+    pub sandbox_enabled: bool,
     pub runtime: String,
 }
 
@@ -37,14 +47,6 @@ pub struct RuntimeDiagnosticsResponse {
     pub native_dll_loaded: bool,
 }
 
-pub fn current_timestamp_ms() -> AppResult<u64> {
-    let duration = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_err(|err| AppError::Internal(format!("System clock error: {err}")))?;
-    u64::try_from(duration.as_millis())
-        .map_err(|err| AppError::Internal(format!("Timestamp overflow: {err}")))
-}
-
 pub fn build_ping_response() -> AppResult<PingResponse> {
     Ok(PingResponse {
         status: "pong".to_string(),
@@ -65,6 +67,15 @@ pub fn build_app_info(app: &AppHandle) -> AppInfoResponse {
     }
 }
 
+pub fn build_security_state() -> SecurityStateResponse {
+    SecurityStateResponse {
+        context_isolated: true,
+        node_integration_disabled: true,
+        sandbox_enabled: true,
+        runtime: "tauri".to_string(),
+    }
+}
+
 pub fn build_runtime_diagnostics(app: &AppHandle) -> RuntimeDiagnosticsResponse {
     let pkg = app.package_info();
     RuntimeDiagnosticsResponse {
@@ -80,19 +91,58 @@ pub fn build_runtime_diagnostics(app: &AppHandle) -> RuntimeDiagnosticsResponse 
     }
 }
 
+pub fn query_logs(state: &AppState, limit: Option<usize>) -> AppResult<Vec<DiagnosticLogEntry>> {
+    state.require_active()?;
+    let max_entries = match limit {
+        Some(0) => {
+            return Err(AppError::InvalidInput(
+                "limit must be greater than 0".to_string(),
+            ));
+        }
+        Some(n) if n > 500 => {
+            return Err(AppError::ValidationFailed(
+                "limit cannot exceed 500 log entries".to_string(),
+            ));
+        }
+        Some(n) => n,
+        None => 50,
+    };
+    state.diagnostics().recent_entries(max_entries)
+}
+
 #[tauri::command]
-pub fn app_ping() -> AppResult<PingResponse> {
+pub fn app_ping(state: State<'_, AppState>) -> AppResult<PingResponse> {
+    state.require_active()?;
     build_ping_response()
 }
 
 #[tauri::command]
-pub fn app_get_info(app: AppHandle) -> AppInfoResponse {
-    build_app_info(&app)
+pub fn app_get_info(app: AppHandle, state: State<'_, AppState>) -> AppResult<AppInfoResponse> {
+    state.require_active()?;
+    Ok(build_app_info(&app))
 }
 
 #[tauri::command]
-pub fn app_runtime_diagnostics(app: AppHandle) -> RuntimeDiagnosticsResponse {
-    build_runtime_diagnostics(&app)
+pub fn app_get_security_state(state: State<'_, AppState>) -> AppResult<SecurityStateResponse> {
+    state.require_active()?;
+    Ok(build_security_state())
+}
+
+#[tauri::command]
+pub fn app_runtime_diagnostics(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> AppResult<RuntimeDiagnosticsResponse> {
+    state.require_active()?;
+    Ok(build_runtime_diagnostics(&app))
+}
+
+#[tauri::command]
+pub fn app_get_logs(
+    state: State<'_, AppState>,
+    limit: Option<usize>,
+) -> AppResult<Vec<DiagnosticLogEntry>> {
+    query_logs(&state, limit)
 }
 
 #[cfg(test)]
@@ -115,5 +165,30 @@ mod tests {
         assert_eq!(json["runtime"], "tauri");
         assert!(json["timestamp"].as_u64().unwrap_or(0) > 0);
     }
-}
 
+    #[test]
+    fn rejects_invalid_log_limits_and_access_after_shutdown() {
+        let state = AppState::new();
+        assert!(matches!(
+            query_logs(&state, Some(10)),
+            Err(AppError::NotInitialized(_))
+        ));
+
+        state.initialize().expect("init succeeds");
+        assert!(matches!(
+            query_logs(&state, Some(0)),
+            Err(AppError::InvalidInput(_))
+        ));
+        assert!(matches!(
+            query_logs(&state, Some(999)),
+            Err(AppError::ValidationFailed(_))
+        ));
+        assert!(!query_logs(&state, Some(10)).unwrap().is_empty());
+
+        state.shutdown().expect("shutdown succeeds");
+        assert!(matches!(
+            query_logs(&state, Some(10)),
+            Err(AppError::AlreadyShutdown(_))
+        ));
+    }
+}
