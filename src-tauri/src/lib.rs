@@ -1,10 +1,12 @@
 pub mod app;
 pub mod commands;
 pub mod errors;
+pub mod player;
 pub mod services;
 pub mod windows;
 
-use tauri::Manager;
+use std::sync::Arc;
+use tauri::{Emitter, Manager};
 
 use app::state::AppState;
 use commands::diagnostics::{
@@ -12,6 +14,15 @@ use commands::diagnostics::{
 };
 use commands::lifecycle::{
     app_get_lifecycle_status, app_initialize, app_shutdown, app_validate_path,
+};
+use commands::player::{
+    app_test_native_mpv, player_add_subtitle_file, player_frame_back_step, player_frame_step,
+    player_get_playback_status, player_get_property, player_get_status, player_get_tracks,
+    player_initialize, player_load_file, player_pause, player_play, player_seek,
+    player_set_audio_delay, player_set_audio_track, player_set_muted, player_set_property,
+    player_set_speed, player_set_subtitle_color, player_set_subtitle_delay,
+    player_set_subtitle_font_size, player_set_subtitle_track, player_set_subtitles_visible,
+    player_set_volume, player_shutdown, player_toggle_mute, player_toggle_pause,
 };
 use commands::window::{
     window_get_state, window_is_fullscreen, window_set_fullscreen, window_set_title_bar_theme,
@@ -29,6 +40,22 @@ pub fn run() {
             state.initialize().map_err(|err| {
                 std::io::Error::new(std::io::ErrorKind::Other, err.to_string())
             })?;
+
+            if let Ok(res_dir) = app.path().resource_dir() {
+                state.player().set_resource_dir(res_dir);
+            }
+
+            let status_handle = app.handle().clone();
+            let fs_handle = app.handle().clone();
+            state.player().set_emitters(
+                Some(Arc::new(move |status| {
+                    let _ = status_handle.emit("player:playback-status-update", status);
+                })),
+                Some(Arc::new(move || {
+                    let _ = fs_handle.emit("window:video-double-clicked", ());
+                })),
+            );
+
             state.diagnostics().record(
                 LogLevel::Info,
                 "core",
@@ -42,10 +69,37 @@ pub fn run() {
             app_get_security_state,
             app_runtime_diagnostics,
             app_get_logs,
+            app_test_native_mpv,
             app_initialize,
             app_shutdown,
             app_get_lifecycle_status,
             app_validate_path,
+            player_initialize,
+            player_get_status,
+            player_shutdown,
+            player_load_file,
+            player_play,
+            player_pause,
+            player_toggle_pause,
+            player_seek,
+            player_set_volume,
+            player_set_muted,
+            player_toggle_mute,
+            player_get_playback_status,
+            player_set_speed,
+            player_frame_step,
+            player_frame_back_step,
+            player_get_tracks,
+            player_set_audio_track,
+            player_set_subtitle_track,
+            player_set_subtitles_visible,
+            player_add_subtitle_file,
+            player_set_subtitle_delay,
+            player_set_subtitle_font_size,
+            player_set_subtitle_color,
+            player_set_audio_delay,
+            player_get_property,
+            player_set_property,
             window_is_fullscreen,
             window_set_fullscreen,
             window_toggle_fullscreen,

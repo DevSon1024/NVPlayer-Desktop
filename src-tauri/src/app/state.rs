@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use crate::app::lifecycle::{AppLifecycle, LifecycleSnapshot};
 use crate::errors::AppResult;
+use crate::player::engine::PlayerEngine;
 use crate::services::diagnostics::DiagnosticsService;
 use crate::services::ManagedService;
 use crate::windows::WindowService;
@@ -10,6 +11,7 @@ use crate::windows::WindowService;
 pub struct AppState {
     diagnostics: Arc<DiagnosticsService>,
     windows: Arc<WindowService>,
+    player: Arc<PlayerEngine>,
     lifecycle: AppLifecycle,
 }
 
@@ -17,6 +19,7 @@ impl AppState {
     pub fn new() -> Self {
         let diagnostics = Arc::new(DiagnosticsService::new());
         let windows = Arc::new(WindowService::new());
+        let player = Arc::new(PlayerEngine::new());
 
         let services: Vec<Arc<dyn ManagedService>> = vec![
             Arc::clone(&diagnostics) as Arc<dyn ManagedService>,
@@ -28,6 +31,7 @@ impl AppState {
         Self {
             diagnostics,
             windows,
+            player,
             lifecycle,
         }
     }
@@ -37,7 +41,11 @@ impl AppState {
     }
 
     pub fn shutdown(&self) -> AppResult<LifecycleSnapshot> {
-        self.lifecycle.shutdown()
+        // Tear down native libmpv player BEFORE window and diagnostics services.
+        let player_res = self.player.shutdown_engine();
+        let lifecycle_res = self.lifecycle.shutdown();
+        player_res?;
+        lifecycle_res
     }
 
     pub fn lifecycle_snapshot(&self) -> AppResult<LifecycleSnapshot> {
@@ -49,7 +57,7 @@ impl AppState {
     }
 
     pub fn has_active_resources(&self) -> bool {
-        self.lifecycle.has_active_resources()
+        self.player.is_active() || self.lifecycle.has_active_resources()
     }
 
     pub fn diagnostics(&self) -> &Arc<DiagnosticsService> {
@@ -58,6 +66,10 @@ impl AppState {
 
     pub fn windows(&self) -> &Arc<WindowService> {
         &self.windows
+    }
+
+    pub fn player(&self) -> &Arc<PlayerEngine> {
+        &self.player
     }
 }
 
