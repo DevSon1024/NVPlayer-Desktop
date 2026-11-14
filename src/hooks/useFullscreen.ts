@@ -1,6 +1,7 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
-import type { PlaybackStatus } from '../types/electron';
+import type { PlaybackStatus } from '../services/desktop-types';
 import type { ResumePromptState } from '../components/PlayerView';
+import { desktopAPI } from '../services/desktop-api';
 
 interface UseFullscreenProps {
   activeTab: string;
@@ -68,7 +69,6 @@ export function useFullscreen({
 
   // Synchronize video viewport dimensions with the native child window
   const updateVideoBounds = useCallback(() => {
-    if (!window.nosvedAPI?.setVideoBounds) return;
     const shouldBeVisible = Boolean(
       playbackStatus.currentFile &&
       playbackStatus.mediaState !== 'idle' &&
@@ -78,7 +78,7 @@ export function useFullscreen({
     );
 
     if (!shouldBeVisible || !videoViewportEl) {
-      window.nosvedAPI
+      desktopAPI
         .setVideoBounds({
           x: 0,
           y: 0,
@@ -92,7 +92,7 @@ export function useFullscreen({
 
     const rect = videoViewportEl.getBoundingClientRect();
     const dpr = window.devicePixelRatio || 1;
-    window.nosvedAPI
+    desktopAPI
       .setVideoBounds({
         x: Math.round(rect.left * dpr),
         y: Math.round(rect.top * dpr),
@@ -234,18 +234,14 @@ export function useFullscreen({
     if (next) {
       setActiveTab('player');
       resetInactivityTimer();
-      if (window.nosvedAPI?.setFullscreen) {
-        await window.nosvedAPI.setFullscreen(true).catch(console.error);
-      }
+      await desktopAPI.setFullscreen(true).catch(console.error);
     } else {
       if (inactivityTimerRef.current) {
         clearTimeout(inactivityTimerRef.current);
         inactivityTimerRef.current = null;
       }
       setShowOverlay(true);
-      if (window.nosvedAPI?.setFullscreen) {
-        await window.nosvedAPI.setFullscreen(false).catch(console.error);
-      }
+      await desktopAPI.setFullscreen(false).catch(console.error);
     }
   }, [isPlayerFullscreen, setActiveTab, resetInactivityTimer]);
 
@@ -256,9 +252,7 @@ export function useFullscreen({
       inactivityTimerRef.current = null;
     }
     setShowOverlay(true);
-    if (window.nosvedAPI?.setFullscreen) {
-      await window.nosvedAPI.setFullscreen(false).catch(console.error);
-    }
+    await desktopAPI.setFullscreen(false).catch(console.error);
   }, []);
 
   const lastFullscreenToggleTimeRef = useRef(0);
@@ -273,9 +267,8 @@ export function useFullscreen({
 
   // Whole App Window Fullscreen Toggling (F11)
   const handleToggleAppFullscreen = useCallback(async () => {
-    if (!window.nosvedAPI?.toggleFullscreen) return;
     try {
-      const next = await window.nosvedAPI.toggleFullscreen();
+      const next = await desktopAPI.toggleFullscreen();
       setIsAppFullscreen(next);
     } catch (err) {
       console.error('Failed to toggle app window fullscreen:', err);
@@ -320,64 +313,57 @@ export function useFullscreen({
   }, [resetInactivityTimer]);
 
   useEffect(() => {
-    if (window.nosvedAPI?.syncOverlayState) {
-      window.nosvedAPI.syncOverlayState({ showOverlay }).catch(console.error);
-    }
+    desktopAPI.syncOverlayState({ showOverlay }).catch(console.error);
   }, [showOverlay]);
 
-  // Shell IPC Listeners for fullscreen and activity
+  // Shell IPC / Tauri Listeners for fullscreen and activity
   useEffect(() => {
-    if (!window.nosvedAPI) return;
     const cleanups: Array<() => void> = [];
 
-    if (window.nosvedAPI.onFullscreenChange) {
-      cleanups.push(
-        window.nosvedAPI.onFullscreenChange((fs) => {
-          setIsAppFullscreen(fs);
-          if (fs) {
-            if (activeTabRef.current === 'player' || Boolean(playbackStatusRef.current.currentFile && playbackStatusRef.current.mediaState !== 'idle')) {
-              setIsPlayerFullscreen(true);
-            }
-          } else {
-            setIsPlayerFullscreen(false);
+    cleanups.push(
+      desktopAPI.onFullscreenChange((fs) => {
+        setIsAppFullscreen(fs);
+        if (fs) {
+          if (
+            activeTabRef.current === 'player' ||
+            Boolean(
+              playbackStatusRef.current.currentFile &&
+                playbackStatusRef.current.mediaState !== 'idle'
+            )
+          ) {
+            setIsPlayerFullscreen(true);
           }
-          resetInactivityTimer();
-        })
-      );
-    }
+        } else {
+          setIsPlayerFullscreen(false);
+        }
+        resetInactivityTimer();
+      })
+    );
 
-    if (window.nosvedAPI.onUserActive) {
-      cleanups.push(
-        window.nosvedAPI.onUserActive(() => {
-          resetInactivityTimer();
-        })
-      );
-    }
+    cleanups.push(
+      desktopAPI.onUserActive(() => {
+        resetInactivityTimer();
+      })
+    );
 
-    if (window.nosvedAPI.onOverlayInteractionChanged) {
-      cleanups.push(
-        window.nosvedAPI.onOverlayInteractionChanged((isInteracting) => {
-          isInteractingWithControlsRef.current = isInteracting;
-          resetInactivityTimer();
-        })
-      );
-    }
+    cleanups.push(
+      desktopAPI.onOverlayInteractionChanged((isInteracting) => {
+        isInteractingWithControlsRef.current = isInteracting;
+        resetInactivityTimer();
+      })
+    );
 
-    if (window.nosvedAPI.onWindowRestored) {
-      cleanups.push(
-        window.nosvedAPI.onWindowRestored(() => {
-          updateVideoBounds();
-        })
-      );
-    }
+    cleanups.push(
+      desktopAPI.onWindowRestored(() => {
+        updateVideoBounds();
+      })
+    );
 
-    if (window.nosvedAPI.onVideoDoubleClicked) {
-      cleanups.push(
-        window.nosvedAPI.onVideoDoubleClicked(() => {
-          triggerPlayerFullscreenToggle();
-        })
-      );
-    }
+    cleanups.push(
+      desktopAPI.onVideoDoubleClicked(() => {
+        triggerPlayerFullscreenToggle();
+      })
+    );
 
     return () => {
       cleanups.forEach((c) => c());

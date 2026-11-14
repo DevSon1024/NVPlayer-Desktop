@@ -8,26 +8,15 @@ import {
 } from '../types/settings';
 import {
   isTauriRuntime,
-  getTauriAppInfo,
   getTauriRuntimeDiagnostics,
   pingRustBackend,
   TauriPingResponse,
   TauriRuntimeDiagnostics,
 } from '../utils/tauriDiagnostics';
+import type { AppInfo, SecurityState } from '../services/desktop-types';
+import { desktopAPI } from '../services/desktop-api';
 
-export interface AppInfo {
-  name: string;
-  version: string;
-  isPackaged: boolean;
-  platform: string;
-  arch: string;
-}
-
-export interface SecurityState {
-  contextIsolated: boolean;
-  nodeIntegrationDisabled: boolean;
-  sandboxEnabled: boolean;
-}
+export type { AppInfo, SecurityState };
 
 export function useAppSettings() {
   const [appInfo, setAppInfo] = useState<AppInfo | null>(null);
@@ -56,11 +45,6 @@ export function useAppSettings() {
 
   useEffect(() => {
     if (isTauriRuntime()) {
-      getTauriAppInfo()
-        .then((info) => {
-          if (info) setAppInfo(info);
-        })
-        .catch(console.error);
       getTauriRuntimeDiagnostics()
         .then((diag) => {
           if (diag) setTauriDiagnostics(diag);
@@ -73,42 +57,34 @@ export function useAppSettings() {
         .catch(console.error);
     }
 
-    if (!window.nosvedAPI) return;
-
-    window.nosvedAPI.getAppInfo().then(setAppInfo).catch(console.error);
-    window.nosvedAPI.getSecurityState().then(setSecurityState).catch(console.error);
+    desktopAPI.getAppInfo().then(setAppInfo).catch(console.error);
+    desktopAPI.getSecurityState().then(setSecurityState).catch(console.error);
 
     const loadSettingsAndAccent = async () => {
       let accent: string | null = null;
-      if (window.nosvedAPI?.getSystemAccentColor) {
-        try {
-          accent = await window.nosvedAPI.getSystemAccentColor();
-          setSystemAccentColor(accent);
-        } catch (err) {
-          console.warn('[useAppSettings] Failed to fetch system accent color:', err);
-        }
+      try {
+        accent = await desktopAPI.getSystemAccentColor();
+        setSystemAccentColor(accent);
+      } catch (err) {
+        console.warn('[useAppSettings] Failed to fetch system accent color:', err);
       }
 
-      if (window.nosvedAPI?.getSettings) {
-        try {
-          const raw = await window.nosvedAPI.getSettings();
-          const parsed = parseSettingsFromRaw(raw);
-          setSettings(parsed);
-          applyThemeToDom(
-            parsed.themeMode,
-            parsed.accentPalette,
-            parsed.highContrast,
-            parsed.compactUi,
-            parsed.dynamicColor,
-            accent,
-            parsed.isAmoledTheme
-          );
-          if (window.nosvedAPI?.setTitleBarTheme) {
-            window.nosvedAPI.setTitleBarTheme(parsed.themeMode, parsed.isAmoledTheme).catch(console.error);
-          }
-        } catch (err) {
-          console.error('[useAppSettings] Failed to fetch settings:', err);
-        }
+      try {
+        const raw = await desktopAPI.getSettings();
+        const parsed = parseSettingsFromRaw(raw);
+        setSettings(parsed);
+        applyThemeToDom(
+          parsed.themeMode,
+          parsed.accentPalette,
+          parsed.highContrast,
+          parsed.compactUi,
+          parsed.dynamicColor,
+          accent,
+          parsed.isAmoledTheme
+        );
+        desktopAPI.setTitleBarTheme(parsed.themeMode, parsed.isAmoledTheme).catch(console.error);
+      } catch (err) {
+        console.error('[useAppSettings] Failed to fetch settings:', err);
       }
     };
 
@@ -131,9 +107,7 @@ export function useAppSettings() {
         systemAccentColor,
         settings.isAmoledTheme
       );
-      if (window.nosvedAPI?.setTitleBarTheme) {
-        window.nosvedAPI.setTitleBarTheme('system', settings.isAmoledTheme).catch(console.error);
-      }
+      desktopAPI.setTitleBarTheme('system', settings.isAmoledTheme).catch(console.error);
     };
 
     if (mediaQuery.addEventListener) {
@@ -171,15 +145,11 @@ export function useAppSettings() {
       if (key === 'themeMode' || key === 'isAmoledTheme') {
         const nextThemeMode = key === 'themeMode' ? (value as AppSettings['themeMode']) : settings.themeMode;
         const nextAmoled = key === 'isAmoledTheme' ? Boolean(value) : settings.isAmoledTheme;
-        if (window.nosvedAPI?.setTitleBarTheme) {
-          window.nosvedAPI.setTitleBarTheme(nextThemeMode, nextAmoled).catch(console.error);
-        }
+        desktopAPI.setTitleBarTheme(nextThemeMode, nextAmoled).catch(console.error);
       }
-      if (window.nosvedAPI?.setSetting) {
-        await window.nosvedAPI.setSetting(String(key), String(value)).catch(console.error);
-      }
+      await desktopAPI.setSetting(String(key), String(value)).catch(console.error);
     },
-    [systemAccentColor]
+    [systemAccentColor, settings.themeMode, settings.isAmoledTheme]
   );
 
   const handleResetSettings = useCallback(async () => {
@@ -193,27 +163,17 @@ export function useAppSettings() {
       systemAccentColor,
       DEFAULT_SETTINGS.isAmoledTheme
     );
-    if (window.nosvedAPI?.setTitleBarTheme) {
-      window.nosvedAPI.setTitleBarTheme(DEFAULT_SETTINGS.themeMode, DEFAULT_SETTINGS.isAmoledTheme).catch(console.error);
-    }
-    if (window.nosvedAPI?.resetSettings) {
-      await window.nosvedAPI.resetSettings().catch(console.error);
-    }
+    desktopAPI.setTitleBarTheme(DEFAULT_SETTINGS.themeMode, DEFAULT_SETTINGS.isAmoledTheme).catch(console.error);
+    await desktopAPI.resetSettings().catch(console.error);
   }, [systemAccentColor]);
 
   const handleClearThumbnailCache = useCallback(async () => {
-    if (window.nosvedAPI?.clearThumbnailCache) {
-      const res = await window.nosvedAPI.clearThumbnailCache();
-      if (window.nosvedAPI?.refreshAllThumbnails) {
-        window.nosvedAPI.refreshAllThumbnails(true).catch(console.error);
-      }
-      return res;
-    }
-    return false;
+    const res = await desktopAPI.clearThumbnailCache();
+    desktopAPI.refreshAllThumbnails(true).catch(console.error);
+    return res;
   }, []);
 
   const handleExportSettings = useCallback(async () => {
-    if (!window.nosvedAPI?.exportSettingsFile) return;
     const payload = JSON.stringify(
       {
         app: 'Nosved Player Desktop',
@@ -224,13 +184,12 @@ export function useAppSettings() {
       null,
       2
     );
-    const res = await window.nosvedAPI.exportSettingsFile(payload);
+    const res = await desktopAPI.exportSettingsFile(payload);
     if (res.error) throw new Error(res.error);
   }, [appInfo?.version, settings]);
 
   const handleImportSettings = useCallback(async () => {
-    if (!window.nosvedAPI?.importSettingsFile) return;
-    const res = await window.nosvedAPI.importSettingsFile();
+    const res = await desktopAPI.importSettingsFile();
     if (res.canceled) return;
     if (res.error || !res.data) throw new Error(res.error || 'Failed to read settings file');
     const parsedJson = JSON.parse(res.data);
@@ -246,12 +205,8 @@ export function useAppSettings() {
       systemAccentColor,
       newSettings.isAmoledTheme
     );
-    if (window.nosvedAPI?.setTitleBarTheme) {
-      window.nosvedAPI.setTitleBarTheme(newSettings.themeMode, newSettings.isAmoledTheme).catch(console.error);
-    }
-    if (window.nosvedAPI.setAllSettings) {
-      await window.nosvedAPI.setAllSettings(serializeSettingsToRaw(newSettings));
-    }
+    desktopAPI.setTitleBarTheme(newSettings.themeMode, newSettings.isAmoledTheme).catch(console.error);
+    await desktopAPI.setAllSettings(serializeSettingsToRaw(newSettings));
   }, [systemAccentColor]);
 
   const isIsolated =

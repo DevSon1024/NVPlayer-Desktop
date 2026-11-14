@@ -29,6 +29,15 @@ pub enum MediaPlaybackState {
     Error,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CaptureFrameResult {
+    pub success: bool,
+    pub file_path: Option<String>,
+    pub frame_number: Option<i64>,
+    pub error: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MpvApiVersion {
@@ -150,4 +159,6 @@ impl Default for PlayerTracksSnapshot {
         }
     }
 }
+
+
 

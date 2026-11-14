@@ -26,6 +26,10 @@ use commands::diagnostics::{
     app_get_info, app_get_logs, app_get_poc_video, app_get_security_state, app_ping,
     app_runtime_diagnostics,
 };
+use commands::dialogs::{
+    dialog_export_settings_file, dialog_import_settings_file, dialog_pick_files, dialog_save_file,
+    shell_show_item_in_folder,
+};
 use commands::lifecycle::{
     app_get_lifecycle_status, app_initialize, app_shutdown, app_validate_path,
 };
@@ -34,9 +38,9 @@ use commands::metadata::{
     metadata_get_thumbnail_path, metadata_refresh_all,
 };
 use commands::player::{
-    app_test_native_mpv, player_add_subtitle_file, player_frame_back_step, player_frame_step,
-    player_get_playback_status, player_get_property, player_get_status, player_get_tracks,
-    player_initialize, player_load_file, player_pause, player_play, player_seek,
+    app_test_native_mpv, player_add_subtitle_file, player_capture_frame, player_frame_back_step,
+    player_frame_step, player_get_playback_status, player_get_property, player_get_status,
+    player_get_tracks, player_initialize, player_load_file, player_pause, player_play, player_seek,
     player_set_audio_delay, player_set_audio_track, player_set_muted, player_set_property,
     player_set_speed, player_set_subtitle_color, player_set_subtitle_delay,
     player_set_subtitle_font_size, player_set_subtitle_track, player_set_subtitles_visible,
@@ -269,6 +273,7 @@ pub fn run() {
             player_set_speed,
             player_frame_step,
             player_frame_back_step,
+            player_capture_frame,
             player_get_tracks,
             player_set_audio_track,
             player_set_subtitle_track,
@@ -327,6 +332,11 @@ pub fn run() {
             metadata_clear_cache,
             metadata_get_status,
             metadata_get_thumbnail_path,
+            dialog_pick_files,
+            dialog_save_file,
+            dialog_export_settings_file,
+            dialog_import_settings_file,
+            shell_show_item_in_folder,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Nosved Player Desktop Tauri application");

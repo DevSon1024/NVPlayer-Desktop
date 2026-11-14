@@ -3,7 +3,8 @@ use tauri::{AppHandle, Manager, State};
 use crate::app::state::AppState;
 use crate::errors::{AppError, AppResult};
 use crate::player::state::{
-    MpvProofOfConceptResult, PlaybackStatus, PlayerServiceStatus, PlayerTracksSnapshot,
+    CaptureFrameResult, MpvProofOfConceptResult, PlaybackStatus, PlayerServiceStatus,
+    PlayerTracksSnapshot,
 };
 
 fn parse_track_id_value(track_id: serde_json::Value) -> AppResult<String> {
@@ -133,6 +134,15 @@ pub fn player_frame_step(state: State<'_, AppState>) -> AppResult<PlaybackStatus
 pub fn player_frame_back_step(state: State<'_, AppState>) -> AppResult<PlaybackStatus> {
     state.require_active()?;
     state.player().frame_back_step()
+}
+
+#[tauri::command]
+pub fn player_capture_frame(
+    state: State<'_, AppState>,
+    custom_dir: Option<String>,
+) -> AppResult<CaptureFrameResult> {
+    state.require_active()?;
+    Ok(state.player().capture_frame(custom_dir))
 }
 
 #[tauri::command]

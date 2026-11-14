@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect } from 'react';
-import type { MediaItem } from '../types/electron';
+import type { MediaItem } from '../services/desktop-types';
+import { desktopAPI } from '../services/desktop-api';
 
 export function useMediaLibrary(activeTab: string) {
   const [libraryItems, setLibraryItems] = useState<MediaItem[]>([]);
@@ -7,23 +8,20 @@ export function useMediaLibrary(activeTab: string) {
   const [refreshVersion, setRefreshVersion] = useState<number>(0);
 
   const refreshLibrary = useCallback(async (force = false) => {
-    if (!window.nosvedAPI?.getLibrary) return;
     try {
       if (force) {
         setRefreshVersion((v) => v + 1);
       }
-      const items = await window.nosvedAPI.getLibrary();
+      const items = await desktopAPI.getLibrary();
       setLibraryItems(items);
 
       if (force) {
-        if (window.nosvedAPI.refreshAllThumbnails) {
-          window.nosvedAPI.refreshAllThumbnails(true).catch(() => {});
-        }
+        desktopAPI.refreshAllThumbnails(true).catch(() => {});
       } else {
         // Enqueue background extraction only for missing thumbnails without blocking
         for (const item of items) {
-          if (!item.thumbnailKey && !item.isMissing && window.nosvedAPI.extractMetadata) {
-            window.nosvedAPI.extractMetadata(item.id, false, 2).catch(() => {});
+          if (!item.thumbnailKey && !item.isMissing) {
+            desktopAPI.extractMetadata(item.id, false, 2).catch(() => {});
           }
         }
       }
@@ -33,9 +31,8 @@ export function useMediaLibrary(activeTab: string) {
   }, []);
 
   const refreshRecent = useCallback(async () => {
-    if (!window.nosvedAPI?.getRecent) return;
     try {
-      const items = await window.nosvedAPI.getRecent(50);
+      const items = await desktopAPI.getRecent(50);
       setRecentItems(items);
     } catch (err) {
       console.error('Failed to fetch recent history:', err);
@@ -49,9 +46,8 @@ export function useMediaLibrary(activeTab: string) {
   }, [refreshLibrary, refreshRecent]);
 
   const handleImportFiles = async () => {
-    if (!window.nosvedAPI?.importMediaFiles) return;
     try {
-      const res = await window.nosvedAPI.importMediaFiles();
+      const res = await desktopAPI.importMediaFiles();
       if (!res.canceled && res.importedCount > 0) {
         await refreshLibrary();
       }
@@ -62,9 +58,8 @@ export function useMediaLibrary(activeTab: string) {
 
   const handleRemoveMedia = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!window.nosvedAPI?.removeMedia) return;
     try {
-      await window.nosvedAPI.removeMedia(id);
+      await desktopAPI.removeMedia(id);
       if (activeTab === 'library' || activeTab === 'home') {
         await refreshLibrary();
       }
@@ -81,10 +76,8 @@ export function useMediaLibrary(activeTab: string) {
     refreshRecent();
   }, [refreshLibrary, refreshRecent]);
 
-
   useEffect(() => {
-    if (!window.nosvedAPI?.onMediaMetadataUpdated) return;
-    const unsub = window.nosvedAPI.onMediaMetadataUpdated((updated) => {
+    const unsub = desktopAPI.onMediaMetadataUpdated((updated) => {
       setLibraryItems((prev) =>
         prev.map((item) => (item.id === updated.id ? { ...item, ...updated } : item))
       );

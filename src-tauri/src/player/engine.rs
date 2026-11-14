@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use crate::app::paths::{validate_local_path_syntax, validate_non_empty_arg};
@@ -10,8 +10,9 @@ use crate::player::events::{
 };
 use crate::player::ffi::{resolve_libmpv_path, LibmpvLibrary, MpvHandle, WakeupSignal};
 use crate::player::state::{
-    MediaPlaybackState, MediaTrackInfo, MpvApiVersion, MpvProofOfConceptResult, PlaybackStatus,
-    PlayerLifecycleState, PlayerServiceStatus, PlayerTracksSnapshot, SUPPORTED_VIDEO_EXTENSIONS,
+    CaptureFrameResult, MediaPlaybackState, MediaTrackInfo, MpvApiVersion, MpvProofOfConceptResult,
+    PlaybackStatus, PlayerLifecycleState, PlayerServiceStatus, PlayerTracksSnapshot,
+    SUPPORTED_VIDEO_EXTENSIONS,
 };
 use crate::services::ManagedService;
 
@@ -736,6 +737,110 @@ impl PlayerEngine {
             self.emit_status(&snap);
             Ok(snap)
         })
+    }
+
+    pub fn capture_frame(&self, custom_dir: Option<String>) -> CaptureFrameResult {
+        if self.get_status().state != PlayerLifecycleState::Initialized {
+            return CaptureFrameResult {
+                success: false,
+                file_path: None,
+                frame_number: None,
+                error: Some("Cannot capture frame: Native player is not initialized".to_string()),
+            };
+        }
+
+        let (current_file, position, fps) = {
+            let st = match self.playback_status.lock() {
+                Ok(g) => g,
+                Err(_) => {
+                    return CaptureFrameResult {
+                        success: false,
+                        file_path: None,
+                        frame_number: None,
+                        error: Some("Cannot capture frame: PlaybackStatus mutex poisoned".to_string()),
+                    };
+                }
+            };
+            (
+                st.current_file.clone(),
+                st.position.unwrap_or(0.0),
+                st.fps.unwrap_or(24.0),
+            )
+        };
+
+        let file = match current_file {
+            Some(f) => f,
+            None => {
+                return CaptureFrameResult {
+                    success: false,
+                    file_path: None,
+                    frame_number: None,
+                    error: Some("Cannot capture frame: No video file loaded".to_string()),
+                };
+            }
+        };
+
+        let save_dir = match custom_dir {
+            Some(d) if !d.trim().is_empty() => PathBuf::from(d),
+            _ => {
+                let base = std::env::var("USERPROFILE")
+                    .map(PathBuf::from)
+                    .unwrap_or_else(|_| PathBuf::from("."));
+                base.join("Pictures").join("Nosved Player")
+            }
+        };
+
+        if let Err(e) = std::fs::create_dir_all(&save_dir) {
+            return CaptureFrameResult {
+                success: false,
+                file_path: None,
+                frame_number: None,
+                error: Some(format!("Failed to create save directory: {}", e)),
+            };
+        }
+
+        let stem = Path::new(&file)
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("video");
+        let safe_stem: String = stem
+            .chars()
+            .map(|c| {
+                if c.is_alphanumeric() || c == '_' || c == '-' {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .collect();
+
+        let frame_number = (position.max(0.0) * fps).round() as i64;
+        let timestamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis())
+            .unwrap_or(0);
+        let filename = format!("{}_F{}_{}.png", safe_stem, frame_number, timestamp);
+        let output_path = save_dir.join(filename);
+        let output_path_str = output_path.to_string_lossy().to_string();
+
+        let cmd_res = self.with_handle(|h| {
+            h.command(&["screenshot-to-file", &output_path_str, "video"])
+        });
+
+        match cmd_res {
+            Ok(_) => CaptureFrameResult {
+                success: true,
+                file_path: Some(output_path_str),
+                frame_number: Some(frame_number),
+                error: None,
+            },
+            Err(e) => CaptureFrameResult {
+                success: false,
+                file_path: None,
+                frame_number: None,
+                error: Some(format!("Screenshot failed: {}", e)),
+            },
+        }
     }
 
     pub fn get_tracks(&self) -> AppResult<PlayerTracksSnapshot> {
