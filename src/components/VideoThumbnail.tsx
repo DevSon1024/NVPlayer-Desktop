@@ -39,7 +39,9 @@ export const VideoThumbnail: React.FC<VideoThumbnailProps> = ({
   }
 
   const cleanKey = thumbnailKey.replace(/\/+$/, '');
-  const thumbUrl = refreshVersion ? `nosved-thumb://${cleanKey}?v=${refreshVersion}` : `nosved-thumb://${cleanKey}`;
+  const isTauri = typeof window !== 'undefined' && Boolean((window as unknown as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__);
+  const prefix = isTauri ? 'http://nosved-thumb.localhost/' : 'nosved-thumb://';
+  const thumbUrl = refreshVersion ? `${prefix}${cleanKey}?v=${refreshVersion}` : `${prefix}${cleanKey}`;
 
   return (
     <img

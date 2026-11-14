@@ -2,6 +2,7 @@ pub mod app;
 pub mod commands;
 pub mod db;
 pub mod errors;
+pub mod metadata;
 pub mod player;
 pub mod services;
 pub mod windows;
@@ -28,6 +29,10 @@ use commands::diagnostics::{
 use commands::lifecycle::{
     app_get_lifecycle_status, app_initialize, app_shutdown, app_validate_path,
 };
+use commands::metadata::{
+    metadata_cleanup_cache, metadata_clear_cache, metadata_extract_media, metadata_get_status,
+    metadata_get_thumbnail_path, metadata_refresh_all,
+};
 use commands::player::{
     app_test_native_mpv, player_add_subtitle_file, player_frame_back_step, player_frame_step,
     player_get_playback_status, player_get_property, player_get_status, player_get_tracks,
@@ -48,6 +53,58 @@ use services::diagnostics::LogLevel;
 pub fn run() {
     let app = tauri::Builder::default()
         .manage(AppState::new())
+        .register_asynchronous_uri_scheme_protocol("nosved-thumb", |_ctx, request, responder| {
+            let uri = request.uri().to_string();
+            tauri::async_runtime::spawn_blocking(move || {
+                let key_opt = crate::metadata::extract_thumbnail_key_from_uri(&uri);
+                match key_opt {
+                    None => {
+                        let res = tauri::http::Response::builder()
+                            .status(tauri::http::StatusCode::BAD_REQUEST)
+                            .header(tauri::http::header::CONTENT_TYPE, "text/plain")
+                            .header(tauri::http::header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+                            .body(b"Invalid thumbnail key".to_vec())
+                            .unwrap();
+                        responder.respond(res);
+                    }
+                    Some(key) => {
+                        let thumb_path_opt = crate::metadata::resolve_thumbnail_path(&key).ok().flatten();
+                        match thumb_path_opt {
+                            None => {
+                                let res = tauri::http::Response::builder()
+                                    .status(tauri::http::StatusCode::NOT_FOUND)
+                                    .header(tauri::http::header::CONTENT_TYPE, "text/plain")
+                                    .header(tauri::http::header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+                                    .body(b"Thumbnail not found".to_vec())
+                                    .unwrap();
+                                responder.respond(res);
+                            }
+                            Some(thumb_path) => match std::fs::read(&thumb_path) {
+                                Ok(bytes) => {
+                                    let res = tauri::http::Response::builder()
+                                        .status(tauri::http::StatusCode::OK)
+                                        .header(tauri::http::header::CONTENT_TYPE, "image/jpeg")
+                                        .header(tauri::http::header::CACHE_CONTROL, "no-cache, must-revalidate")
+                                        .header(tauri::http::header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+                                        .body(bytes)
+                                        .unwrap();
+                                    responder.respond(res);
+                                }
+                                Err(_) => {
+                                    let res = tauri::http::Response::builder()
+                                        .status(tauri::http::StatusCode::INTERNAL_SERVER_ERROR)
+                                        .header(tauri::http::header::CONTENT_TYPE, "text/plain")
+                                        .header(tauri::http::header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+                                        .body(b"Failed to read thumbnail file".to_vec())
+                                        .unwrap();
+                                    responder.respond(res);
+                                }
+                            },
+                        }
+                    }
+                }
+            });
+        })
         .setup(|app| {
             let state = app.state::<AppState>();
             state.initialize().map_err(|err| {
@@ -160,6 +217,17 @@ pub fn run() {
                 })),
             );
 
+            let meta_status_handle = app.handle().clone();
+            let meta_update_handle = app.handle().clone();
+            state.metadata().set_emitters(
+                Some(Arc::new(move |status| {
+                    let _ = meta_status_handle.emit("metadata:status-updated", status);
+                })),
+                Some(Arc::new(move |media| {
+                    let _ = meta_update_handle.emit("media:metadata-updated", media);
+                })),
+            );
+
             state.diagnostics().record(
                 LogLevel::Info,
                 "core",
@@ -239,6 +307,12 @@ pub fn run() {
             db_settings_import_json,
             db_backup_create,
             db_backup_restore,
+            metadata_extract_media,
+            metadata_refresh_all,
+            metadata_cleanup_cache,
+            metadata_clear_cache,
+            metadata_get_status,
+            metadata_get_thumbnail_path,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Nosved Player Desktop Tauri application");

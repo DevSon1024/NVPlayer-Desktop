@@ -3,7 +3,9 @@ use std::sync::Arc;
 use crate::app::lifecycle::{AppLifecycle, LifecycleSnapshot};
 use crate::db::service::MediaDatabaseService;
 use crate::errors::AppResult;
+use crate::metadata::service::MetadataService;
 use crate::player::engine::PlayerEngine;
+use crate::player::ffi::{resolve_libmpv_path, LibmpvLibrary};
 use crate::services::diagnostics::DiagnosticsService;
 use crate::services::ManagedService;
 use crate::windows::WindowService;
@@ -12,6 +14,7 @@ use crate::windows::WindowService;
 pub struct AppState {
     diagnostics: Arc<DiagnosticsService>,
     database: Arc<MediaDatabaseService>,
+    metadata: Arc<MetadataService>,
     windows: Arc<WindowService>,
     player: Arc<PlayerEngine>,
     lifecycle: AppLifecycle,
@@ -31,9 +34,19 @@ impl AppState {
         let windows = Arc::new(WindowService::new());
         let player = Arc::new(PlayerEngine::new());
 
+        let libmpv = resolve_libmpv_path(None, None)
+            .ok()
+            .and_then(|p| LibmpvLibrary::load(&p).ok());
+
+        let metadata = Arc::new(
+            MetadataService::new(libmpv, Arc::clone(&database), None, 1)
+                .expect("MetadataService must initialize with default data directory"),
+        );
+
         let services: Vec<Arc<dyn ManagedService>> = vec![
             Arc::clone(&diagnostics) as Arc<dyn ManagedService>,
             Arc::clone(&database) as Arc<dyn ManagedService>,
+            Arc::clone(&metadata) as Arc<dyn ManagedService>,
             Arc::clone(&windows) as Arc<dyn ManagedService>,
         ];
 
@@ -42,6 +55,7 @@ impl AppState {
         Self {
             diagnostics,
             database,
+            metadata,
             windows,
             player,
             lifecycle,
@@ -80,6 +94,10 @@ impl AppState {
 
     pub fn database(&self) -> &Arc<MediaDatabaseService> {
         &self.database
+    }
+
+    pub fn metadata(&self) -> &Arc<MetadataService> {
+        &self.metadata
     }
 
     pub fn windows(&self) -> &Arc<WindowService> {
@@ -151,16 +169,16 @@ mod tests {
         assert_eq!(init_snap.phase, LifecyclePhase::Initialized);
         assert_eq!(
             init_snap.initialized_services,
-            vec!["diagnostics", "database", "window"]
+            vec!["diagnostics", "database", "metadata", "window"]
         );
-        assert_eq!(init_snap.active_service_count, 3);
+        assert_eq!(init_snap.active_service_count, 4);
         assert!(state.has_active_resources());
 
         let shut_snap = state.shutdown().expect("shutdown should succeed");
         assert_eq!(shut_snap.phase, LifecyclePhase::Shutdown);
         assert_eq!(
             shut_snap.shutdown_order,
-            vec!["window", "database", "diagnostics"]
+            vec!["window", "metadata", "database", "diagnostics"]
         );
         assert_eq!(shut_snap.active_service_count, 0);
         assert!(!state.has_active_resources());
