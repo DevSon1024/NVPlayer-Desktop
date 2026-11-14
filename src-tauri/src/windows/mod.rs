@@ -1,11 +1,14 @@
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
+pub mod cursor_tracker;
+pub mod title_bar;
 pub mod video_surface;
 
 use crate::errors::{AppError, AppResult};
 use crate::services::ManagedService;
+use cursor_tracker::FullscreenCursorTracker;
 use video_surface::{NativeSurfaceStatus, NativeVideoSurface};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -71,6 +74,8 @@ impl WindowSurfaceBounds {
 #[serde(rename_all = "camelCase")]
 pub struct WindowStateSnapshot {
     pub is_fullscreen: bool,
+    pub is_maximized: bool,
+    pub minimized: bool,
     pub title_bar_theme: TitleBarThemeMode,
     pub is_amoled: bool,
     pub overlay_visible: bool,
@@ -79,38 +84,41 @@ pub struct WindowStateSnapshot {
     pub video_surface_attached: bool,
 }
 
-#[derive(Debug)]
 struct WindowInnerState {
+    parent_hwnd: isize,
     is_fullscreen: bool,
+    is_maximized: bool,
     title_bar_theme: TitleBarThemeMode,
     is_amoled: bool,
     overlay_visible: bool,
-    cursor_tracker_active: bool,
     video_bounds: WindowSurfaceBounds,
     minimized: bool,
     video_surface: NativeVideoSurface,
+    cursor_tracker: FullscreenCursorTracker,
 }
 
 impl Default for WindowInnerState {
     fn default() -> Self {
         Self {
+            parent_hwnd: 0,
             is_fullscreen: false,
+            is_maximized: false,
             title_bar_theme: TitleBarThemeMode::System,
             is_amoled: false,
             overlay_visible: false,
-            cursor_tracker_active: false,
             video_bounds: WindowSurfaceBounds::default(),
             minimized: false,
             video_surface: NativeVideoSurface::new(),
+            cursor_tracker: FullscreenCursorTracker::new(),
         }
     }
 }
 
 /// Abstracted window, fullscreen, title-bar, and native surface coordinator.
-/// Win32 HWND ownership and DWM calls will bind into this service in later phases.
 pub struct WindowService {
     active: AtomicBool,
     inner: Mutex<WindowInnerState>,
+    active_emitter: Arc<Mutex<Option<Arc<dyn Fn() + Send + Sync + 'static>>>>,
 }
 
 impl WindowService {
@@ -118,7 +126,38 @@ impl WindowService {
         Self {
             active: AtomicBool::new(false),
             inner: Mutex::new(WindowInnerState::default()),
+            active_emitter: Arc::new(Mutex::new(None)),
         }
+    }
+
+    pub fn set_user_active_emitter(&self, emitter: Option<Arc<dyn Fn() + Send + Sync + 'static>>) {
+        if let Ok(mut lock) = self.active_emitter.lock() {
+            *lock = emitter;
+        }
+    }
+
+    pub fn set_parent_hwnd(&self, hwnd: isize) -> AppResult<()> {
+        self.ensure_active()?;
+        let (theme, amoled) = {
+            let mut guard = self
+                .inner
+                .lock()
+                .map_err(|_| AppError::Internal("WindowService mutex poisoned".to_string()))?;
+            guard.parent_hwnd = hwnd;
+            (guard.title_bar_theme, guard.is_amoled)
+        };
+
+        if hwnd != 0 {
+            let _ = title_bar::apply_native_dwm_title_bar(hwnd, theme, amoled);
+        }
+        Ok(())
+    }
+
+    pub fn parent_hwnd(&self) -> isize {
+        self.inner
+            .lock()
+            .map(|guard| guard.parent_hwnd)
+            .unwrap_or(0)
     }
 
     pub fn snapshot(&self) -> AppResult<WindowStateSnapshot> {
@@ -129,10 +168,12 @@ impl WindowService {
             .map_err(|_| AppError::Internal("WindowService mutex poisoned".to_string()))?;
         Ok(WindowStateSnapshot {
             is_fullscreen: guard.is_fullscreen,
+            is_maximized: guard.is_maximized,
+            minimized: guard.minimized,
             title_bar_theme: guard.title_bar_theme,
             is_amoled: guard.is_amoled,
             overlay_visible: guard.overlay_visible,
-            cursor_tracker_active: guard.cursor_tracker_active,
+            cursor_tracker_active: guard.cursor_tracker.is_running(),
             video_bounds: guard.video_bounds,
             video_surface_attached: guard.video_surface.is_valid(),
         })
@@ -140,16 +181,30 @@ impl WindowService {
 
     pub fn set_fullscreen(&self, fullscreen: bool) -> AppResult<bool> {
         self.ensure_active()?;
-        let mut guard = self
-            .inner
-            .lock()
-            .map_err(|_| AppError::Internal("WindowService mutex poisoned".to_string()))?;
-        guard.is_fullscreen = fullscreen;
-        guard.cursor_tracker_active = fullscreen;
-        if !fullscreen {
-            guard.overlay_visible = false;
+        let (parent_hwnd, emitter_opt) = {
+            let mut guard = self
+                .inner
+                .lock()
+                .map_err(|_| AppError::Internal("WindowService mutex poisoned".to_string()))?;
+            guard.is_fullscreen = fullscreen;
+            if !fullscreen {
+                guard.overlay_visible = false;
+                guard.cursor_tracker.stop();
+            }
+            (guard.parent_hwnd, self.active_emitter.lock().ok().and_then(|g| g.clone()))
+        };
+
+        if fullscreen {
+            if let Some(emitter) = emitter_opt {
+                if parent_hwnd != 0 {
+                    if let Ok(mut guard) = self.inner.lock() {
+                        guard.cursor_tracker.start(parent_hwnd, emitter);
+                    }
+                }
+            }
         }
-        Ok(guard.is_fullscreen)
+
+        Ok(fullscreen)
     }
 
     pub fn is_fullscreen(&self) -> AppResult<bool> {
@@ -161,23 +216,80 @@ impl WindowService {
         Ok(guard.is_fullscreen)
     }
 
+    pub fn set_maximized(&self, maximized: bool) -> AppResult<bool> {
+        self.ensure_active()?;
+        let mut guard = self
+            .inner
+            .lock()
+            .map_err(|_| AppError::Internal("WindowService mutex poisoned".to_string()))?;
+        guard.is_maximized = maximized;
+        Ok(guard.is_maximized)
+    }
+
+    pub fn is_maximized(&self) -> AppResult<bool> {
+        self.ensure_active()?;
+        let guard = self
+            .inner
+            .lock()
+            .map_err(|_| AppError::Internal("WindowService mutex poisoned".to_string()))?;
+        Ok(guard.is_maximized)
+    }
+
     pub fn set_title_bar_theme(
         &self,
         theme_mode: TitleBarThemeMode,
         is_amoled: bool,
     ) -> AppResult<TitleBarThemeMode> {
         self.ensure_active()?;
-        let mut guard = self
-            .inner
-            .lock()
-            .map_err(|_| AppError::Internal("WindowService mutex poisoned".to_string()))?;
-        guard.title_bar_theme = theme_mode;
-        guard.is_amoled = is_amoled;
-        Ok(guard.title_bar_theme)
+        let parent_hwnd = {
+            let mut guard = self
+                .inner
+                .lock()
+                .map_err(|_| AppError::Internal("WindowService mutex poisoned".to_string()))?;
+            guard.title_bar_theme = theme_mode;
+            guard.is_amoled = is_amoled;
+            guard.parent_hwnd
+        };
+
+        if parent_hwnd != 0 {
+            let _ = title_bar::apply_native_dwm_title_bar(parent_hwnd, theme_mode, is_amoled);
+        }
+
+        Ok(theme_mode)
+    }
+
+    pub fn sync_system_theme(&self) -> AppResult<bool> {
+        self.ensure_active()?;
+        let (mode, amoled, parent_hwnd) = {
+            let guard = self
+                .inner
+                .lock()
+                .map_err(|_| AppError::Internal("WindowService mutex poisoned".to_string()))?;
+            (guard.title_bar_theme, guard.is_amoled, guard.parent_hwnd)
+        };
+
+        if mode == TitleBarThemeMode::System && parent_hwnd != 0 {
+            let _ = title_bar::apply_native_dwm_title_bar(parent_hwnd, mode, amoled);
+            return Ok(true);
+        }
+        Ok(false)
     }
 
     pub fn create_video_surface(&self, parent_hwnd: isize) -> AppResult<isize> {
         self.ensure_active()?;
+        let (theme, amoled) = {
+            let mut guard = self
+                .inner
+                .lock()
+                .map_err(|_| AppError::Internal("WindowService mutex poisoned".to_string()))?;
+            guard.parent_hwnd = parent_hwnd;
+            (guard.title_bar_theme, guard.is_amoled)
+        };
+
+        if parent_hwnd != 0 {
+            let _ = title_bar::apply_native_dwm_title_bar(parent_hwnd, theme, amoled);
+        }
+
         let mut guard = self
             .inner
             .lock()
@@ -202,6 +314,15 @@ impl WindowService {
         if guard.video_surface.is_valid() {
             let _ = guard.video_surface.set_visible(!minimized);
         }
+        Ok(guard.minimized)
+    }
+
+    pub fn is_minimized(&self) -> AppResult<bool> {
+        self.ensure_active()?;
+        let guard = self
+            .inner
+            .lock()
+            .map_err(|_| AppError::Internal("WindowService mutex poisoned".to_string()))?;
         Ok(guard.minimized)
     }
 
@@ -286,6 +407,7 @@ impl ManagedService for WindowService {
             ));
         }
         if let Ok(mut guard) = self.inner.lock() {
+            guard.cursor_tracker.stop();
             *guard = WindowInnerState::default();
         }
         Ok(())
@@ -294,11 +416,12 @@ impl ManagedService for WindowService {
     fn shutdown(&self) -> AppResult<()> {
         let _was_active = self.active.swap(false, Ordering::SeqCst);
         if let Ok(mut guard) = self.inner.lock() {
-            guard.cursor_tracker_active = false;
+            guard.cursor_tracker.stop();
             guard.overlay_visible = false;
             guard.video_bounds.visible = false;
             guard.is_fullscreen = false;
             guard.minimized = false;
+            guard.is_maximized = false;
             let _ = guard.video_surface.destroy();
         }
         Ok(())
@@ -447,4 +570,3 @@ mod tests {
         }
     }
 }
-

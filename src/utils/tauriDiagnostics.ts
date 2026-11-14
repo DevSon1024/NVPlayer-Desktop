@@ -49,3 +49,14 @@ export async function getTauriRuntimeDiagnostics(): Promise<TauriRuntimeDiagnost
   return invoke<TauriRuntimeDiagnostics>('app_runtime_diagnostics');
 }
 
+export interface TauriSecurityStateResponse {
+  contextIsolated: boolean;
+  nodeIntegrationDisabled: boolean;
+  sandboxEnabled: boolean;
+}
+
+export async function getTauriSecurityState(): Promise<TauriSecurityStateResponse | null> {
+  if (!isTauriRuntime()) return null;
+  return invoke<TauriSecurityStateResponse>('app_get_security_state');
+}
+

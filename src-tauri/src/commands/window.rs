@@ -129,6 +129,88 @@ pub fn window_get_video_surface_status(state: State<'_, AppState>) -> AppResult<
     })
 }
 
+#[tauri::command]
+pub fn window_minimize(app: AppHandle, state: State<'_, AppState>) -> AppResult<bool> {
+    state.require_active()?;
+    let win = app
+        .get_webview_window("main")
+        .ok_or_else(|| AppError::WindowUnavailable("Main window not found".to_string()))?;
+    win.minimize()
+        .map_err(|err| AppError::Internal(format!("Failed to minimize window: {err}")))?;
+    state.windows().set_minimized(true)?;
+    Ok(true)
+}
+
+#[tauri::command]
+pub fn window_maximize(app: AppHandle, state: State<'_, AppState>) -> AppResult<bool> {
+    state.require_active()?;
+    let win = app
+        .get_webview_window("main")
+        .ok_or_else(|| AppError::WindowUnavailable("Main window not found".to_string()))?;
+    win.maximize()
+        .map_err(|err| AppError::Internal(format!("Failed to maximize window: {err}")))?;
+    state.windows().set_maximized(true)?;
+    let _ = app.emit("window:maximized-change", true);
+    Ok(true)
+}
+
+#[tauri::command]
+pub fn window_unmaximize(app: AppHandle, state: State<'_, AppState>) -> AppResult<bool> {
+    state.require_active()?;
+    let win = app
+        .get_webview_window("main")
+        .ok_or_else(|| AppError::WindowUnavailable("Main window not found".to_string()))?;
+    win.unmaximize()
+        .map_err(|err| AppError::Internal(format!("Failed to unmaximize window: {err}")))?;
+    state.windows().set_maximized(false)?;
+    let _ = app.emit("window:maximized-change", false);
+    let _ = app.emit("window:restored", ());
+    Ok(true)
+}
+
+#[tauri::command]
+pub fn window_close(app: AppHandle, state: State<'_, AppState>) -> AppResult<bool> {
+    state.require_active()?;
+    let win = app
+        .get_webview_window("main")
+        .ok_or_else(|| AppError::WindowUnavailable("Main window not found".to_string()))?;
+    win.close()
+        .map_err(|err| AppError::Internal(format!("Failed to close window: {err}")))?;
+    Ok(true)
+}
+
+#[tauri::command]
+pub fn window_is_maximized(app: AppHandle, state: State<'_, AppState>) -> AppResult<bool> {
+    state.require_active()?;
+    if let Some(win) = app.get_webview_window("main") {
+        win.is_maximized()
+            .map_err(|err| AppError::Internal(format!("Failed to check maximized state: {err}")))
+    } else {
+        state.windows().is_maximized()
+    }
+}
+
+#[tauri::command]
+pub fn window_is_minimized(app: AppHandle, state: State<'_, AppState>) -> AppResult<bool> {
+    state.require_active()?;
+    if let Some(win) = app.get_webview_window("main") {
+        win.is_minimized()
+            .map_err(|err| AppError::Internal(format!("Failed to check minimized state: {err}")))
+    } else {
+        state.windows().is_minimized()
+    }
+}
+
+#[tauri::command]
+pub fn window_get_system_theme() -> AppResult<String> {
+    let is_dark = crate::windows::title_bar::query_system_is_dark_mode();
+    Ok(if is_dark {
+        "dark".to_string()
+    } else {
+        "light".to_string()
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -184,5 +266,12 @@ mod tests {
             Err(AppError::AlreadyShutdown(_))
         ));
     }
-}
 
+    #[test]
+    fn window_system_theme_query_succeeds() {
+        let res = window_get_system_theme();
+        assert!(res.is_ok());
+        let theme = res.unwrap();
+        assert!(theme == "dark" || theme == "light");
+    }
+}

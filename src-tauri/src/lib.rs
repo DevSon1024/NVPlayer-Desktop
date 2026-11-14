@@ -43,8 +43,10 @@ use commands::player::{
     player_set_volume, player_shutdown, player_toggle_mute, player_toggle_pause,
 };
 use commands::window::{
-    window_get_state, window_get_video_surface_status, window_is_fullscreen, window_set_fullscreen,
-    window_set_title_bar_theme, window_set_video_bounds, window_toggle_fullscreen,
+    window_close, window_get_state, window_get_system_theme, window_get_video_surface_status,
+    window_is_fullscreen, window_is_maximized, window_is_minimized, window_maximize,
+    window_minimize, window_set_fullscreen, window_set_title_bar_theme, window_set_video_bounds,
+    window_toggle_fullscreen, window_unmaximize,
 };
 use services::diagnostics::LogLevel;
 
@@ -149,6 +151,11 @@ pub fn run() {
                     }
                 }
             }
+
+            let cursor_active_handle = app.handle().clone();
+            state.windows().set_user_active_emitter(Some(Arc::new(move || {
+                let _ = cursor_active_handle.emit("window:user-active", ());
+            })));
 
             let status_handle = app.handle().clone();
             let fs_handle = app.handle().clone();
@@ -280,6 +287,13 @@ pub fn run() {
             window_set_video_bounds,
             window_get_state,
             window_get_video_surface_status,
+            window_minimize,
+            window_maximize,
+            window_unmaximize,
+            window_close,
+            window_is_maximized,
+            window_is_minimized,
+            window_get_system_theme,
             db_get_status,
             db_library_get_all,
             db_library_get_recent,
@@ -341,6 +355,7 @@ pub fn run() {
             ..
         } if label == "main" => {
             let state = app_handle.state::<AppState>();
+            let was_min = state.windows().is_minimized().unwrap_or(false);
             let is_min = size.width == 0
                 || size.height == 0
                 || app_handle
@@ -348,6 +363,31 @@ pub fn run() {
                     .and_then(|w| w.is_minimized().ok())
                     .unwrap_or(false);
             let _ = state.windows().set_minimized(is_min);
+            if was_min && !is_min {
+                let _ = app_handle.emit("window:restored", ());
+            }
+            let is_max = app_handle
+                .get_webview_window("main")
+                .and_then(|w| w.is_maximized().ok())
+                .unwrap_or(false);
+            let _ = state.windows().set_maximized(is_max);
+            let _ = app_handle.emit("window:resized", (size.width, size.height));
+        }
+        tauri::RunEvent::WindowEvent {
+            label,
+            event: tauri::WindowEvent::Focused(focused),
+            ..
+        } if label == "main" => {
+            let _ = app_handle.emit("window:focus-change", focused);
+        }
+        tauri::RunEvent::WindowEvent {
+            label,
+            event: tauri::WindowEvent::ThemeChanged(_theme),
+            ..
+        } if label == "main" => {
+            let state = app_handle.state::<AppState>();
+            let _ = state.windows().sync_system_theme();
+            let _ = app_handle.emit("window:theme-changed", ());
         }
         tauri::RunEvent::WindowEvent {
             label,
