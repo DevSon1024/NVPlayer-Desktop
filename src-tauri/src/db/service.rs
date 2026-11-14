@@ -104,8 +104,15 @@ impl MediaDatabaseService {
     fn configure_connection(conn: &Connection) -> AppResult<bool> {
         conn.busy_timeout(Duration::from_millis(5000))
             .map_err(|err| Self::map_err("setting busy_timeout", err))?;
-        conn.execute_batch("PRAGMA foreign_keys = ON;")
-            .map_err(|err| Self::map_err("enabling foreign_keys pragma", err))?;
+        conn.execute_batch(
+            "PRAGMA foreign_keys = ON;
+             PRAGMA journal_mode = WAL;
+             PRAGMA synchronous = NORMAL;
+             PRAGMA cache_size = -8000;
+             PRAGMA temp_store = MEMORY;
+             PRAGMA mmap_size = 33554432;",
+        )
+        .map_err(|err| Self::map_err("enabling performance pragmas", err))?;
         let fk: i64 = conn
             .query_row("PRAGMA foreign_keys;", [], |row| row.get(0))
             .map_err(|err| Self::map_err("querying foreign_keys pragma", err))?;

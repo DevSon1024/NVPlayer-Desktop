@@ -29,6 +29,8 @@ CREATE TABLE IF NOT EXISTS media (
   video_height INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_media_last_opened ON media(last_opened DESC);
+CREATE INDEX IF NOT EXISTS idx_media_first_added ON media(first_added DESC);
+CREATE INDEX IF NOT EXISTS idx_media_file_name ON media(file_name);
 CREATE INDEX IF NOT EXISTS idx_media_file_path ON media(file_path);
 ";
 

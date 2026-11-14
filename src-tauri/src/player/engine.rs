@@ -249,6 +249,10 @@ impl PlayerEngine {
             if let Some(wid) = hwnd {
                 handle.set_property_string("wid", &wid.to_string())?;
                 handle.set_property_string("vo", "gpu")?;
+                let _ = handle.set_property_string("gpu-api", "d3d11");
+                let _ = handle.set_property_string("hwdec", "auto-safe");
+                let _ = handle.set_property_string("video-sync", "audio");
+                let _ = handle.set_property_string("hr-seek", "yes");
             } else {
                 handle.set_property_string("vo", "null")?;
             }

@@ -11,7 +11,7 @@ interface RecentViewProps {
   onOpenFile: () => void;
 }
 
-export const RecentView: React.FC<RecentViewProps> = ({
+export const RecentView: React.FC<RecentViewProps> = React.memo(({
   recentItems,
   showThumbnails = true,
   onOpenMedia,
@@ -239,4 +239,4 @@ export const RecentView: React.FC<RecentViewProps> = ({
       )}
     </div>
   );
-};
+});

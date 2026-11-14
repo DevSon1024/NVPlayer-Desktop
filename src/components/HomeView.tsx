@@ -26,7 +26,7 @@ interface HomeViewProps {
   onNavigateTab: (tab: TabType) => void;
 }
 
-export const HomeView: React.FC<HomeViewProps> = ({
+export const HomeView: React.FC<HomeViewProps> = React.memo(({
   recentItems,
   libraryItems,
   playlists,
@@ -417,4 +417,4 @@ export const HomeView: React.FC<HomeViewProps> = ({
       )}
     </div>
   );
-};
+});

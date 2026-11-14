@@ -19,7 +19,7 @@ interface NavbarProps {
   isElectron: boolean;
 }
 
-export const Navbar: React.FC<NavbarProps> = ({
+export const Navbar: React.FC<NavbarProps> = React.memo(({
   activeTab,
   onSelectTab,
   isIsolated,
@@ -125,4 +125,4 @@ export const Navbar: React.FC<NavbarProps> = ({
       </div>
     </aside>
   );
-};
+});

@@ -73,7 +73,7 @@ const extractVideoFilePaths = (fileList: FileList): string[] => {
   return result;
 };
 
-export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
+export const PlaylistsView: React.FC<PlaylistsViewProps> = React.memo(({
   playlists,
   selectedPlaylistId,
   selectedPlaylistDetails,
@@ -655,4 +655,4 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
       </div>
     </div>
   );
-};
+});

@@ -12,7 +12,7 @@ export interface VideoThumbnailProps {
   refreshVersion?: number;
 }
 
-export const VideoThumbnail: React.FC<VideoThumbnailProps> = ({
+export const VideoThumbnail: React.FC<VideoThumbnailProps> = React.memo(({
   thumbnailKey,
   mediaId,
   fileName,
@@ -48,6 +48,8 @@ export const VideoThumbnail: React.FC<VideoThumbnailProps> = ({
       src={thumbUrl}
       alt={fileName || 'Video thumbnail'}
       className={imgClassName}
+      loading="lazy"
+      decoding="async"
       onError={() => {
         setHasError(true);
         if (mediaId && !attemptedRef.current && window.nosvedAPI?.extractMetadata) {
@@ -57,4 +59,4 @@ export const VideoThumbnail: React.FC<VideoThumbnailProps> = ({
       }}
     />
   );
-};
+});
