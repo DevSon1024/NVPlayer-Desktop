@@ -18,9 +18,9 @@ use commands::database::{
     db_library_search, db_library_update_metadata, db_library_update_position,
     db_library_update_thumbnail_key, db_playlist_add_files, db_playlist_add_items,
     db_playlist_create, db_playlist_delete, db_playlist_get_all, db_playlist_get_details,
-    db_playlist_remove_item, db_playlist_rename, db_playlist_reorder_items, db_settings_export_json,
-    db_settings_get_all, db_settings_import_json, db_settings_reset, db_settings_set,
-    db_settings_set_all,
+    db_playlist_remove_item, db_playlist_rename, db_playlist_reorder_items,
+    db_settings_export_json, db_settings_get_all, db_settings_import_json, db_settings_reset,
+    db_settings_set, db_settings_set_all,
 };
 use commands::diagnostics::{
     app_get_info, app_get_logs, app_get_poc_video, app_get_security_state, app_ping,
@@ -114,7 +114,7 @@ pub fn run() {
         .setup(|app| {
             let state = app.state::<AppState>();
             state.initialize().map_err(|err| {
-                std::io::Error::new(std::io::ErrorKind::Other, err.to_string())
+                std::io::Error::other(err.to_string())
             })?;
 
             if let Ok(res_dir) = app.path().resource_dir() {
@@ -354,7 +354,9 @@ pub fn run() {
                     state.diagnostics().record(
                         LogLevel::Error,
                         "shutdown",
-                        format!("Blocked window close while active resources failed teardown: {err}"),
+                        format!(
+                            "Blocked window close while active resources failed teardown: {err}"
+                        ),
                     );
                 }
             }
@@ -430,7 +432,9 @@ pub fn run() {
                     state.diagnostics().record(
                         LogLevel::Error,
                         "shutdown",
-                        format!("Blocked process exit while native resources remained active: {err}"),
+                        format!(
+                            "Blocked process exit while native resources remained active: {err}"
+                        ),
                     );
                 }
             }

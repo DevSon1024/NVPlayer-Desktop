@@ -32,7 +32,7 @@ impl TitleBarThemeMode {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct WindowSurfaceBounds {
     pub x: i32,
@@ -40,18 +40,6 @@ pub struct WindowSurfaceBounds {
     pub width: u32,
     pub height: u32,
     pub visible: bool,
-}
-
-impl Default for WindowSurfaceBounds {
-    fn default() -> Self {
-        Self {
-            x: 0,
-            y: 0,
-            width: 0,
-            height: 0,
-            visible: false,
-        }
-    }
 }
 
 impl WindowSurfaceBounds {
@@ -114,11 +102,13 @@ impl Default for WindowInnerState {
     }
 }
 
+pub type UserActiveCallback = Arc<dyn Fn() + Send + Sync + 'static>;
+
 /// Abstracted window, fullscreen, title-bar, and native surface coordinator.
 pub struct WindowService {
     active: AtomicBool,
     inner: Mutex<WindowInnerState>,
-    active_emitter: Arc<Mutex<Option<Arc<dyn Fn() + Send + Sync + 'static>>>>,
+    active_emitter: Arc<Mutex<Option<UserActiveCallback>>>,
 }
 
 impl WindowService {
@@ -130,7 +120,7 @@ impl WindowService {
         }
     }
 
-    pub fn set_user_active_emitter(&self, emitter: Option<Arc<dyn Fn() + Send + Sync + 'static>>) {
+    pub fn set_user_active_emitter(&self, emitter: Option<UserActiveCallback>) {
         if let Ok(mut lock) = self.active_emitter.lock() {
             *lock = emitter;
         }
@@ -191,7 +181,10 @@ impl WindowService {
                 guard.overlay_visible = false;
                 guard.cursor_tracker.stop();
             }
-            (guard.parent_hwnd, self.active_emitter.lock().ok().and_then(|g| g.clone()))
+            (
+                guard.parent_hwnd,
+                self.active_emitter.lock().ok().and_then(|g| g.clone()),
+            )
         };
 
         if fullscreen {
@@ -442,7 +435,10 @@ mod tests {
             TitleBarThemeMode::parse("sepia"),
             Err(AppError::InvalidInput(_))
         ));
-        assert_eq!(TitleBarThemeMode::parse("DARK"), Ok(TitleBarThemeMode::Dark));
+        assert_eq!(
+            TitleBarThemeMode::parse("DARK"),
+            Ok(TitleBarThemeMode::Dark)
+        );
     }
 
     #[test]
@@ -483,8 +479,8 @@ mod tests {
         use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
         use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
         use windows_sys::Win32::UI::WindowsAndMessaging::{
-            CreateWindowExW, DefWindowProcW, DestroyWindow, RegisterClassW, WS_OVERLAPPEDWINDOW,
-            WNDCLASSW,
+            CreateWindowExW, DefWindowProcW, DestroyWindow, RegisterClassW, WNDCLASSW,
+            WS_OVERLAPPEDWINDOW,
         };
 
         unsafe extern "system" fn svc_wnd_proc(
@@ -532,7 +528,9 @@ mod tests {
 
         let svc = WindowService::new();
         svc.initialize().expect("init succeeds");
-        let child = svc.create_video_surface(parent).expect("attach surface succeeds");
+        let child = svc
+            .create_video_surface(parent)
+            .expect("attach surface succeeds");
         assert_eq!(svc.video_hwnd(), child);
 
         svc.set_video_bounds(WindowSurfaceBounds {

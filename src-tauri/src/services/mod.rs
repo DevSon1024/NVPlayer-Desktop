@@ -16,4 +16,3 @@ pub trait ManagedService: Send + Sync {
     /// Returns whether the service currently holds active initialized state.
     fn is_active(&self) -> bool;
 }
-

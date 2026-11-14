@@ -107,4 +107,3 @@ mod tests {
         assert_eq!(parsed, PathBuf::from(r"C:\Videos\demo.mp4"));
     }
 }
-

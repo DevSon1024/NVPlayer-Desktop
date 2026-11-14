@@ -4,4 +4,3 @@
 fn main() {
     nosved_player_desktop_lib::run();
 }
-

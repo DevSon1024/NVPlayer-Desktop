@@ -83,10 +83,7 @@ pub fn player_toggle_pause(state: State<'_, AppState>) -> AppResult<PlaybackStat
 }
 
 #[tauri::command]
-pub fn player_seek(
-    state: State<'_, AppState>,
-    position_seconds: f64,
-) -> AppResult<PlaybackStatus> {
+pub fn player_seek(state: State<'_, AppState>, position_seconds: f64) -> AppResult<PlaybackStatus> {
     state.require_active()?;
     state.player().seek(position_seconds)
 }
@@ -214,10 +211,7 @@ pub fn player_set_audio_delay(state: State<'_, AppState>, seconds: f64) -> AppRe
 }
 
 #[tauri::command]
-pub fn player_get_property(
-    state: State<'_, AppState>,
-    name: String,
-) -> AppResult<Option<String>> {
+pub fn player_get_property(state: State<'_, AppState>, name: String) -> AppResult<Option<String>> {
     state.require_active()?;
     state.player().get_property_string(&name)
 }
@@ -244,4 +238,3 @@ mod tests {
         assert!(parse_track_id_value(serde_json::json!(true)).is_err());
     }
 }
-

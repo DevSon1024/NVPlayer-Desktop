@@ -83,9 +83,9 @@ impl MediaDatabaseService {
                         "SQLite database corruption detected during {context}: {err}"
                     ))
                 }
-                rusqlite::ErrorCode::ConstraintViolation => {
-                    AppError::ValidationFailed(format!("SQLite constraint failed during {context}: {err}"))
-                }
+                rusqlite::ErrorCode::ConstraintViolation => AppError::ValidationFailed(format!(
+                    "SQLite constraint failed during {context}: {err}"
+                )),
                 _ => AppError::Internal(format!("SQLite error during {context}: {err}")),
             },
             _ => AppError::Internal(format!("SQLite error during {context}: {err}")),
@@ -213,23 +213,24 @@ impl MediaDatabaseService {
         }
 
         let backup_source_path = resolved_path.clone();
-        let version = run_migrations_with_backup(&mut conn, has_existing_data, |conn_ref, old_ver| {
-            if let Some(ref db_file) = backup_source_path {
-                if old_ver < LATEST_SCHEMA_VERSION {
-                    let backup_dir = db_file
-                        .parent()
-                        .unwrap_or_else(|| Path::new("."))
-                        .join("backups");
-                    let backup_name = format!(
-                        "nosved_media_pre_v{}_{}.bak.db",
-                        old_ver,
-                        current_epoch_millis()
-                    );
-                    let _ = Self::run_online_backup(conn_ref, &backup_dir.join(backup_name))?;
+        let version =
+            run_migrations_with_backup(&mut conn, has_existing_data, |conn_ref, old_ver| {
+                if let Some(ref db_file) = backup_source_path {
+                    if old_ver < LATEST_SCHEMA_VERSION {
+                        let backup_dir = db_file
+                            .parent()
+                            .unwrap_or_else(|| Path::new("."))
+                            .join("backups");
+                        let backup_name = format!(
+                            "nosved_media_pre_v{}_{}.bak.db",
+                            old_ver,
+                            current_epoch_millis()
+                        );
+                        let _ = Self::run_online_backup(conn_ref, &backup_dir.join(backup_name))?;
+                    }
                 }
-            }
-            Ok(())
-        })?;
+                Ok(())
+            })?;
 
         guard.db_path = resolved_path;
         guard.schema_version = version;
@@ -257,8 +258,12 @@ impl MediaDatabaseService {
     fn row_to_media_raw(row: &Row<'_>, offset: usize) -> rusqlite::Result<MediaRecord> {
         Ok(MediaRecord {
             id: row.get::<_, Option<String>>(offset)?.unwrap_or_default(),
-            file_path: row.get::<_, Option<String>>(offset + 1)?.unwrap_or_default(),
-            file_name: row.get::<_, Option<String>>(offset + 2)?.unwrap_or_default(),
+            file_path: row
+                .get::<_, Option<String>>(offset + 1)?
+                .unwrap_or_default(),
+            file_name: row
+                .get::<_, Option<String>>(offset + 2)?
+                .unwrap_or_default(),
             duration: row.get(offset + 3)?,
             file_size: row.get(offset + 4)?,
             last_modified: row.get(offset + 5)?,
@@ -298,7 +303,10 @@ impl MediaDatabaseService {
         (size, modified)
     }
 
-    fn query_media_by_path_raw(conn: &Connection, normalized_path: &str) -> AppResult<Option<MediaRecord>> {
+    fn query_media_by_path_raw(
+        conn: &Connection,
+        normalized_path: &str,
+    ) -> AppResult<Option<MediaRecord>> {
         let sql = format!("SELECT {MEDIA_SELECT_COLUMNS} FROM media WHERE file_path = ?1;");
         let mut stmt = conn
             .prepare_cached(&sql)
@@ -446,7 +454,9 @@ impl MediaDatabaseService {
             }
 
             let saved = Self::query_media_by_path_raw(&tx, &normalized_str)?.ok_or_else(|| {
-                AppError::Internal("Inserted/updated media record not found after query".to_string())
+                AppError::Internal(
+                    "Inserted/updated media record not found after query".to_string(),
+                )
             })?;
             tx.commit()
                 .map_err(|err| Self::map_err("committing add_or_update_media tx", err))?;
@@ -460,7 +470,8 @@ impl MediaDatabaseService {
     pub fn get_media_by_path(&self, file_path: &str) -> AppResult<Option<MediaRecord>> {
         let normalized = normalize_media_path(file_path)?;
         let normalized_str = normalized.to_string_lossy().to_string();
-        let mut rec = self.with_conn(|conn, _| Self::query_media_by_path_raw(conn, &normalized_str))?;
+        let mut rec =
+            self.with_conn(|conn, _| Self::query_media_by_path_raw(conn, &normalized_str))?;
         if let Some(ref mut r) = rec {
             Self::populate_missing_flag(r);
         }
@@ -668,8 +679,11 @@ impl MediaDatabaseService {
             let tx = conn
                 .transaction()
                 .map_err(|err| Self::map_err("starting remove_media tx", err))?;
-            tx.execute("DELETE FROM playlist_items WHERE media_id = ?1;", [&clean_id])
-                .map_err(|err| Self::map_err("removing playlist_items for media", err))?;
+            tx.execute(
+                "DELETE FROM playlist_items WHERE media_id = ?1;",
+                [&clean_id],
+            )
+            .map_err(|err| Self::map_err("removing playlist_items for media", err))?;
             let deleted = tx
                 .execute("DELETE FROM media WHERE id = ?1;", [&clean_id])
                 .map_err(|err| Self::map_err("removing media row", err))?;
@@ -752,8 +766,11 @@ impl MediaDatabaseService {
             let tx = conn
                 .transaction()
                 .map_err(|err| Self::map_err("starting delete_playlist tx", err))?;
-            tx.execute("DELETE FROM playlist_items WHERE playlist_id = ?1;", [&clean_id])
-                .map_err(|err| Self::map_err("removing playlist_items", err))?;
+            tx.execute(
+                "DELETE FROM playlist_items WHERE playlist_id = ?1;",
+                [&clean_id],
+            )
+            .map_err(|err| Self::map_err("removing playlist_items", err))?;
             let deleted = tx
                 .execute("DELETE FROM playlists WHERE id = ?1;", [&clean_id])
                 .map_err(|err| Self::map_err("removing playlist", err))?;
@@ -800,18 +817,16 @@ impl MediaDatabaseService {
             let Some(mut playlist) = Self::query_playlist_by_id_raw(conn, &clean_id)? else {
                 return Ok(None);
             };
-            let sql = format!(
-                "SELECT pi.id, pi.playlist_id, pi.media_id, pi.sort_order, pi.added_at,
+            let sql = "SELECT pi.id, pi.playlist_id, pi.media_id, pi.sort_order, pi.added_at,
                         m.id, m.file_path, m.file_name, m.duration, m.file_size, m.last_modified,
                         m.first_added, m.last_opened, m.last_position, m.video_width, m.video_height,
                         m.video_codec, m.audio_codec, m.fps, m.thumbnail_key
                  FROM playlist_items pi
                  JOIN media m ON pi.media_id = m.id
                  WHERE pi.playlist_id = ?1
-                 ORDER BY pi.sort_order ASC, pi.added_at ASC;"
-            );
+                 ORDER BY pi.sort_order ASC, pi.added_at ASC;";
             let mut stmt = conn
-                .prepare_cached(&sql)
+                .prepare_cached(sql)
                 .map_err(|err| Self::map_err("preparing get_playlist_with_items", err))?;
             let items = stmt
                 .query_map([&clean_id], |row| {
@@ -1069,7 +1084,9 @@ impl MediaDatabaseService {
                 .prepare_cached("SELECT key, value FROM app_settings ORDER BY key ASC;")
                 .map_err(|err| Self::map_err("preparing get_all_settings", err))?;
             let rows = stmt
-                .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))
+                .query_map([], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                })
                 .map_err(|err| Self::map_err("executing get_all_settings", err))?;
             let mut map = BTreeMap::new();
             for pair in rows {
@@ -1207,10 +1224,9 @@ impl MediaDatabaseService {
         let _backup_ver = validate_sqlite_file(backup_path)?;
 
         let target_path = {
-            let mut guard = self
-                .inner
-                .lock()
-                .map_err(|_| AppError::Internal("MediaDatabaseService mutex poisoned".to_string()))?;
+            let mut guard = self.inner.lock().map_err(|_| {
+                AppError::Internal("MediaDatabaseService mutex poisoned".to_string())
+            })?;
 
             if guard.is_memory {
                 let src_conn = Connection::open(backup_path)
@@ -1239,8 +1255,9 @@ impl MediaDatabaseService {
             };
 
             if let Some(conn) = guard.conn.take() {
-                conn.close()
-                    .map_err(|(_, err)| Self::map_err("closing connection prior to restore", err))?;
+                conn.close().map_err(|(_, err)| {
+                    Self::map_err("closing connection prior to restore", err)
+                })?;
             }
 
             if target.exists() {
@@ -1266,10 +1283,9 @@ impl MediaDatabaseService {
 
         // Re-open with standard integrity + migration verification.
         {
-            let mut guard = self
-                .inner
-                .lock()
-                .map_err(|_| AppError::Internal("MediaDatabaseService mutex poisoned".to_string()))?;
+            let mut guard = self.inner.lock().map_err(|_| {
+                AppError::Internal("MediaDatabaseService mutex poisoned".to_string())
+            })?;
             guard.db_path = Some(target_path);
         }
         self.open_internal()?;
@@ -1277,9 +1293,10 @@ impl MediaDatabaseService {
     }
 
     fn get_status_from_locked(&self, guard: &DbInner) -> AppResult<DatabaseStatusSnapshot> {
-        let conn = guard.conn.as_ref().ok_or_else(|| {
-            AppError::NotInitialized("SQLite connection is closed".to_string())
-        })?;
+        let conn = guard
+            .conn
+            .as_ref()
+            .ok_or_else(|| AppError::NotInitialized("SQLite connection is closed".to_string()))?;
         let schema_version = get_current_migration_version(conn)?;
         let media_count: i64 = conn
             .query_row("SELECT COUNT(*) FROM media;", [], |r| r.get(0))
@@ -1354,4 +1371,3 @@ impl ManagedService for MediaDatabaseService {
             .unwrap_or(false)
     }
 }
-

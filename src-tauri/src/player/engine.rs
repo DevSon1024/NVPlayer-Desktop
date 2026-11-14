@@ -239,83 +239,89 @@ impl PlayerEngine {
         ctrl.last_error = None;
 
         let res_dir = self.resource_dir.lock().ok().and_then(|g| g.clone());
-        let init_result: AppResult<(MpvApiVersion, MpvHandle, MpvEventWorker, Arc<WakeupSignal>)> = (|| {
-            let dll_path = resolve_libmpv_path(self.dll_override.as_deref(), res_dir.as_deref())?;
-            let lib = LibmpvLibrary::load(&dll_path)?;
-            let api_ver = lib.client_api_version()?;
-            let mut handle = MpvHandle::create(lib)?;
+        let init_result: AppResult<(MpvApiVersion, MpvHandle, MpvEventWorker, Arc<WakeupSignal>)> =
+            (|| {
+                let dll_path =
+                    resolve_libmpv_path(self.dll_override.as_deref(), res_dir.as_deref())?;
+                let lib = LibmpvLibrary::load(&dll_path)?;
+                let api_ver = lib.client_api_version()?;
+                let mut handle = MpvHandle::create(lib)?;
 
-            let hwnd = if headless { None } else { self.video_window_hwnd() };
-            if let Some(wid) = hwnd {
-                handle.set_property_string("wid", &wid.to_string())?;
-                handle.set_property_string("vo", "gpu")?;
-                let _ = handle.set_property_string("gpu-api", "d3d11");
-                let _ = handle.set_property_string("hwdec", "auto-safe");
-                let _ = handle.set_property_string("video-sync", "audio");
-                let _ = handle.set_property_string("hr-seek", "yes");
-            } else {
-                handle.set_property_string("vo", "null")?;
-            }
-            if headless {
-                let _ = handle.set_property_string("ao", "null");
-            }
-            handle.set_property_string("idle", "yes")?;
-            handle.set_property_string("input-default-bindings", "no")?;
-            handle.set_property_string("input-vo-keyboard", "no")?;
-            handle.set_property_string("input-cursor", "yes")?;
+                let hwnd = if headless {
+                    None
+                } else {
+                    self.video_window_hwnd()
+                };
+                if let Some(wid) = hwnd {
+                    handle.set_property_string("wid", &wid.to_string())?;
+                    handle.set_property_string("vo", "gpu")?;
+                    let _ = handle.set_property_string("gpu-api", "d3d11");
+                    let _ = handle.set_property_string("hwdec", "auto-safe");
+                    let _ = handle.set_property_string("video-sync", "audio");
+                    let _ = handle.set_property_string("hr-seek", "yes");
+                } else {
+                    handle.set_property_string("vo", "null")?;
+                }
+                if headless {
+                    let _ = handle.set_property_string("ao", "null");
+                }
+                handle.set_property_string("idle", "yes")?;
+                handle.set_property_string("input-default-bindings", "no")?;
+                handle.set_property_string("input-vo-keyboard", "no")?;
+                handle.set_property_string("input-cursor", "yes")?;
 
-            handle.initialize()?;
+                handle.initialize()?;
 
-            handle.observe_property(1, "pause", mpv_format::MPV_FORMAT_NONE)?;
-            handle.observe_property(2, "time-pos", mpv_format::MPV_FORMAT_NONE)?;
-            handle.observe_property(3, "duration", mpv_format::MPV_FORMAT_NONE)?;
-            handle.observe_property(4, "volume", mpv_format::MPV_FORMAT_NONE)?;
-            handle.observe_property(5, "eof-reached", mpv_format::MPV_FORMAT_NONE)?;
-            handle.observe_property(6, "dwidth", mpv_format::MPV_FORMAT_NONE)?;
-            handle.observe_property(7, "dheight", mpv_format::MPV_FORMAT_NONE)?;
-            handle.observe_property(8, "mute", mpv_format::MPV_FORMAT_NONE)?;
-            handle.observe_property(9, "fullscreen", mpv_format::MPV_FORMAT_NONE)?;
-            let _ = handle.command(&["keybind", "MBTN_LEFT_DBL", "cycle fullscreen"]);
+                handle.observe_property(1, "pause", mpv_format::MPV_FORMAT_NONE)?;
+                handle.observe_property(2, "time-pos", mpv_format::MPV_FORMAT_NONE)?;
+                handle.observe_property(3, "duration", mpv_format::MPV_FORMAT_NONE)?;
+                handle.observe_property(4, "volume", mpv_format::MPV_FORMAT_NONE)?;
+                handle.observe_property(5, "eof-reached", mpv_format::MPV_FORMAT_NONE)?;
+                handle.observe_property(6, "dwidth", mpv_format::MPV_FORMAT_NONE)?;
+                handle.observe_property(7, "dheight", mpv_format::MPV_FORMAT_NONE)?;
+                handle.observe_property(8, "mute", mpv_format::MPV_FORMAT_NONE)?;
+                handle.observe_property(9, "fullscreen", mpv_format::MPV_FORMAT_NONE)?;
+                let _ = handle.command(&["keybind", "MBTN_LEFT_DBL", "cycle fullscreen"]);
 
-            let signal = Arc::new(WakeupSignal::new());
-            handle.set_wakeup_signal(Arc::clone(&signal));
+                let signal = Arc::new(WakeupSignal::new());
+                handle.set_wakeup_signal(Arc::clone(&signal));
 
-            // Initial synchronous snapshot read before starting event worker.
-            let (fields, _) = read_native_snapshot(&handle);
-            if let Ok(mut st) = self.playback_status.lock() {
-                apply_native_fields(&mut st, fields);
-            }
+                // Initial synchronous snapshot read before starting event worker.
+                let (fields, _) = read_native_snapshot(&handle);
+                if let Ok(mut st) = self.playback_status.lock() {
+                    apply_native_fields(&mut st, fields);
+                }
 
-            {
-                let mut slot = self
-                    .handle_slot
-                    .lock()
-                    .map_err(|_| AppError::Internal("handle_slot mutex poisoned".to_string()))?;
-                *slot = Some(handle);
-            }
+                {
+                    let mut slot = self.handle_slot.lock().map_err(|_| {
+                        AppError::Internal("handle_slot mutex poisoned".to_string())
+                    })?;
+                    *slot = Some(handle);
+                }
 
-            let status_emitter = self.status_emitter.lock().ok().and_then(|g| g.clone());
-            let fs_emitter = self.fullscreen_emitter.lock().ok().and_then(|g| g.clone());
-            let worker = MpvEventWorker::spawn(
-                Arc::clone(&self.handle_slot),
-                Arc::clone(&self.playback_status),
-                Arc::clone(&signal),
-                status_emitter,
-                fs_emitter,
-            )
-            .map_err(|err| AppError::Internal(format!("Failed to spawn mpv event worker: {err}")))?;
+                let status_emitter = self.status_emitter.lock().ok().and_then(|g| g.clone());
+                let fs_emitter = self.fullscreen_emitter.lock().ok().and_then(|g| g.clone());
+                let worker = MpvEventWorker::spawn(
+                    Arc::clone(&self.handle_slot),
+                    Arc::clone(&self.playback_status),
+                    Arc::clone(&signal),
+                    status_emitter,
+                    fs_emitter,
+                )
+                .map_err(|err| {
+                    AppError::Internal(format!("Failed to spawn mpv event worker: {err}"))
+                })?;
 
-            // Re-grab handle ref only for version/state reporting via ctrl below.
-            let dummy_handle = {
-                let mut slot = self
-                    .handle_slot
-                    .lock()
-                    .map_err(|_| AppError::Internal("handle_slot mutex poisoned".to_string()))?;
-                slot.take().expect("handle was just placed")
-            };
+                // Re-grab handle ref only for version/state reporting via ctrl below.
+                let dummy_handle = {
+                    let mut slot = self.handle_slot.lock().map_err(|_| {
+                        AppError::Internal("handle_slot mutex poisoned".to_string())
+                    })?;
+                    slot.take().expect("handle was just placed")
+                };
 
-            Ok((api_ver, dummy_handle, worker, signal))
-        })();
+                Ok((api_ver, dummy_handle, worker, signal))
+            })();
 
         match init_result {
             Ok((api_ver, handle, worker, signal)) => {
@@ -761,7 +767,9 @@ impl PlayerEngine {
                         success: false,
                         file_path: None,
                         frame_number: None,
-                        error: Some("Cannot capture frame: PlaybackStatus mutex poisoned".to_string()),
+                        error: Some(
+                            "Cannot capture frame: PlaybackStatus mutex poisoned".to_string(),
+                        ),
                     };
                 }
             };
@@ -827,9 +835,8 @@ impl PlayerEngine {
         let output_path = save_dir.join(filename);
         let output_path_str = output_path.to_string_lossy().to_string();
 
-        let cmd_res = self.with_handle(|h| {
-            h.command(&["screenshot-to-file", &output_path_str, "video"])
-        });
+        let cmd_res =
+            self.with_handle(|h| h.command(&["screenshot-to-file", &output_path_str, "video"]));
 
         match cmd_res {
             Ok(_) => CaptureFrameResult {
@@ -898,7 +905,9 @@ impl PlayerEngine {
 
     pub fn set_subtitle_delay(&self, seconds: f64) -> AppResult<f64> {
         if !seconds.is_finite() {
-            return Err(AppError::InvalidInput("Seconds must be a finite number".to_string()));
+            return Err(AppError::InvalidInput(
+                "Seconds must be a finite number".to_string(),
+            ));
         }
         self.with_handle(|h| h.set_property_string("sub-delay", &seconds.to_string()))?;
         Ok(seconds)
@@ -922,7 +931,9 @@ impl PlayerEngine {
 
     pub fn set_audio_delay(&self, seconds: f64) -> AppResult<f64> {
         if !seconds.is_finite() {
-            return Err(AppError::InvalidInput("Seconds must be a finite number".to_string()));
+            return Err(AppError::InvalidInput(
+                "Seconds must be a finite number".to_string(),
+            ));
         }
         self.with_handle(|h| h.set_property_string("audio-delay", &seconds.to_string()))?;
         Ok(seconds)
@@ -971,9 +982,9 @@ impl PlayerEngine {
             .handle_slot
             .lock()
             .map_err(|_| AppError::Internal("handle_slot mutex poisoned".to_string()))?;
-        let handle = guard
-            .as_ref()
-            .ok_or_else(|| AppError::NotInitialized("Native player handle is not ready".to_string()))?;
+        let handle = guard.as_ref().ok_or_else(|| {
+            AppError::NotInitialized("Native player handle is not ready".to_string())
+        })?;
         f(handle)
     }
 
@@ -1036,8 +1047,12 @@ fn read_tracks_from_handle(handle: &MpvHandle) -> PlayerTracksSnapshot {
         let codec = handle
             .get_property_string(&format!("track-list/{i}/codec"))
             .filter(|s| !s.is_empty());
-        let selected = handle.get_property_flag(&format!("track-list/{i}/selected")).unwrap_or(false);
-        let is_default = handle.get_property_flag(&format!("track-list/{i}/default")).unwrap_or(false);
+        let selected = handle
+            .get_property_flag(&format!("track-list/{i}/selected"))
+            .unwrap_or(false);
+        let is_default = handle
+            .get_property_flag(&format!("track-list/{i}/default"))
+            .unwrap_or(false);
 
         match track_type.as_deref() {
             Some("audio") => audio_tracks.push(MediaTrackInfo {
@@ -1232,15 +1247,22 @@ mod tests {
             Err(AppError::NotInitialized(_))
         ));
 
-        let st1 = engine.initialize_with_headless(true).expect("init 1 succeeds");
+        let st1 = engine
+            .initialize_with_headless(true)
+            .expect("init 1 succeeds");
         assert_eq!(st1.state, PlayerLifecycleState::Initialized);
 
         // Repeated initialization returns Initialized cleanly
-        let st2 = engine.initialize_with_headless(true).expect("repeated init succeeds");
+        let st2 = engine
+            .initialize_with_headless(true)
+            .expect("repeated init succeeds");
         assert_eq!(st2.state, PlayerLifecycleState::Initialized);
 
         // Property retrieval & setting
-        assert_eq!(engine.get_property_string("idle").unwrap().as_deref(), Some("yes"));
+        assert_eq!(
+            engine.get_property_string("idle").unwrap().as_deref(),
+            Some("yes")
+        );
         engine.set_volume(42.0).expect("set volume succeeds");
         assert_eq!(engine.get_playback_status().unwrap().volume, 42);
         engine.set_muted(true).expect("set mute succeeds");
@@ -1251,11 +1273,15 @@ mod tests {
         // Shutdown and repeated shutdown
         let shut1 = engine.shutdown_engine().expect("shutdown 1 succeeds");
         assert_eq!(shut1.state, PlayerLifecycleState::Shutdown);
-        let shut2 = engine.shutdown_engine().expect("repeated shutdown succeeds");
+        let shut2 = engine
+            .shutdown_engine()
+            .expect("repeated shutdown succeeds");
         assert_eq!(shut2.state, PlayerLifecycleState::Shutdown);
 
         // Re-initialization after shutdown works cleanly
-        let st3 = engine.initialize_with_headless(true).expect("reinit after shutdown succeeds");
+        let st3 = engine
+            .initialize_with_headless(true)
+            .expect("reinit after shutdown succeeds");
         assert_eq!(st3.state, PlayerLifecycleState::Initialized);
         engine.shutdown_engine().expect("final shutdown succeeds");
     }
@@ -1285,7 +1311,9 @@ mod tests {
             None,
         );
 
-        engine.initialize_with_headless(true).expect("headless init");
+        engine
+            .initialize_with_headless(true)
+            .expect("headless init");
 
         // Invalid extension / nonexistent file validation
         assert!(engine.load_media(r"C:\nonexistent\test.mp3").is_err());
@@ -1317,7 +1345,10 @@ mod tests {
                 })
                 .unwrap_or(false)
         });
-        assert!(loaded, "synthetic video should reach loaded state with duration");
+        assert!(
+            loaded,
+            "synthetic video should reach loaded state with duration"
+        );
 
         let play_st = engine.play().expect("play succeeds");
         assert!(!play_st.paused);
@@ -1336,7 +1367,9 @@ mod tests {
         // Resume and immediately shut down mid-playback
         engine.play().expect("resume succeeds");
         assert!(event_count.load(Ordering::SeqCst) >= 3);
-        let shut = engine.shutdown_engine().expect("shutdown during playback succeeds");
+        let shut = engine
+            .shutdown_engine()
+            .expect("shutdown during playback succeeds");
         assert_eq!(shut.state, PlayerLifecycleState::Shutdown);
 
         let _ = fs::remove_dir_all(&temp_dir);
@@ -1361,8 +1394,8 @@ mod tests {
         use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
         use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
         use windows_sys::Win32::UI::WindowsAndMessaging::{
-            CreateWindowExW, DefWindowProcW, DestroyWindow, RegisterClassW, WS_OVERLAPPEDWINDOW,
-            WNDCLASSW,
+            CreateWindowExW, DefWindowProcW, DestroyWindow, RegisterClassW, WNDCLASSW,
+            WS_OVERLAPPEDWINDOW,
         };
 
         unsafe extern "system" fn test_proc(
@@ -1478,4 +1511,3 @@ mod tests {
         let _ = fs::remove_dir_all(&temp_dir);
     }
 }
-

@@ -5,9 +5,8 @@ use tauri::{AppHandle, State};
 use crate::app::paths::validate_non_empty_arg;
 use crate::app::state::AppState;
 use crate::db::{
-    AddFilesToPlaylistResult, AddOrUpdateMediaMetadata, DatabaseBackupInfo,
-    DatabaseStatusSnapshot, MediaRecord, PlaylistRecord, PlaylistWithItems,
-    UpdateMediaMetadataInput,
+    AddFilesToPlaylistResult, AddOrUpdateMediaMetadata, DatabaseBackupInfo, DatabaseStatusSnapshot,
+    MediaRecord, PlaylistRecord, PlaylistWithItems, UpdateMediaMetadataInput,
 };
 use crate::errors::{AppError, AppResult};
 
@@ -58,7 +57,10 @@ pub async fn db_library_add_or_update(
     file_path: String,
     metadata: Option<AddOrUpdateMediaMetadata>,
 ) -> AppResult<MediaRecord> {
-    run_db_blocking(&state, move |db| db.add_or_update_media(&file_path, metadata)).await
+    run_db_blocking(&state, move |db| {
+        db.add_or_update_media(&file_path, metadata)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -87,7 +89,10 @@ pub async fn db_library_update_metadata(
     metadata: UpdateMediaMetadataInput,
 ) -> AppResult<bool> {
     let clean_id = validate_non_empty_arg(&id, "id")?.to_string();
-    run_db_blocking(&state, move |db| db.update_media_metadata(&clean_id, metadata)).await
+    run_db_blocking(&state, move |db| {
+        db.update_media_metadata(&clean_id, metadata)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -259,4 +264,3 @@ pub async fn db_backup_restore(
     let path = crate::app::paths::validate_local_path_syntax(&backup_path, "backupPath")?;
     run_db_blocking(&state, move |db| db.restore_from_backup(&path)).await
 }
-

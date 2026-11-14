@@ -56,7 +56,10 @@ mod win32 {
         // SAFETY: rect is stack-allocated and parent HWND validity was verified above.
         let ok = unsafe { GetClientRect(raw as HWND, &mut rect) };
         if ok != 0 {
-            Some(((rect.right - rect.left).max(0), (rect.bottom - rect.top).max(0)))
+            Some((
+                (rect.right - rect.left).max(0),
+                (rect.bottom - rect.top).max(0),
+            ))
         } else {
             None
         }
@@ -457,8 +460,8 @@ mod tests {
         use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
         use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
         use windows_sys::Win32::UI::WindowsAndMessaging::{
-            CreateWindowExW, DefWindowProcW, DestroyWindow, RegisterClassW, WS_OVERLAPPEDWINDOW,
-            WNDCLASSW,
+            CreateWindowExW, DefWindowProcW, DestroyWindow, RegisterClassW, WNDCLASSW,
+            WS_OVERLAPPEDWINDOW,
         };
 
         unsafe extern "system" fn test_wnd_proc(
@@ -534,7 +537,9 @@ mod tests {
         let parent = win32_test_host::create_test_parent();
         let mut surface = NativeVideoSurface::new();
 
-        let hwnd1 = surface.create(parent).expect("create child surface succeeds");
+        let hwnd1 = surface
+            .create(parent)
+            .expect("create child surface succeeds");
         assert_ne!(hwnd1, 0);
         assert!(surface.is_valid());
 

@@ -14,8 +14,8 @@ use crate::services::ManagedService;
 use super::extractor::perform_extraction;
 use super::jpeg::inspect_jpeg_file;
 use super::{
-    compute_media_thumbnail_key, resolve_thumbnail_dir, ExtractedMetadata, ThumbnailGenerationStatus,
-    ThumbnailMode, ThumbnailStrategy,
+    compute_media_thumbnail_key, resolve_thumbnail_dir, ExtractedMetadata,
+    ThumbnailGenerationStatus, ThumbnailMode, ThumbnailStrategy,
 };
 
 type StatusEmitter = Arc<dyn Fn(ThumbnailGenerationStatus) + Send + Sync>;
@@ -101,13 +101,7 @@ impl MetadataService {
             let handle = thread::Builder::new()
                 .name("nv-meta-worker".to_string())
                 .spawn(move || {
-                    Self::worker_loop(
-                        shared_clone,
-                        cv_clone,
-                        lib_clone,
-                        db_clone,
-                        shutdown_clone,
-                    );
+                    Self::worker_loop(shared_clone, cv_clone, lib_clone, db_clone, shutdown_clone);
                 })
                 .map_err(|err| {
                     AppError::Internal(format!("Failed to spawn metadata worker thread: {err}"))
@@ -154,7 +148,9 @@ impl MetadataService {
         if !crate::metadata::is_valid_thumbnail_key(thumbnail_key) {
             return None;
         }
-        let candidate = self.thumbnail_dir.join(format!("{}.jpg", thumbnail_key.to_ascii_lowercase()));
+        let candidate = self
+            .thumbnail_dir
+            .join(format!("{}.jpg", thumbnail_key.to_ascii_lowercase()));
         if candidate.is_file() {
             Some(candidate)
         } else {
@@ -214,7 +210,9 @@ impl MetadataService {
         priority: u32,
     ) -> AppResult<Option<MediaRecord>> {
         if self.shutdown_flag.load(Ordering::Acquire) {
-            return Err(AppError::ShuttingDown("MetadataService is shutting down".to_string()));
+            return Err(AppError::ShuttingDown(
+                "MetadataService is shutting down".to_string(),
+            ));
         }
 
         let media = self
@@ -236,16 +234,11 @@ impl MetadataService {
             .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
             .map(|d| d.as_millis() as i64);
 
-        let cache_key = compute_media_thumbnail_key(
-            &media.file_path,
-            file_size,
-            last_modified,
-            &strategy,
-        );
+        let cache_key =
+            compute_media_thumbnail_key(&media.file_path, file_size, last_modified, &strategy);
 
-        let has_complete_metadata = media.duration.is_some()
-            && media.video_width.is_some()
-            && media.video_codec.is_some();
+        let has_complete_metadata =
+            media.duration.is_some() && media.video_width.is_some() && media.video_codec.is_some();
 
         let thumb_path = self.thumbnail_dir.join(format!("{cache_key}.jpg"));
 
@@ -305,7 +298,9 @@ impl MetadataService {
 
     pub fn refresh_all(&self, force: bool) -> AppResult<usize> {
         if self.shutdown_flag.load(Ordering::Acquire) {
-            return Err(AppError::ShuttingDown("MetadataService is shutting down".to_string()));
+            return Err(AppError::ShuttingDown(
+                "MetadataService is shutting down".to_string(),
+            ));
         }
 
         let library = self.db.get_all_media()?;
@@ -329,12 +324,8 @@ impl MetadataService {
                 .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
                 .map(|d| d.as_millis() as i64);
 
-            let cache_key = compute_media_thumbnail_key(
-                &item.file_path,
-                file_size,
-                last_modified,
-                &strategy,
-            );
+            let cache_key =
+                compute_media_thumbnail_key(&item.file_path, file_size, last_modified, &strategy);
 
             let thumb_path = self.thumbnail_dir.join(format!("{cache_key}.jpg"));
             if !force && item.thumbnail_key.as_deref() == Some(&cache_key) && thumb_path.is_file() {
@@ -379,7 +370,9 @@ impl MetadataService {
 
         let mut state = self.shared_state.lock().unwrap();
         if state.shutdown {
-            return Err(AppError::AlreadyShutdown("Service is shut down".to_string()));
+            return Err(AppError::AlreadyShutdown(
+                "Service is shut down".to_string(),
+            ));
         }
 
         // Attach waiter to existing or new dedup key
@@ -451,7 +444,8 @@ impl MetadataService {
                 }
 
                 if let Some(job) = state.queue.pop() {
-                    let dedup_key = format!("{}:{}", job.file_path.to_string_lossy(), job.cache_key);
+                    let dedup_key =
+                        format!("{}:{}", job.file_path.to_string_lossy(), job.cache_key);
                     state.active_jobs.insert(dedup_key);
                     Some(job)
                 } else {
@@ -524,18 +518,20 @@ impl MetadataService {
         }
 
         let mut removed_count = 0;
-        let entries = fs::read_dir(&self.thumbnail_dir).map_err(|err| {
-            AppError::Internal(format!("Failed to read thumbnail dir: {err}"))
-        })?;
+        let entries = fs::read_dir(&self.thumbnail_dir)
+            .map_err(|err| AppError::Internal(format!("Failed to read thumbnail dir: {err}")))?;
 
         for entry in entries.flatten() {
             let path = entry.path();
-            if path.extension().and_then(|e| e.to_str()).map(|e| e.eq_ignore_ascii_case("jpg")).unwrap_or(false) {
+            if path
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(|e| e.eq_ignore_ascii_case("jpg"))
+                .unwrap_or(false)
+            {
                 if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
-                    if !active_keys.contains(stem) {
-                        if fs::remove_file(&path).is_ok() {
-                            removed_count += 1;
-                        }
+                    if !active_keys.contains(stem) && fs::remove_file(&path).is_ok() {
+                        removed_count += 1;
                     }
                 }
             }
@@ -550,10 +546,14 @@ impl MetadataService {
             if let Ok(entries) = fs::read_dir(&self.thumbnail_dir) {
                 for entry in entries.flatten() {
                     let path = entry.path();
-                    if path.extension().and_then(|e| e.to_str()).map(|e| e.eq_ignore_ascii_case("jpg")).unwrap_or(false) {
-                        if fs::remove_file(&path).is_ok() {
-                            cleared_count += 1;
-                        }
+                    if path
+                        .extension()
+                        .and_then(|e| e.to_str())
+                        .map(|e| e.eq_ignore_ascii_case("jpg"))
+                        .unwrap_or(false)
+                        && fs::remove_file(&path).is_ok()
+                    {
+                        cleared_count += 1;
                     }
                 }
             }
@@ -600,9 +600,8 @@ impl ManagedService for MetadataService {
 
     fn initialize(&self) -> AppResult<()> {
         if !self.thumbnail_dir.exists() {
-            fs::create_dir_all(&self.thumbnail_dir).map_err(|e| {
-                AppError::Internal(format!("Failed to create thumbnail dir: {e}"))
-            })?;
+            fs::create_dir_all(&self.thumbnail_dir)
+                .map_err(|e| AppError::Internal(format!("Failed to create thumbnail dir: {e}")))?;
         }
         self.shutdown_flag.store(false, Ordering::Release);
         Ok(())

@@ -9,7 +9,11 @@ fn make_temp_dir(label: &str) -> PathBuf {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_nanos())
         .unwrap_or(0);
-    let dir = std::env::temp_dir().join(format!("nosved_p6_{label}_{}_{}", std::process::id(), nanos));
+    let dir = std::env::temp_dir().join(format!(
+        "nosved_p6_{label}_{}_{}",
+        std::process::id(),
+        nanos
+    ));
     fs::create_dir_all(&dir).expect("temp dir should be created");
     dir
 }
@@ -27,18 +31,27 @@ use crate::services::ManagedService;
 #[test]
 fn extracts_thumbnail_key_from_various_uri_shapes() {
     let raw_key = "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90";
-    
+
     // Electron style: nosved-thumb://<key>
     let uri1 = format!("nosved-thumb://{raw_key}");
-    assert_eq!(super::extract_thumbnail_key_from_uri(&uri1), Some(raw_key.to_string()));
+    assert_eq!(
+        super::extract_thumbnail_key_from_uri(&uri1),
+        Some(raw_key.to_string())
+    );
 
     // With query param: nosved-thumb://<key>?v=3
     let uri2 = format!("nosved-thumb://{raw_key}?v=3");
-    assert_eq!(super::extract_thumbnail_key_from_uri(&uri2), Some(raw_key.to_string()));
+    assert_eq!(
+        super::extract_thumbnail_key_from_uri(&uri2),
+        Some(raw_key.to_string())
+    );
 
     // Tauri/Wry localhost style: http://nosved-thumb.localhost/<key>
     let uri3 = format!("http://nosved-thumb.localhost/{raw_key}");
-    assert_eq!(super::extract_thumbnail_key_from_uri(&uri3), Some(raw_key.to_string()));
+    assert_eq!(
+        super::extract_thumbnail_key_from_uri(&uri3),
+        Some(raw_key.to_string())
+    );
 
     // Invalid/short
     let invalid = "nosved-thumb://short_key";
@@ -110,8 +123,8 @@ fn inspects_valid_and_invalid_jpeg_headers() {
     let mut valid_jpeg = vec![
         0xff, 0xd8, // SOI
         0xff, 0xe0, 0x00, 0x10, // APP0
-        0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00,
-        0xff, 0xc0, 0x00, 0x0b, // SOF0
+        0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0xff,
+        0xc0, 0x00, 0x0b, // SOF0
         0x08, // precision
         0x04, 0x38, // height = 1080
         0x07, 0x80, // width = 1920
@@ -158,7 +171,8 @@ fn metadata_service_manages_queue_deduplication_and_cleanup() {
     let video_file = temp_dir_path.join("sample.mp4");
     {
         let mut f = File::create(&video_file).expect("create file");
-        f.write_all(b"dummy mp4 container bytes").expect("write bytes");
+        f.write_all(b"dummy mp4 container bytes")
+            .expect("write bytes");
     }
 
     let added = db
@@ -178,7 +192,10 @@ fn metadata_service_manages_queue_deduplication_and_cleanup() {
     let key = compute_media_thumbnail_key(
         &video_file.to_string_lossy(),
         Some(meta.len()),
-        meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as i64),
+        meta.modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_millis() as i64),
         &strat,
     );
 
@@ -186,8 +203,8 @@ fn metadata_service_manages_queue_deduplication_and_cleanup() {
     {
         // 25KB valid synthetic jpeg
         let mut valid_jpeg = vec![
-            0xff, 0xd8, 0xff, 0xc0, 0x00, 0x0b, 0x08, 0x02, 0xd0, 0x05, 0x00, 0x03, 0x01, 0x11, 0x00,
-            0xff, 0xd9,
+            0xff, 0xd8, 0xff, 0xc0, 0x00, 0x0b, 0x08, 0x02, 0xd0, 0x05, 0x00, 0x03, 0x01, 0x11,
+            0x00, 0xff, 0xd9,
         ];
         valid_jpeg.resize(25000, 0x55);
         let mut f = File::create(&active_thumb).unwrap();
@@ -195,7 +212,8 @@ fn metadata_service_manages_queue_deduplication_and_cleanup() {
     }
 
     // Write an orphaned thumbnail
-    let orphan_thumb = thumb_dir.join("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef.jpg");
+    let orphan_thumb =
+        thumb_dir.join("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef.jpg");
     {
         let mut f = File::create(&orphan_thumb).unwrap();
         f.write_all(b"orphan").unwrap();
@@ -228,7 +246,9 @@ fn metadata_service_manages_queue_deduplication_and_cleanup() {
     assert!(!orphan_thumb.exists());
 
     // Test fast-path cache hit for media
-    let extracted = service.extract_for_media(&added.id, false, 1).expect("extract cache hit");
+    let extracted = service
+        .extract_for_media(&added.id, false, 1)
+        .expect("extract cache hit");
     assert!(extracted.is_some());
     let unwrapped = extracted.unwrap();
     assert_eq!(unwrapped.thumbnail_key.as_deref(), Some(key.as_str()));

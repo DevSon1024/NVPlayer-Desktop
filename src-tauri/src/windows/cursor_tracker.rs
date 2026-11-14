@@ -36,7 +36,9 @@ impl FullscreenCursorTracker {
             #[cfg(windows)]
             use windows_sys::Win32::Foundation::{HWND, POINT, RECT};
             #[cfg(windows)]
-            use windows_sys::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetWindowRect, IsWindow};
+            use windows_sys::Win32::UI::WindowsAndMessaging::{
+                GetCursorPos, GetWindowRect, IsWindow,
+            };
 
             while running_flag.load(Ordering::Relaxed) {
                 std::thread::sleep(Duration::from_millis(100));
@@ -53,26 +55,24 @@ impl FullscreenCursorTracker {
                     }
 
                     let mut pt = POINT { x: 0, y: 0 };
-                    if GetCursorPos(&mut pt) != 0 {
-                        if pt.x != last_x || pt.y != last_y {
-                            last_x = pt.x;
-                            last_y = pt.y;
+                    if GetCursorPos(&mut pt) != 0 && (pt.x != last_x || pt.y != last_y) {
+                        last_x = pt.x;
+                        last_y = pt.y;
 
-                            let mut rect = RECT {
-                                left: 0,
-                                top: 0,
-                                right: 0,
-                                bottom: 0,
-                            };
-                            if GetWindowRect(target_hwnd, &mut rect) != 0 {
-                                let is_inside = pt.x >= (rect.left - 20)
-                                    && pt.x <= (rect.right + 20)
-                                    && pt.y >= (rect.top - 20)
-                                    && pt.y <= (rect.bottom + 20);
+                        let mut rect = RECT {
+                            left: 0,
+                            top: 0,
+                            right: 0,
+                            bottom: 0,
+                        };
+                        if GetWindowRect(target_hwnd, &mut rect) != 0 {
+                            let is_inside = pt.x >= (rect.left - 20)
+                                && pt.x <= (rect.right + 20)
+                                && pt.y >= (rect.top - 20)
+                                && pt.y <= (rect.bottom + 20);
 
-                                if is_inside {
-                                    on_active();
-                                }
+                            if is_inside {
+                                on_active();
                             }
                         }
                     }
@@ -115,13 +115,15 @@ mod tests {
 
         let callback_called = Arc::new(AtomicBool::new(false));
         let cb = Arc::clone(&callback_called);
-        tracker.start(12345, Arc::new(move || {
-            cb.store(true, Ordering::Relaxed);
-        }));
+        tracker.start(
+            12345,
+            Arc::new(move || {
+                cb.store(true, Ordering::Relaxed);
+            }),
+        );
 
         assert!(tracker.is_running());
         tracker.stop();
         assert!(!tracker.is_running());
     }
 }
-

@@ -4,44 +4,46 @@ This document serves as the absolute source of truth for any AI agent assisting 
 
 ## 1. Core Development Philosophy
 
-- **Goal:** Nosved Player Desktop is a high-performance, native Windows x64 desktop video player application built with React, TypeScript, Electron, Vite, Material 3 Expressive UI (Vanilla CSS), and the native libmpv engine.
+- **Goal:** Nosved Player Desktop is a high-performance, native Windows x64 desktop video player application built with React, TypeScript, Tauri 2, Rust, Vite, Tailwind CSS, and the native libmpv engine.
 - **Greeting Requirement:** Always start every chat response with the words "Hey Devson".
 - **One Line Explanation & Brevity:** Be extremely short, precise, and direct. Never provide long explanatory essays, filler, or unrequested conversational text.
 - **Flawless Execution:** The application MUST run smoothly without stutter, memory leaks, or UI lag.
-- **Zero Crash Tolerance:** Graceful degradation over unhandled exceptions. Handle errors safely in both Electron Main and React Renderer without taking down the app.
+- **Zero Crash Tolerance:** Graceful degradation over unhandled exceptions. Handle errors safely in both Rust Backend and React Renderer without taking down the app.
 - **No Hallucinations:** Only use verified APIs, packages, files, and assets present in the project. If unsure, request inspection before assuming.
 - **Forbidden Character:** Do not add the unicode box-drawing character '─' anywhere in any file.
 
 ## 2. Desktop UI & Styling Guidelines
 
 - **Framework:** React with strict TypeScript.
-- **Styling:** Vanilla CSS with Material 3 Expressive design tokens. Avoid Tailwind CSS unless explicitly requested.
+- **Styling:** Material 3 Expressive tokens and modern Tailwind CSS.
 - **Desktop-First & Touch-Aware:** Design intuitive, responsive desktop layouts with generous click/touch targets, clean surface hierarchies, and accessible contrast.
 - **Icons:** Use `lucide-react` for consistent iconography.
 - **Component Hygiene:** Keep components focused and stateless where possible. Never run heavy computation, synchronous blocking loops, or direct filesystem I/O in the renderer.
 
-## 3. Electron Security & Architecture Boundaries
+## 3. Tauri 2 & Rust Security & Architecture Boundaries
 
-- **BrowserWindow Enforcements:**
-  - `contextIsolation: true` is mandatory.
-  - `nodeIntegration: false` is mandatory.
-  - `sandbox: true` is mandatory.
-  - Web security enabled; running insecure content forbidden.
-- **Preload Exposure:**
-  - Only expose minimal, strictly-typed methods through `contextBridge.exposeInMainWorld('nosvedAPI', ...)`.
-  - Never expose raw `ipcRenderer`, Node.js globals, `require`, `process`, `Buffer`, or filesystem primitives to React.
-- **IPC Validation:** Every IPC invoke must validate `event.senderFrame.url` and verify the sender against the approved window origin before executing privileged tasks.
-- **Navigation Lock:** Deny unapproved navigations (`will-navigate`) and block new window popups (`setWindowOpenHandler` deny).
-- **Content Security Policy:** Maintain strict CSP headers on all pages and responses.
+- **Webview Enforcements:**
+  - Sandboxed Microsoft Edge WebView2 execution.
+  - Strict Tauri 2 capabilities in `src-tauri/capabilities/default.json`.
+  - Navigation lock: Deny unapproved external navigations and popup windows.
+- **Desktop API Layer:**
+  - Only expose minimal, strictly-typed methods through `src/services/tauri-api.ts` and `src/services/desktop-api.ts`.
+  - Never expose raw shell commands, native pointers, or raw filesystem primitives to React.
+  - All file paths must pass Windows canonical absolute path validation in Rust.
+- **IPC Event Bounding:**
+  - High-frequency events (e.g. playback status) must be throttled or bounded.
+  - Clean up all event unlisten handles to prevent memory leaks.
 
 ## 4. Code Quality, Toolchain & Native Asset Preservation
 
-- **Language:** TypeScript with strict type checking (`tsc --noEmit` must pass with 0 errors).
+- **Language & Formatting:**
+  - TypeScript strict type checking (`tsc --noEmit` must pass with 0 errors).
+  - Rust formatting (`cargo fmt --check`) and clippy (`cargo clippy -- -D warnings` with 0 warnings).
 - **Native libmpv Assets:**
   - Never move, rename, delete, or overwrite assets in `windows/x64/` (`libmpv-2.dll`, `libmpv.dll.a`, `include/mpv/*`, `note.md`).
   - `libmpv-2.dll` is an untracked binary (>100MB) preserved locally on disk. Never attempt to force-track it into standard Git commits without authorization.
 - **Build & Quality Gates:**
-  - After any change, verify: `npm run typecheck`, `npm run build`, and `npm test`.
+  - After any change, verify: `npm run typecheck`, `npm run build`, `cargo test`, and `npm test`.
   - Never leave broken builds, failed tests, or unresolved linter errors.
 
 ## 5. Strict Limits for Agent Actions

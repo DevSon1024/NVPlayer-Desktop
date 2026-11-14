@@ -124,7 +124,10 @@ pub fn resolve_default_data_dir() -> AppResult<PathBuf> {
         let p = PathBuf::from(home);
         if !p.as_os_str().is_empty() {
             #[cfg(windows)]
-            return Ok(p.join("AppData").join("Roaming").join(ELECTRON_APP_DATA_FOLDER));
+            return Ok(p
+                .join("AppData")
+                .join("Roaming")
+                .join(ELECTRON_APP_DATA_FOLDER));
             #[cfg(not(windows))]
             return Ok(p.join(".config").join(ELECTRON_APP_DATA_FOLDER));
         }

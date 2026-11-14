@@ -5,9 +5,7 @@ use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::db::service::MediaDatabaseService;
-use crate::db::{
-    resolve_default_db_path, AddOrUpdateMediaMetadata, UpdateMediaMetadataInput,
-};
+use crate::db::{resolve_default_db_path, AddOrUpdateMediaMetadata, UpdateMediaMetadataInput};
 use crate::errors::AppError;
 use crate::services::ManagedService;
 
@@ -16,7 +14,11 @@ fn make_temp_dir(label: &str) -> PathBuf {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_nanos())
         .unwrap_or(0);
-    let dir = std::env::temp_dir().join(format!("nosved_p5_{label}_{}_{}", std::process::id(), nanos));
+    let dir = std::env::temp_dir().join(format!(
+        "nosved_p5_{label}_{}_{}",
+        std::process::id(),
+        nanos
+    ));
     fs::create_dir_all(&dir).expect("temp dir should be created");
     dir
 }
@@ -173,7 +175,10 @@ fn opens_existing_electron_fixture_preserving_ids_paths_migrations_and_missing_f
         .expect("missing exists");
     assert!(missing.is_missing);
 
-    assert_eq!(db.get_setting("themeMode").unwrap().as_deref(), Some("dark"));
+    assert_eq!(
+        db.get_setting("themeMode").unwrap().as_deref(),
+        Some("dark")
+    );
     assert_eq!(
         db.get_setting("isAmoledTheme").unwrap().as_deref(),
         Some("true")
@@ -275,7 +280,10 @@ fn duplicate_media_search_metadata_positions_and_persistence_across_reopen() {
             .unwrap();
 
         // Duplicate normalized path (forward slashes + dot segment) must preserve ID and COALESCE fields
-        let unnormalized = format!("{}/./Alpha_Clip.mp4", dir.to_string_lossy().replace('\\', "/"));
+        let unnormalized = format!(
+            "{}/./Alpha_Clip.mp4",
+            dir.to_string_lossy().replace('\\', "/")
+        );
         let a2 = db
             .add_or_update_media(
                 &unnormalized,
@@ -290,7 +298,9 @@ fn duplicate_media_search_metadata_positions_and_persistence_across_reopen() {
         assert_eq!(a2.duration, Some(120.0));
         assert_eq!(a2.video_width, Some(1920));
 
-        let _b1 = db.add_or_update_media(&video_b.to_string_lossy(), None).unwrap();
+        let _b1 = db
+            .add_or_update_media(&video_b.to_string_lossy(), None)
+            .unwrap();
 
         assert!(db
             .update_media_metadata(
@@ -353,14 +363,15 @@ fn playlist_crud_reordering_foreign_keys_and_transaction_rollback() {
     let pl = db.create_playlist("Watch Later").unwrap();
     assert_eq!(pl.item_count, 0);
 
-    let renamed = db.rename_playlist(&pl.id, "Weekend Queue").unwrap().unwrap();
+    let renamed = db
+        .rename_playlist(&pl.id, "Weekend Queue")
+        .unwrap()
+        .unwrap();
     assert_eq!(renamed.name, "Weekend Queue");
 
     // Transaction rollback check: valid m1 + nonexistent FK media ID must roll back BOTH
-    let rollback_res = db.add_items_to_playlist(
-        &pl.id,
-        &[m1.id.clone(), "nonexistent-media-id".to_string()],
-    );
+    let rollback_res =
+        db.add_items_to_playlist(&pl.id, &[m1.id.clone(), "nonexistent-media-id".to_string()]);
     assert!(matches!(rollback_res, Err(AppError::ValidationFailed(_))));
     let details_after_rollback = db.get_playlist_with_items(&pl.id).unwrap().unwrap();
     assert_eq!(
@@ -382,11 +393,17 @@ fn playlist_crud_reordering_foreign_keys_and_transaction_rollback() {
     assert_eq!(reordered.items[1].media_id, m1.id);
 
     assert!(db.remove_item_from_playlist(&pl.id, &m2.id).unwrap());
-    assert_eq!(db.get_playlist_by_id(&pl.id).unwrap().unwrap().item_count, 1);
+    assert_eq!(
+        db.get_playlist_by_id(&pl.id).unwrap().unwrap().item_count,
+        1
+    );
 
     // Deleting media cascades cleanly
     assert!(db.remove_media(&m1.id).unwrap());
-    assert_eq!(db.get_playlist_by_id(&pl.id).unwrap().unwrap().item_count, 0);
+    assert_eq!(
+        db.get_playlist_by_id(&pl.id).unwrap().unwrap().item_count,
+        0
+    );
 
     assert!(db.delete_playlist(&pl.id).unwrap());
     assert!(db.get_playlist_by_id(&pl.id).unwrap().is_none());
@@ -440,7 +457,9 @@ fn backup_and_restore_recover_deleted_data_and_reject_corrupt_db() {
         .unwrap();
     db.set_setting("themeMode", "light").unwrap();
 
-    let backup_info = db.create_backup(None).expect("create online backup succeeds");
+    let backup_info = db
+        .create_backup(None)
+        .expect("create online backup succeeds");
     assert!(backup_info.size_bytes > 0);
     let backup_path = PathBuf::from(&backup_info.backup_path);
     assert!(backup_path.exists());
@@ -454,7 +473,10 @@ fn backup_and_restore_recover_deleted_data_and_reject_corrupt_db() {
     let restored_status = db.restore_from_backup(&backup_path).unwrap();
     assert_eq!(restored_status.media_count, 1);
     assert_eq!(restored_status.settings_count, 1);
-    assert_eq!(db.get_setting("themeMode").unwrap().as_deref(), Some("light"));
+    assert_eq!(
+        db.get_setting("themeMode").unwrap().as_deref(),
+        Some("light")
+    );
 
     db.shutdown().unwrap();
 
@@ -541,10 +563,11 @@ fn verifies_temp_clone_of_existing_appdata_database_when_present() {
     assert_eq!(all_media.len() as i64, status.media_count);
     let playlists = db.get_playlists().expect("read playlists from real clone");
     assert_eq!(playlists.len() as i64, status.playlist_count);
-    let settings = db.get_all_settings().expect("read settings from real clone");
+    let settings = db
+        .get_all_settings()
+        .expect("read settings from real clone");
     assert_eq!(settings.len() as i64, status.settings_count);
 
     db.shutdown().expect("shutdown real clone");
     let _ = fs::remove_dir_all(&dir);
 }
-

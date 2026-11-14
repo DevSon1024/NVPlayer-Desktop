@@ -260,4 +260,3 @@ impl AppLifecycle {
         })
     }
 }
-

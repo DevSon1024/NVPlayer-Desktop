@@ -1,30 +1,32 @@
 # Nosved Player Desktop
 
-Nosved Player Desktop is a high-performance, native Windows x64 desktop video player application built with React, TypeScript, Electron, Vite, Material 3 Expressive UI, and the native libmpv C-ABI rendering engine.
+Nosved Player Desktop is a high-performance, native Windows x64 desktop video player application built with React, TypeScript, Tauri 2, Rust, Vite, Tailwind CSS, and the native libmpv C-ABI rendering engine.
 
-> **Migration Note:** This repository previously housed an experimental Kotlin Multiplatform (Compose Desktop) prototype. It has been migrated to a production-ready React + Electron desktop architecture with native `libmpv` C-ABI integration. Historical KMP commits are fully preserved in Git history.
+> **Migration Note:** This repository has been fully migrated from Electron to a modern Tauri 2 + Rust native architecture with direct Win32 and `libmpv` C-ABI integration. Historical commits are fully preserved in Git history.
 
 ---
 
 ## Key Features
 
 - **Hardware-Accelerated Video Rendering:** Direct3D / GPU video output rendered into a native Win32 child window via the high-performance libmpv C-API.
-- **Fluid Desktop UI:** Modern desktop-first interface styled with Material 3 Expressive tokens in Vanilla CSS.
-- **Fullscreen & Auto-Hiding Overlays:** Fullscreen mode with high-DPI scaling (`window.devicePixelRatio`), 5-second mouse inactivity auto-hide, and full video clearance.
+- **Fluid Desktop UI:** Modern desktop-first interface styled with Material 3 Expressive tokens and Tailwind CSS.
+- **Fullscreen & Auto-Hiding Overlays:** Fullscreen mode with high-DPI scaling (`window.devicePixelRatio`), 5-second cursor inactivity auto-hide, and full video clearance.
 - **Gesture & Keyboard Controls:** Double-click and double-tap fullscreen toggles, keyboard navigation, scrubbing, volume adjustments, and mute toggle.
-- **Persistent Media Library:** Embedded SQLite media database (`winsqlite3.dll`) tracking duration, resolution, codecs, frame rate, and playback positions.
+- **Persistent Media Library:** Embedded SQLite media database (`rusqlite` with WAL mode) tracking duration, resolution, codecs, frame rate, and playback positions.
 - **Playlists & Auto-Advancement:** Create, rename, delete, and reorder playlists with seamless EOF auto-advancement to subsequent videos.
-- **Offscreen Thumbnail Generation:** Automatic background video thumbnail extraction cached deterministically and served via the secure `nosved-thumb://` custom protocol.
+- **Offscreen Thumbnail Generation:** Automatic background video thumbnail extraction cached deterministically and served via the secure custom protocol.
 - **Smart Resume Playback:** Remembers your exact playback position across restarts and prompts to resume where you left off.
-- **Strict Electron Security:** Enforces `contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`, IPC sender validation, and strict Content Security Policy.
+- **Native Windows Title Bar:** Dynamic DWM dark, light, and AMOLED title bar theming integrated with Windows 10/11 system preferences.
+- **Strict Tauri 2 Security:** Fine-grained capability scopes, sandboxed WebView2 execution, validated IPC handlers, and zero exposure of raw pointers or shell commands.
 
 ---
 
 ## System Requirements
 
 - **Operating System:** Windows 10 or Windows 11 (64-bit / x64)
-- **Runtime Dependencies:** Universal C Runtime (`api-ms-win-crt-*`, pre-installed on Windows 10/11) and `C:\Windows\System32\winsqlite3.dll` (standard Windows component)
+- **Runtime Dependencies:** WebView2 Runtime (pre-installed on Windows 10/11) and Universal C Runtime
 - **Node.js (for Development & Building):** Node.js 18+ (Node.js 20 or 22 recommended) with npm
+- **Rust Toolchain (for Building native backend):** Rust 1.77+ with `x86_64-pc-windows-msvc` target
 
 ---
 
@@ -50,51 +52,49 @@ npm install
 
 ### 2. Run the Development Server
 
-Launch the Vite development server and Electron shell:
+Launch the Vite frontend development server and Tauri 2 native shell:
 
 ```bash
-npm run dev
+npm run tauri:dev
 ```
 
-The Electron desktop window will launch automatically with live reloading for the React renderer and hot-restart for the Electron main process.
+The desktop window will launch automatically with live reloading for the React renderer and hot-recompile for Rust backend commands.
 
 ---
 
 ## Production Packaging & Distribution
 
-Nosved Player Desktop is packaged with `electron-builder` targeting Windows x64. The native `libmpv-2.dll` binary is automatically bundled via `extraResources` into the application runtime.
+Nosved Player Desktop is packaged using Tauri's native Windows bundling system targeting Windows x64. The native `libmpv-2.dll` binary and required runtime dependencies are bundled alongside the executable.
 
 ### Build Commands
 
 ```bash
-# Compile and package unpacked directory in out/win-unpacked/
-npm run pack
+# Validate TypeScript and build production web frontend
+npm run build
 
-# Test the actual packaged production executable
-npm run test:packaged
+# Run all Rust unit and integration tests
+npm run tauri:test
 
-# Build Windows x64 NSIS Installer (.exe)
-npm run dist:installer
+# Run full JavaScript, packaging, and native smoke test suite
+npm test
 
-# Build Windows x64 Standalone Portable Executable (.exe)
-npm run dist:portable
+# Build production Windows x64 NSIS Installer (.exe)
+npm run tauri:build:nsis
 
-# Build both installer and portable executables
-npm run dist
+# Build standalone portable distribution bundle
+npm run tauri:build:portable
 ```
 
 ### Generated Artifacts
 
-Release outputs are generated inside the `out/` directory:
+Release outputs are generated inside `src-tauri/target/release/bundle/`:
 
-- **NSIS Installer:** `out/Nosved Player Desktop-Setup-0.1.0.exe` (~141 MB)
+- **NSIS Installer:** `src-tauri/target/release/bundle/nsis/Nosved Player Desktop_0.1.0_x64-setup.exe`
   - Installs to the per-user AppData directory (no administrator privileges required).
   - Creates Start Menu and Desktop shortcuts.
   - Safe uninstaller preserves user library databases and thumbnail caches.
-- **Portable Executable:** `out/Nosved Player Desktop-Portable-0.1.0.exe` (~141 MB)
-  - Standalone executable ready to run without installation.
-- **Unpacked Directory:** `out/win-unpacked/`
-  - Ready-to-run distribution directory containing `Nosved Player Desktop.exe` and bundled resources.
+- **Portable Distribution Bundle:** `src-tauri/target/release/bundle/portable/`
+  - Standalone release folder containing `nosved-player-desktop.exe`, `libmpv-2.dll`, and runtime assets ready for distribution.
 
 ---
 
@@ -155,18 +155,18 @@ All user data is stored safely in your standard Windows User Profile directory a
 
 Nosved Player Desktop enforces strict desktop security boundaries:
 
-- **Context Isolation:** The React frontend runs in a sandboxed Chromium renderer with zero access to Node.js primitives (`process`, `require`, `Buffer` are completely blocked).
-- **Type-Safe Bridge:** Only validated methods are exposed via `window.nosvedAPI`.
-- **IPC Validation:** Every IPC request validates the sender's origin and frame URL before executing native calls.
-- **Navigation Lock:** All external link requests and popup windows are blocked or restricted.
-- **Content Security Policy:** Renderer images and media are restricted to `self`, `data:`, and the verified `nosved-thumb://` scheme.
+- **Sandboxed WebView2 Renderer:** The React frontend runs in a sandboxed Microsoft Edge WebView2 control with zero direct Node.js or OS primitives.
+- **Type-Safe Tauri API:** All communication is handled via strongly-typed Tauri `invoke()` commands and bounded event listeners.
+- **Strict Capabilities:** Tauri capability configurations restrict IPC invocation only to explicitly declared commands and approved origins.
+- **Navigation Lock:** All external web navigations and popup windows are blocked at the native webview layer.
+- **Safe Path Validation:** Every file path passed to the backend is validated against canonical Windows absolute path rules to prevent directory traversal.
 
 ---
 
 ## Known Limitations & Current Status
 
-- **Target Platform:** Windows 10 and Windows 11 (64-bit / x64). Other operating systems are not currently supported due to Win32 Direct3D window embedding.
-- **Native Runtime Binary:** `libmpv-2.dll` (~115MB) is not tracked directly in Git to prevent repository bloat; it is packaged via `extraResources` in release installers/portable bundles or supplied locally in `windows/x64/` for source builds.
+- **Target Platform:** Windows 10 and Windows 11 (64-bit / x64).
+- **Native Runtime Binary:** `libmpv-2.dll` (~115MB) is bundled via Tauri packaging in release installers/portable bundles or supplied locally in `windows/x64/` for source builds.
 - **Hardware Acceleration:** Requires Direct3D 11 compatible graphics hardware/drivers for optimal zero-copy rendering.
 
 ---

@@ -38,7 +38,9 @@ pub async fn metadata_refresh_all(
     let force_val = force.unwrap_or(false);
 
     tauri::async_runtime::spawn_blocking(move || {
-        meta_service.refresh_all(force_val).map_err(|e| e.to_string())
+        meta_service
+            .refresh_all(force_val)
+            .map_err(|e| e.to_string())
     })
     .await
     .map_err(|e| format!("Join error: {e}"))?
@@ -86,7 +88,8 @@ pub fn metadata_get_thumbnail_path(
     thumbnail_key: String,
 ) -> Result<Option<String>, String> {
     state.require_active().map_err(|e| e.to_string())?;
-    let valid_key = validate_non_empty_arg(&thumbnail_key, "thumbnailKey").map_err(|e| e.to_string())?;
+    let valid_key =
+        validate_non_empty_arg(&thumbnail_key, "thumbnailKey").map_err(|e| e.to_string())?;
     if !is_valid_thumbnail_key(valid_key) {
         return Err("Invalid thumbnail key format".to_string());
     }
@@ -107,9 +110,14 @@ mod tests {
         assert!(validate_non_empty_arg("   ", "thumbnailKey").is_err());
         assert!(!is_valid_thumbnail_key("not_a_hex_key"));
         assert!(!is_valid_thumbnail_key("1234")); // too short
-        assert!(is_valid_thumbnail_key("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"));
+        assert!(is_valid_thumbnail_key(
+            "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        ));
 
         state.shutdown().expect("shutdown succeeds");
-        assert!(matches!(state.require_active(), Err(AppError::AlreadyShutdown(_))));
+        assert!(matches!(
+            state.require_active(),
+            Err(AppError::AlreadyShutdown(_))
+        ));
     }
 }

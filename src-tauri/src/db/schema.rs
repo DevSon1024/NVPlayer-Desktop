@@ -172,8 +172,14 @@ where
             .transaction()
             .map_err(|err| map_sqlite_err("starting V2 migration transaction", err))?;
         for (col, ddl) in [
-            ("video_codec", "ALTER TABLE media ADD COLUMN video_codec TEXT;"),
-            ("audio_codec", "ALTER TABLE media ADD COLUMN audio_codec TEXT;"),
+            (
+                "video_codec",
+                "ALTER TABLE media ADD COLUMN video_codec TEXT;",
+            ),
+            (
+                "audio_codec",
+                "ALTER TABLE media ADD COLUMN audio_codec TEXT;",
+            ),
             ("fps", "ALTER TABLE media ADD COLUMN fps REAL;"),
             (
                 "thumbnail_key",
@@ -236,4 +242,3 @@ pub fn validate_sqlite_file(path: &Path) -> AppResult<i64> {
     verify_schema_and_integrity(&conn)?;
     get_current_migration_version(&conn)
 }
-

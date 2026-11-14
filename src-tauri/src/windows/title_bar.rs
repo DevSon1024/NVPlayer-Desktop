@@ -54,8 +54,7 @@ pub fn hex_to_color_ref(hex: &str) -> u32 {
 pub fn query_system_is_dark_mode() -> bool {
     use std::ptr::null_mut;
     use windows_sys::Win32::System::Registry::{
-        RegCloseKey, RegOpenKeyExW, RegQueryValueExW, HKEY, HKEY_CURRENT_USER, KEY_READ,
-        REG_DWORD,
+        RegCloseKey, RegOpenKeyExW, RegQueryValueExW, HKEY, HKEY_CURRENT_USER, KEY_READ, REG_DWORD,
     };
 
     let subkey: Vec<u16> = "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize\0"
@@ -65,13 +64,7 @@ pub fn query_system_is_dark_mode() -> bool {
 
     unsafe {
         let mut hkey: HKEY = null_mut();
-        let status = RegOpenKeyExW(
-            HKEY_CURRENT_USER,
-            subkey.as_ptr(),
-            0,
-            KEY_READ,
-            &mut hkey,
-        );
+        let status = RegOpenKeyExW(HKEY_CURRENT_USER, subkey.as_ptr(), 0, KEY_READ, &mut hkey);
         if status != 0 {
             // Default to dark mode on failure or older systems
             return true;
@@ -215,10 +208,16 @@ mod tests {
 
     #[test]
     fn test_hex_to_color_ref() {
-        assert_eq!(hex_to_color_ref("#12141a"), (0x1a << 16) | (0x14 << 8) | 0x12);
+        assert_eq!(
+            hex_to_color_ref("#12141a"),
+            (0x1a << 16) | (0x14 << 8) | 0x12
+        );
         assert_eq!(hex_to_color_ref("#000000"), 0);
         assert_eq!(hex_to_color_ref("#ffffff"), 0x00ffffff);
-        assert_eq!(hex_to_color_ref("#f8fafc"), (0xfc << 16) | (0xfa << 8) | 0xf8);
+        assert_eq!(
+            hex_to_color_ref("#f8fafc"),
+            (0xfc << 16) | (0xfa << 8) | 0xf8
+        );
         assert_eq!(hex_to_color_ref("#fff"), 0x00ffffff);
         assert_eq!(hex_to_color_ref("#000"), 0);
     }

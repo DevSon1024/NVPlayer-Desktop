@@ -98,13 +98,21 @@ impl ManagedService for DiagnosticsService {
                 "DiagnosticsService is already initialized".to_string(),
             ));
         }
-        self.record(LogLevel::Info, "diagnostics", "DiagnosticsService initialized");
+        self.record(
+            LogLevel::Info,
+            "diagnostics",
+            "DiagnosticsService initialized",
+        );
         Ok(())
     }
 
     fn shutdown(&self) -> AppResult<()> {
         if self.active.swap(false, Ordering::SeqCst) {
-            self.record(LogLevel::Info, "diagnostics", "DiagnosticsService shut down");
+            self.record(
+                LogLevel::Info,
+                "diagnostics",
+                "DiagnosticsService shut down",
+            );
         }
         Ok(())
     }
@@ -129,4 +137,3 @@ fn current_timestamp_ms_lossy() -> u64 {
         .and_then(|d| u64::try_from(d.as_millis()).ok())
         .unwrap_or(0)
 }
-

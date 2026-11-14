@@ -13,8 +13,7 @@ use crate::player::bindings::{
     mpv_handle, MpvClientApiVersionFn, MpvCommandAsyncFn, MpvCommandFn, MpvCreateFn,
     MpvErrorStringFn, MpvFreeFn, MpvGetPropertyFn, MpvGetPropertyStringFn, MpvInitializeFn,
     MpvObservePropertyFn, MpvSetPropertyFn, MpvSetPropertyStringFn, MpvSetWakeupCallbackFn,
-    MpvTerminateDestroyFn, MpvUnobservePropertyFn, MpvWaitEventFn, MpvWakeupCallback,
-    MpvWakeupFn,
+    MpvTerminateDestroyFn, MpvUnobservePropertyFn, MpvWaitEventFn, MpvWakeupCallback, MpvWakeupFn,
 };
 use crate::player::state::MpvApiVersion;
 
@@ -153,7 +152,10 @@ impl WakeupSignal {
         }
         if let Ok(mut pending) = self.lock.lock() {
             if !*pending && !self.closed.load(Ordering::Acquire) {
-                let (guard, _) = self.condvar.wait_timeout(pending, timeout).unwrap_or_else(|p| p.into_inner());
+                let (guard, _) = self
+                    .condvar
+                    .wait_timeout(pending, timeout)
+                    .unwrap_or_else(|p| p.into_inner());
                 pending = guard;
             }
             *pending = false;
@@ -216,9 +218,8 @@ impl LibmpvLibrary {
         // Safety: Path was verified to be an existing regular file; we bind only exact
         // signatures verified against windows/x64/include/mpv/client.h.
         unsafe {
-            let lib = Library::new(dll_path).map_err(|err| {
-                AppError::Internal(format!("Failed to load libmpv DLL: {err}"))
-            })?;
+            let lib = Library::new(dll_path)
+                .map_err(|err| AppError::Internal(format!("Failed to load libmpv DLL: {err}")))?;
 
             macro_rules! load_sym {
                 ($name:literal, $ty:ty) => {{
@@ -233,7 +234,10 @@ impl LibmpvLibrary {
             }
 
             let table = Self {
-                mpv_client_api_version: load_sym!(b"mpv_client_api_version\0", MpvClientApiVersionFn),
+                mpv_client_api_version: load_sym!(
+                    b"mpv_client_api_version\0",
+                    MpvClientApiVersionFn
+                ),
                 mpv_error_string: load_sym!(b"mpv_error_string\0", MpvErrorStringFn),
                 mpv_free: load_sym!(b"mpv_free\0", MpvFreeFn),
                 mpv_create: load_sym!(b"mpv_create\0", MpvCreateFn),
@@ -242,14 +246,26 @@ impl LibmpvLibrary {
                 mpv_command: load_sym!(b"mpv_command\0", MpvCommandFn),
                 mpv_command_async: load_sym!(b"mpv_command_async\0", MpvCommandAsyncFn),
                 mpv_set_property: load_sym!(b"mpv_set_property\0", MpvSetPropertyFn),
-                mpv_set_property_string: load_sym!(b"mpv_set_property_string\0", MpvSetPropertyStringFn),
+                mpv_set_property_string: load_sym!(
+                    b"mpv_set_property_string\0",
+                    MpvSetPropertyStringFn
+                ),
                 mpv_get_property: load_sym!(b"mpv_get_property\0", MpvGetPropertyFn),
-                mpv_get_property_string: load_sym!(b"mpv_get_property_string\0", MpvGetPropertyStringFn),
+                mpv_get_property_string: load_sym!(
+                    b"mpv_get_property_string\0",
+                    MpvGetPropertyStringFn
+                ),
                 mpv_observe_property: load_sym!(b"mpv_observe_property\0", MpvObservePropertyFn),
-                mpv_unobserve_property: load_sym!(b"mpv_unobserve_property\0", MpvUnobservePropertyFn),
+                mpv_unobserve_property: load_sym!(
+                    b"mpv_unobserve_property\0",
+                    MpvUnobservePropertyFn
+                ),
                 mpv_wait_event: load_sym!(b"mpv_wait_event\0", MpvWaitEventFn),
                 mpv_wakeup: load_sym!(b"mpv_wakeup\0", MpvWakeupFn),
-                mpv_set_wakeup_callback: load_sym!(b"mpv_set_wakeup_callback\0", MpvSetWakeupCallbackFn),
+                mpv_set_wakeup_callback: load_sym!(
+                    b"mpv_set_wakeup_callback\0",
+                    MpvSetWakeupCallbackFn
+                ),
                 _lib: lib,
             };
 
@@ -259,7 +275,7 @@ impl LibmpvLibrary {
 
     pub fn client_api_version(&self) -> AppResult<MpvApiVersion> {
         // Safety: `mpv_client_api_version` takes no arguments and returns an integer version.
-        let raw = unsafe { (self.mpv_client_api_version)() } as u32;
+        let raw = unsafe { (self.mpv_client_api_version)() };
         validate_api_version(raw)
     }
 
@@ -349,11 +365,7 @@ impl MpvHandle {
             // Safety: Disables future callback registrations while leaving `raw_ptr` valid until
             // `mpv_terminate_destroy` completes (or if swapping signals before destroy).
             unsafe {
-                (self.lib.mpv_set_wakeup_callback)(
-                    self.ptr.as_ptr(),
-                    None,
-                    std::ptr::null_mut(),
-                );
+                (self.lib.mpv_set_wakeup_callback)(self.ptr.as_ptr(), None, std::ptr::null_mut());
             }
         }
     }
@@ -370,11 +382,7 @@ impl MpvHandle {
         let c_val = to_cstring(value, "propertyValue")?;
         // Safety: Both C strings are null-terminated and valid for the duration of the call.
         let code = unsafe {
-            (self.lib.mpv_set_property_string)(
-                self.ptr.as_ptr(),
-                c_name.as_ptr(),
-                c_val.as_ptr(),
-            )
+            (self.lib.mpv_set_property_string)(self.ptr.as_ptr(), c_name.as_ptr(), c_val.as_ptr())
         };
         self.check_code("mpv_set_property_string", code)
     }
@@ -486,11 +494,21 @@ impl MpvHandle {
         self.check_code("mpv_command_async", code)
     }
 
-    pub fn observe_property(&self, reply_userdata: u64, name: &str, format: c_int) -> AppResult<()> {
+    pub fn observe_property(
+        &self,
+        reply_userdata: u64,
+        name: &str,
+        format: c_int,
+    ) -> AppResult<()> {
         let c_name = to_cstring(name, "propertyName")?;
         // Safety: `c_name` is a valid null-terminated string.
         let code = unsafe {
-            (self.lib.mpv_observe_property)(self.ptr.as_ptr(), reply_userdata, c_name.as_ptr(), format)
+            (self.lib.mpv_observe_property)(
+                self.ptr.as_ptr(),
+                reply_userdata,
+                c_name.as_ptr(),
+                format,
+            )
         };
         self.check_code("mpv_observe_property", code)
     }
@@ -583,9 +601,8 @@ impl Drop for MpvHandle {
 }
 
 fn to_cstring(raw: &str, field: &str) -> AppResult<CString> {
-    CString::new(raw).map_err(|_| {
-        AppError::InvalidInput(format!("{field} contains an interior NUL byte"))
-    })
+    CString::new(raw)
+        .map_err(|_| AppError::InvalidInput(format!("{field} contains an interior NUL byte")))
 }
 
 fn build_command_argv(args: &[&str]) -> AppResult<(Vec<CString>, Vec<*const c_char>)> {
@@ -609,7 +626,8 @@ mod tests {
 
     #[test]
     fn resolves_dev_libmpv_dll() {
-        let resolved = resolve_libmpv_path(None, None).expect("dev windows/x64/libmpv-2.dll should exist");
+        let resolved =
+            resolve_libmpv_path(None, None).expect("dev windows/x64/libmpv-2.dll should exist");
         assert!(resolved.is_file());
         assert!(resolved.ends_with(Path::new("windows").join("x64").join("libmpv-2.dll")));
     }
@@ -659,7 +677,9 @@ mod tests {
             assert_eq!(Arc::strong_count(&signal), 2);
 
             handle.initialize().expect("mpv_initialize");
-            handle.observe_property(1, "volume", mpv_format::MPV_FORMAT_NONE).expect("observe");
+            handle
+                .observe_property(1, "volume", mpv_format::MPV_FORMAT_NONE)
+                .expect("observe");
             assert_eq!(handle.unobserve_property(1).expect("unobserve"), 1);
             handle.wakeup();
             let _ = handle.wait_event_nonblocking();

@@ -128,15 +128,27 @@ pub type MpvFreeFn = unsafe extern "C" fn(data: *mut c_void);
 pub type MpvCreateFn = unsafe extern "C" fn() -> *mut mpv_handle;
 pub type MpvInitializeFn = unsafe extern "C" fn(ctx: *mut mpv_handle) -> c_int;
 pub type MpvTerminateDestroyFn = unsafe extern "C" fn(ctx: *mut mpv_handle);
-pub type MpvCommandFn = unsafe extern "C" fn(ctx: *mut mpv_handle, args: *const *const c_char) -> c_int;
-pub type MpvCommandAsyncFn =
-    unsafe extern "C" fn(ctx: *mut mpv_handle, reply_userdata: u64, args: *const *const c_char) -> c_int;
-pub type MpvSetPropertyFn =
-    unsafe extern "C" fn(ctx: *mut mpv_handle, name: *const c_char, format: c_int, data: *mut c_void) -> c_int;
+pub type MpvCommandFn =
+    unsafe extern "C" fn(ctx: *mut mpv_handle, args: *const *const c_char) -> c_int;
+pub type MpvCommandAsyncFn = unsafe extern "C" fn(
+    ctx: *mut mpv_handle,
+    reply_userdata: u64,
+    args: *const *const c_char,
+) -> c_int;
+pub type MpvSetPropertyFn = unsafe extern "C" fn(
+    ctx: *mut mpv_handle,
+    name: *const c_char,
+    format: c_int,
+    data: *mut c_void,
+) -> c_int;
 pub type MpvSetPropertyStringFn =
     unsafe extern "C" fn(ctx: *mut mpv_handle, name: *const c_char, data: *const c_char) -> c_int;
-pub type MpvGetPropertyFn =
-    unsafe extern "C" fn(ctx: *mut mpv_handle, name: *const c_char, format: c_int, data: *mut c_void) -> c_int;
+pub type MpvGetPropertyFn = unsafe extern "C" fn(
+    ctx: *mut mpv_handle,
+    name: *const c_char,
+    format: c_int,
+    data: *mut c_void,
+) -> c_int;
 pub type MpvGetPropertyStringFn =
     unsafe extern "C" fn(ctx: *mut mpv_handle, name: *const c_char) -> *mut c_char;
 pub type MpvObservePropertyFn = unsafe extern "C" fn(
@@ -147,7 +159,8 @@ pub type MpvObservePropertyFn = unsafe extern "C" fn(
 ) -> c_int;
 pub type MpvUnobservePropertyFn =
     unsafe extern "C" fn(mpv: *mut mpv_handle, registered_reply_userdata: u64) -> c_int;
-pub type MpvWaitEventFn = unsafe extern "C" fn(ctx: *mut mpv_handle, timeout: f64) -> *mut mpv_event;
+pub type MpvWaitEventFn =
+    unsafe extern "C" fn(ctx: *mut mpv_handle, timeout: f64) -> *mut mpv_event;
 pub type MpvWakeupFn = unsafe extern "C" fn(ctx: *mut mpv_handle);
 pub type MpvSetWakeupCallbackFn =
     unsafe extern "C" fn(ctx: *mut mpv_handle, cb: Option<MpvWakeupCallback>, d: *mut c_void);
@@ -170,4 +183,3 @@ mod tests {
         assert_eq!(size_of::<mpv_event_start_file>(), 8);
     }
 }
-

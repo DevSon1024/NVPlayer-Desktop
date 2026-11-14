@@ -28,9 +28,8 @@ pub fn perform_extraction(
         )));
     }
 
-    let file_metadata = fs::metadata(file_path).map_err(|err| {
-        AppError::Internal(format!("Failed to stat media file: {err}"))
-    })?;
+    let file_metadata = fs::metadata(file_path)
+        .map_err(|err| AppError::Internal(format!("Failed to stat media file: {err}")))?;
 
     let file_size = Some(file_metadata.len());
     let last_modified = file_metadata
@@ -87,6 +86,7 @@ pub fn perform_extraction(
     extraction_result
 }
 
+#[allow(clippy::too_many_arguments)]
 fn run_offscreen_mpv_extraction(
     lib: Arc<LibmpvLibrary>,
     file_path: &Path,
@@ -174,7 +174,10 @@ fn run_offscreen_mpv_extraction(
     let mut chosen_candidate: Option<PathBuf> = None;
 
     // 1. Check embedded album artwork if requested / smart
-    if matches!(strategy.mode, ThumbnailMode::Smart | ThumbnailMode::Embedded) {
+    if matches!(
+        strategy.mode,
+        ThumbnailMode::Smart | ThumbnailMode::Embedded
+    ) {
         if let Some(ref art_id) = album_art_track_id {
             let _ = handle.set_property_string("vid", art_id);
             let art_wait = Instant::now();
@@ -183,7 +186,12 @@ fn run_offscreen_mpv_extraction(
                 if let Ok(entries) = fs::read_dir(temp_dir) {
                     for entry in entries.flatten() {
                         let path = entry.path();
-                        if path.extension().and_then(|e| e.to_str()).map(|e| e.eq_ignore_ascii_case("jpg")).unwrap_or(false) {
+                        if path
+                            .extension()
+                            .and_then(|e| e.to_str())
+                            .map(|e| e.eq_ignore_ascii_case("jpg"))
+                            .unwrap_or(false)
+                        {
                             let inspect = inspect_jpeg_file(&path);
                             if inspect.valid && !inspect.is_black {
                                 chosen_candidate = Some(path);
@@ -238,7 +246,10 @@ fn run_offscreen_mpv_extraction(
                     for entry in entries.flatten() {
                         let p = entry.path();
                         if !before_files.contains(&p)
-                            && p.extension().and_then(|e| e.to_str()).map(|e| e.eq_ignore_ascii_case("jpg")).unwrap_or(false)
+                            && p.extension()
+                                .and_then(|e| e.to_str())
+                                .map(|e| e.eq_ignore_ascii_case("jpg"))
+                                .unwrap_or(false)
                         {
                             return Some(p);
                         }
@@ -252,7 +263,12 @@ fn run_offscreen_mpv_extraction(
                 .ok()
                 .into_iter()
                 .flat_map(|rd| rd.flatten().map(|e| e.path()))
-                .filter(|p| p.extension().and_then(|e| e.to_str()).map(|e| e.eq_ignore_ascii_case("jpg")).unwrap_or(false))
+                .filter(|p| {
+                    p.extension()
+                        .and_then(|e| e.to_str())
+                        .map(|e| e.eq_ignore_ascii_case("jpg"))
+                        .unwrap_or(false)
+                })
                 .collect();
             all_files.sort();
             all_files.pop()
@@ -310,12 +326,11 @@ fn run_offscreen_mpv_extraction(
     let mut thumbnail_key = None;
     if let Some(ref candidate) = chosen_candidate {
         let final_insp = inspect_jpeg_file(candidate);
-        if final_insp.valid {
-            if let Ok(_) = fs::copy(candidate, final_thumb_path) {
-                if final_thumb_path.is_file() {
-                    thumbnail_key = Some(cache_key.to_string());
-                }
-            }
+        if final_insp.valid
+            && fs::copy(candidate, final_thumb_path).is_ok()
+            && final_thumb_path.is_file()
+        {
+            thumbnail_key = Some(cache_key.to_string());
         }
     }
 
@@ -333,7 +348,11 @@ fn run_offscreen_mpv_extraction(
     let video_width = w_str.and_then(|s| s.parse::<u32>().ok());
     let video_height = h_str.and_then(|s| s.parse::<u32>().ok());
 
-    if thumbnail_key.is_none() && duration.is_none() && video_width.is_none() && video_codec.is_none() {
+    if thumbnail_key.is_none()
+        && duration.is_none()
+        && video_width.is_none()
+        && video_codec.is_none()
+    {
         return Err(AppError::Internal(
             "Extraction yielded no metadata or thumbnail for media".to_string(),
         ));

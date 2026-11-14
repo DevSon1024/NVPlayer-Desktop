@@ -325,4 +325,3 @@ impl Drop for MpvEventWorker {
         self.stop_and_join();
     }
 }
-

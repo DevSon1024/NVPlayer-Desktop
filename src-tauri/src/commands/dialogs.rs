@@ -1,3 +1,5 @@
+#![allow(clippy::manual_c_str_literals)]
+
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
 
@@ -16,7 +18,7 @@ mod boolean_status {
 
 #[cfg(windows)]
 #[repr(C)]
-#[allow(non_snake_case)]
+#[allow(non_snake_case, clippy::upper_case_acronyms)]
 struct OPENFILENAMEW {
     lStructSize: u32,
     hwndOwner: isize,
@@ -260,7 +262,10 @@ pub fn dialog_save_file(
             return Ok(None);
         }
 
-        let null_pos = file_buf.iter().position(|&c| c == 0).unwrap_or(file_buf.len());
+        let null_pos = file_buf
+            .iter()
+            .position(|&c| c == 0)
+            .unwrap_or(file_buf.len());
         let res = String::from_utf16_lossy(&file_buf[..null_pos]);
         if res.trim().is_empty() {
             Ok(None)
