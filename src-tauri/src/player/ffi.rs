@@ -81,6 +81,7 @@ pub fn resolve_libmpv_path(
                     .join("x64")
                     .join("libmpv-2.dll"),
             );
+            candidates.push(exe_dir.join("resources").join("libmpv-2.dll"));
             candidates.push(exe_dir.join("libmpv-2.dll"));
         }
     }

@@ -29,6 +29,11 @@
   "bundle": {
     "active": true,
     "targets": ["nsis"],
+    "publisher": "Devson1024",
+    "copyright": "Copyright (c) 2026 Devson1024",
+    "shortDescription": "Secure desktop media player powered by React, Tauri, and libmpv",
+    "longDescription": "Nosved Player Desktop is a high-performance native Windows x64 desktop video player application built with React, TypeScript, Tauri 2, and the native libmpv engine.",
+    "category": "AudioVideo",
     "resources": {
       "../windows/x64/libmpv-2.dll": "windows/x64/libmpv-2.dll"
     },
@@ -46,7 +51,16 @@
         "silent": true
       },
       "nsis": {
-        "installMode": "currentUser"
+        "installMode": "currentUser",
+        "compression": "lzma",
+        "languages": ["English"],
+        "displayLanguageSelector": false,
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico"
+      },
+      "wix": {
+        "upgradeCode": "bc3032fe-9855-5ae9-bdda-f828a54ee6a6",
+        "language": "en-US"
       }
     }
   }
