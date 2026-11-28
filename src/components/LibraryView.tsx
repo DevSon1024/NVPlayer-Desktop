@@ -19,6 +19,7 @@ interface LibraryViewProps {
   onOpenMedia: (filePath: string) => void;
   onRemoveMedia: (id: string, e: React.MouseEvent) => void;
   onOpenAddToPlaylist: (item: MediaItem) => void;
+  onMediaContextMenu?: (e: React.MouseEvent, item: MediaItem) => void;
 }
 
 export const LibraryView: React.FC<LibraryViewProps> = React.memo(({
@@ -28,6 +29,7 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo(({
   onOpenMedia,
   onRemoveMedia,
   onOpenAddToPlaylist,
+  onMediaContextMenu,
 }) => {
   const [viewMode, setViewMode] = useState<'grid' | 'list'>(() => {
     try {
@@ -136,6 +138,7 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo(({
                 item.isMissing ? 'opacity-50' : ''
               }`}
               onClick={() => !item.isMissing && onOpenMedia(item.filePath)}
+              onContextMenu={(e) => onMediaContextMenu?.(e, item)}
             >
               <div className="aspect-video w-full relative bg-surface-dim overflow-hidden flex items-center justify-center">
                 <VideoThumbnail
@@ -236,6 +239,7 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo(({
                 item.isMissing ? 'opacity-50' : ''
               }`}
               onClick={() => !item.isMissing && onOpenMedia(item.filePath)}
+              onContextMenu={(e) => onMediaContextMenu?.(e, item)}
             >
               <div className="w-24 sm:w-28 aspect-video rounded-lg overflow-hidden shrink-0 group-hover:scale-105 transition-transform relative bg-surface-dim flex items-center justify-center">
                 <VideoThumbnail

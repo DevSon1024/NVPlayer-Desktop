@@ -25,6 +25,7 @@ interface HomeViewProps {
   onOpenMedia: (filePath: string, options?: OpenMediaOptions) => void;
   onOpenFile: () => void;
   onNavigateTab: (tab: TabType) => void;
+  onMediaContextMenu?: (e: React.MouseEvent, item: MediaItem) => void;
 }
 
 export const HomeView: React.FC<HomeViewProps> = React.memo(({
@@ -35,6 +36,7 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(({
   onOpenMedia,
   onOpenFile,
   onNavigateTab,
+  onMediaContextMenu,
 }) => {
   const lastPlayed = recentItems.length > 0 ? recentItems[0] : null;
 
@@ -147,6 +149,7 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(({
                   skipPrompt: true,
                 })
               }
+              onContextMenu={(e) => onMediaContextMenu?.(e, lastPlayed)}
               title={`Play ${lastPlayed.fileName}`}
             >
               <VideoThumbnail
@@ -313,6 +316,7 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(({
                     item.isMissing ? 'opacity-50' : ''
                   }`}
                   onClick={() => !item.isMissing && onOpenMedia(item.filePath)}
+                  onContextMenu={(e) => onMediaContextMenu?.(e, item)}
                   title={item.filePath}
                 >
                   <div className="aspect-video w-full relative bg-surface-dim overflow-hidden flex items-center justify-center">
@@ -390,6 +394,7 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(({
                   item.isMissing ? 'opacity-50' : ''
                 }`}
                 onClick={() => !item.isMissing && onOpenMedia(item.filePath)}
+                onContextMenu={(e) => onMediaContextMenu?.(e, item)}
                 title={item.filePath}
               >
                 <div className="aspect-video w-full relative bg-surface-dim overflow-hidden flex items-center justify-center">

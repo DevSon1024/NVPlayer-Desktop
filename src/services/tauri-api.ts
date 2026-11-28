@@ -236,6 +236,10 @@ export const tauriDesktopAPI: DesktopAPI = {
     });
   },
 
+  showVideoContextMenu: async (items): Promise<string | null> => {
+    return invoke<string | null>('window_show_video_context_menu', { items });
+  },
+
   minimizeWindow: async (): Promise<void> => {
     await invoke<void>('window_minimize');
   },

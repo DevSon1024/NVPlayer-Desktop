@@ -6,6 +6,7 @@ pub mod cursor_tracker;
 pub mod media_keys;
 pub mod overlay_window;
 pub mod title_bar;
+pub mod video_context_menu;
 pub mod video_surface;
 
 use crate::errors::{AppError, AppResult};

@@ -52,7 +52,7 @@ use commands::window::{
     window_get_system_theme, window_get_video_surface_status, window_is_fullscreen,
     window_is_maximized, window_is_minimized, window_maximize, window_minimize,
     window_set_fullscreen, window_set_title_bar_theme, window_set_video_bounds,
-    window_toggle_fullscreen, window_unmaximize,
+    window_show_video_context_menu, window_toggle_fullscreen, window_unmaximize,
 };
 use services::diagnostics::LogLevel;
 
@@ -296,6 +296,7 @@ pub fn run() {
             window_is_fullscreen,
             window_set_fullscreen,
             window_toggle_fullscreen,
+            window_show_video_context_menu,
             overlay_set_ignore_mouse,
             overlay_notify_interaction,
             overlay_sync_state,

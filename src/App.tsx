@@ -6,6 +6,7 @@ import { desktopAPI } from './services/desktop-api';
 import { TauriVideoSurfacePoc } from './components/TauriVideoSurfacePoc';
 import { isTauriRuntime } from './utils/tauriDiagnostics';
 import { Navbar, TabType } from './components/Navbar';
+import { ContextMenu } from './components/ContextMenu';
 import { PlayerView } from './components/PlayerView';
 import { HomeView } from './components/HomeView';
 import { FloatingIsland } from './components/FloatingIsland';
@@ -26,6 +27,7 @@ import { useMediaLibrary } from './hooks/useMediaLibrary';
 import { usePlayerState } from './hooks/usePlayerState';
 import { useFullscreen } from './hooks/useFullscreen';
 import { usePlaylists } from './hooks/usePlaylists';
+import { useContextMenu } from './hooks/useContextMenu';
 
 const FULLSCREEN_SHORTCUT_KEY = 'KeyF';
 
@@ -532,10 +534,49 @@ const MainApp: React.FC = () => {
       : undefined);
   const currentThumbnailKey = currentPlayingItem?.thumbnailKey;
 
+  const {
+    contextMenu,
+    closeContextMenu,
+    handleMediaContextMenu,
+    handlePlaylistContextMenu,
+    handleFloatingIslandContextMenu,
+    handlePageContextMenu,
+  } = useContextMenu({
+    activeTab,
+    playbackStatus,
+    activePlaylist,
+    themeMode: settings.themeMode,
+    onNavigateTab: handleNavigateTab,
+    onOpenMedia: openMediaWithResumeCheck,
+    onOpenFile: handleOpenFile,
+    onImportFiles: handleImportFiles,
+    onRefreshAll: handleRefreshAll,
+    onOpenNewPlaylistModal: () => {
+      setNewPlaylistName('');
+      setIsNewPlaylistModalOpen(true);
+    },
+    onOpenAddToPlaylist: (item) => {
+      setMediaForPlaylistAdd(item);
+      if (playlists.length > 0 && playlists[0]) {
+        setTargetPlaylistIdForAdd(playlists[0].id);
+      }
+    },
+    onRemoveMedia: handleRemoveMedia,
+    onTogglePlayPause: handleTogglePlayPause,
+    onToggleMute: handleToggleMute,
+    onPlayNextPlaylistItem: handlePlayNextPlaylistItem,
+    onPlayPrevPlaylistItem: handlePlayPrevPlaylistItem,
+    onToggleAppFullscreen: handleToggleAppFullscreen,
+    onToggleThemeMode: () => {
+      handleUpdateSetting('themeMode', settings.themeMode === 'light' ? 'dark' : 'light');
+    },
+  });
+
   return (
     <div
       className={`flex h-full w-full bg-background select-none app-layout ${isFullscreenMode ? 'player-fullscreen-active bg-black border-none' : ''}`}
       onMouseMove={resetInactivityTimer}
+      onContextMenu={handlePageContextMenu}
     >
       {/* Navigation Rail / Sidebar: Hidden in Now Playing view and in Player Fullscreen */}
       {!isFullscreenMode && activeTab !== 'player' && (
@@ -601,6 +642,7 @@ const MainApp: React.FC = () => {
               onOpenMedia={openMediaWithResumeCheck}
               onOpenFile={handleOpenFile}
               onNavigateTab={handleNavigateTab}
+              onMediaContextMenu={(e, item) => handleMediaContextMenu(e, item)}
             />
           )}
 
@@ -652,6 +694,7 @@ const MainApp: React.FC = () => {
               onSetSpeed={handleSetSpeed}
               settings={settings}
               onUpdateSetting={handleUpdateSetting}
+              onPageContextMenu={handlePageContextMenu}
             />
           )}
 
@@ -669,6 +712,7 @@ const MainApp: React.FC = () => {
                   setTargetPlaylistIdForAdd(playlists[0].id);
                 }
               }}
+              onMediaContextMenu={(e, item) => handleMediaContextMenu(e, item)}
             />
           )}
 
@@ -699,6 +743,19 @@ const MainApp: React.FC = () => {
               onPlayPlaylistItem={handlePlayPlaylistItem}
               onReorderItem={handleReorderItem}
               onRemovePlaylistItem={handleRemovePlaylistItem}
+              onPlaylistContextMenu={(e, pl) =>
+                handlePlaylistContextMenu(e, pl, {
+                  onOpen: () => setSelectedPlaylistId(pl.id),
+                  onRename: () => {
+                    setPlaylistToRename(pl);
+                    setRenamePlaylistName(pl.name);
+                  },
+                  onDelete: () => setPlaylistToDelete(pl),
+                })
+              }
+              onMediaContextMenu={(e, item, playlistRemove) =>
+                handleMediaContextMenu(e, item, { playlistRemove })
+              }
             />
           )}
 
@@ -709,6 +766,7 @@ const MainApp: React.FC = () => {
               showThumbnails={settings.showThumbnails}
               onOpenMedia={openMediaWithResumeCheck}
               onOpenFile={handleOpenFile}
+              onMediaContextMenu={(e, item) => handleMediaContextMenu(e, item)}
             />
           )}
 
@@ -798,9 +856,11 @@ const MainApp: React.FC = () => {
               onToggleMute={handleToggleMute}
               onPlayNext={activePlaylist ? handlePlayNextPlaylistItem : undefined}
               onPlayPrev={activePlaylist ? handlePlayPrevPlaylistItem : undefined}
+              onContextMenu={handleFloatingIslandContextMenu}
             />
           )}
       </main>
+      <ContextMenu menu={contextMenu} onClose={closeContextMenu} />
     </div>
   );
 };

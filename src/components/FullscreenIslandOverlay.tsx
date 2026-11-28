@@ -158,6 +158,7 @@ export const FullscreenIslandOverlay: React.FC = () => {
     <div
       className="w-full h-full overflow-visible bg-transparent select-none relative pointer-events-none"
       onMouseMove={handleMouseMove}
+      onContextMenu={(e) => e.preventDefault()}
     >
       <FullscreenFloatingIsland
         playbackStatus={playbackStatus}

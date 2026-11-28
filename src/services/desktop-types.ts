@@ -234,6 +234,16 @@ export interface DesktopAPI {
     textColor?: string
   ) => Promise<boolean>;
 
+  showVideoContextMenu?: (
+    items: Array<{
+      id: string;
+      label: string;
+      separator?: boolean;
+      disabled?: boolean;
+      checked?: boolean;
+    }>
+  ) => Promise<string | null>;
+
   // Window Controls
   minimizeWindow?: () => Promise<void>;
   maximizeWindow?: () => Promise<void>;

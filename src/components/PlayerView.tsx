@@ -80,6 +80,7 @@ export interface PlayerViewProps {
   onUserActivity?: () => void;
   settings?: AppSettings;
   onUpdateSetting?: <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => Promise<void> | void;
+  onPageContextMenu?: (e: React.MouseEvent) => void;
 }
 
 const SPEED_STEPS = [0.5, 1.0, 1.25, 1.5, 2.0];
@@ -125,6 +126,7 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
   onUserActivity,
   settings,
   onUpdateSetting,
+  onPageContextMenu,
 }) => {
   const [tracks, setTracks] = useState<PlayerTracksSnapshot | null>(null);
   const [internalModalOpen, setInternalModalOpen] = useState(false);
@@ -189,9 +191,9 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
       const raf2 = requestAnimationFrame(() => {
         syncBounds();
       });
-      return () => cancelAnimationFrame(raf2);
+  return () => cancelAnimationFrame(raf2);
     });
-    return () => cancelAnimationFrame(raf1);
+  return () => cancelAnimationFrame(raf1);
   }, [modalDock, isTrackModalOpen, isFullscreen]);
 
   // Sync subtitle settings to native libmpv whenever settings or file changes
@@ -616,7 +618,7 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
     };
 
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+  return () => window.removeEventListener('keydown', handleKeyDown);
   }, [
     isFrameCaptureOpen,
     handleToggleFrameCapture,
@@ -794,6 +796,131 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
     [playbackStatus.currentFile, playbackStatus.mediaState, onTogglePlayPause]
   );
 
+  const handleVideoSurfaceContextMenu = useCallback(
+    async (e: React.MouseEvent<HTMLDivElement>) => {
+      e.preventDefault();
+      e.stopPropagation();
+
+      if (
+        !isDesktopBridge ||
+        !playbackStatus.currentFile ||
+        playbackStatus.mediaState === 'idle' ||
+        resumePrompt ||
+        !window.nosvedAPI?.showVideoContextMenu
+      ) {
+        onPageContextMenu?.(e);
+        return;
+      }
+
+      const step = settings?.seekStepSeconds || 10;
+      const selected = await window.nosvedAPI
+        .showVideoContextMenu([
+          {
+            id: 'play-pause',
+            label: playbackStatus.paused ? 'Play\tSpace' : 'Pause\tSpace',
+          },
+          {
+            id: 'seek-back',
+            label: `Rewind ${step}s\tLeft`,
+            disabled: playbackStatus.position === null,
+          },
+          {
+            id: 'seek-fwd',
+            label: `Forward ${step}s\tRight`,
+            disabled: playbackStatus.position === null,
+          },
+          { id: 'sep-1', label: '', separator: true },
+          {
+            id: 'mute',
+            label: playbackStatus.muted ? 'Unmute\tM' : 'Mute\tM',
+            checked: playbackStatus.muted,
+          },
+          {
+            id: 'speed-cycle',
+            label: `Playback Speed (${currentSpeed.toFixed(2).replace(/\.00$/, '.0')}x)`,
+          },
+          {
+            id: 'tracks',
+            label: 'Audio & Subtitles...',
+          },
+          {
+            id: 'capture',
+            label: 'Capture Frame...',
+          },
+          { id: 'sep-2', label: '', separator: true },
+          {
+            id: 'fullscreen',
+            label: isFullscreen ? 'Exit Fullscreen\tF / Esc' : 'Fullscreen\tF',
+            checked: isFullscreen,
+          },
+          {
+            id: 'open-file',
+            label: 'Open Video File...',
+          },
+          {
+            id: 'back',
+            label: isFullscreen ? 'Exit Player' : 'Back to Previous Page\tBackspace',
+          },
+        ])
+        .catch(() => null);
+
+      if (!selected) return;
+
+      if (selected === 'play-pause') {
+        onTogglePlayPause();
+      } else if (selected === 'seek-back' && playbackStatus.position !== null) {
+        onCommitSeek(Math.max(0, playbackStatus.position - step));
+      } else if (selected === 'seek-fwd' && playbackStatus.position !== null) {
+        const max = playbackStatus.duration ?? playbackStatus.position + step;
+        onCommitSeek(Math.min(max, playbackStatus.position + step));
+      } else if (selected === 'mute') {
+        onToggleMute();
+      } else if (selected === 'speed-cycle') {
+        handleCycleSpeed();
+      } else if (selected === 'tracks') {
+        if (isFullscreen) {
+          onTriggerFullscreenToggle();
+        }
+        fetchTracks();
+        setModalOpen(true);
+      } else if (selected === 'capture') {
+        if (isFullscreen) {
+          onTriggerFullscreenToggle();
+        }
+        setIsFrameCaptureOpen(true);
+      } else if (selected === 'fullscreen') {
+        onTriggerFullscreenToggle();
+      } else if (selected === 'open-file') {
+        onOpenFile();
+      } else if (selected === 'back') {
+        onNavigateBack?.();
+      }
+    },
+    [
+      isDesktopBridge,
+      playbackStatus.currentFile,
+      playbackStatus.mediaState,
+      playbackStatus.paused,
+      playbackStatus.position,
+      playbackStatus.duration,
+      playbackStatus.muted,
+      resumePrompt,
+      settings?.seekStepSeconds,
+      currentSpeed,
+      isFullscreen,
+      onPageContextMenu,
+      onTogglePlayPause,
+      onCommitSeek,
+      onToggleMute,
+      handleCycleSpeed,
+      onTriggerFullscreenToggle,
+      fetchTracks,
+      setModalOpen,
+      onOpenFile,
+      onNavigateBack,
+    ]
+  );
+
   return (
     <div
       className={
@@ -931,6 +1058,7 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
         onTouchStart={handleThreeFingerTouchStart}
         onTouchMove={handleThreeFingerTouchMove}
         onTouchEnd={handleThreeFingerTouchEnd}
+        onContextMenu={handleVideoSurfaceContextMenu}
         onMouseMove={onUserActivity}
       >
         <div

@@ -235,6 +235,14 @@ pub fn window_get_system_theme() -> AppResult<String> {
 }
 
 #[tauri::command]
+pub async fn window_show_video_context_menu(
+    app: AppHandle,
+    items: Vec<crate::windows::video_context_menu::NativeMenuItem>,
+) -> AppResult<Option<String>> {
+    crate::windows::video_context_menu::show_video_context_menu(app, items).await
+}
+
+#[tauri::command]
 pub fn overlay_set_ignore_mouse(
     app: AppHandle,
     ignore: bool,
