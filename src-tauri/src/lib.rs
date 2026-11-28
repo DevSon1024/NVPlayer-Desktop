@@ -47,9 +47,11 @@ use commands::player::{
     player_set_volume, player_shutdown, player_toggle_mute, player_toggle_pause,
 };
 use commands::window::{
-    window_close, window_get_state, window_get_system_theme, window_get_video_surface_status,
-    window_is_fullscreen, window_is_maximized, window_is_minimized, window_maximize,
-    window_minimize, window_set_fullscreen, window_set_title_bar_theme, window_set_video_bounds,
+    overlay_notify_interaction, overlay_send_action, overlay_send_activity,
+    overlay_set_ignore_mouse, overlay_sync_state, window_close, window_get_state,
+    window_get_system_theme, window_get_video_surface_status, window_is_fullscreen,
+    window_is_maximized, window_is_minimized, window_maximize, window_minimize,
+    window_set_fullscreen, window_set_title_bar_theme, window_set_video_bounds,
     window_toggle_fullscreen, window_unmaximize,
 };
 use services::diagnostics::LogLevel;
@@ -288,6 +290,11 @@ pub fn run() {
             window_is_fullscreen,
             window_set_fullscreen,
             window_toggle_fullscreen,
+            overlay_set_ignore_mouse,
+            overlay_notify_interaction,
+            overlay_sync_state,
+            overlay_send_action,
+            overlay_send_activity,
             window_set_title_bar_theme,
             window_set_video_bounds,
             window_get_state,
@@ -384,6 +391,9 @@ pub fn run() {
                 .unwrap_or(false);
             let _ = state.windows().set_maximized(is_max);
             let _ = app_handle.emit("window:resized", (size.width, size.height));
+            if state.windows().is_fullscreen().unwrap_or(false) {
+                let _ = crate::windows::overlay_window::sync_overlay_bounds(app_handle);
+            }
         }
         tauri::RunEvent::WindowEvent {
             label,

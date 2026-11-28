@@ -37,6 +37,11 @@ pub fn apply_fullscreen_state(
         "window",
         format!("Fullscreen updated to {updated}"),
     );
+    if updated {
+        let _ = crate::windows::overlay_window::show_overlay(app);
+    } else {
+        let _ = crate::windows::overlay_window::hide_overlay(app);
+    }
     let _ = app.emit("window:fullscreen-change", updated);
     Ok(updated)
 }
@@ -206,6 +211,47 @@ pub fn window_get_system_theme() -> AppResult<String> {
     } else {
         "light".to_string()
     })
+}
+
+#[tauri::command]
+pub fn overlay_set_ignore_mouse(
+    app: AppHandle,
+    ignore: bool,
+    forward: Option<bool>,
+) -> AppResult<bool> {
+    crate::windows::overlay_window::set_overlay_ignore_mouse(&app, ignore, forward)?;
+    Ok(true)
+}
+
+#[tauri::command]
+pub fn overlay_notify_interaction(app: AppHandle, is_interacting: bool) -> AppResult<bool> {
+    let _ = app.emit("overlay:interaction-changed", is_interacting);
+    Ok(true)
+}
+
+#[tauri::command]
+pub fn overlay_sync_state(app: AppHandle, state: serde_json::Value) -> AppResult<bool> {
+    let _ = app.emit("overlay:state-update", state);
+    Ok(true)
+}
+
+#[tauri::command]
+pub fn overlay_send_action(
+    app: AppHandle,
+    action: String,
+    data: Option<serde_json::Value>,
+) -> AppResult<bool> {
+    let _ = app.emit(
+        "overlay:action",
+        serde_json::json!({ "action": action, "data": data }),
+    );
+    Ok(true)
+}
+
+#[tauri::command]
+pub fn overlay_send_activity(app: AppHandle) -> AppResult<bool> {
+    let _ = app.emit("window:user-active", ());
+    Ok(true)
 }
 
 #[cfg(test)]

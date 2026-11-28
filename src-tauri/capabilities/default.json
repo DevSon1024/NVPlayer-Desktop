@@ -2,7 +2,7 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Restrictive default capability for the Nosved Player Desktop main window",
-  "windows": ["main"],
+  "windows": ["main", "overlay"],
   "permissions": [
     "core:app:allow-name",
     "core:app:allow-version",

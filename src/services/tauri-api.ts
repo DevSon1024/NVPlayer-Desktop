@@ -20,6 +20,7 @@ import type {
   OpenFileDialogResult,
   CaptureFrameResult,
   VideoBounds,
+  OverlaySyncState,
 } from './desktop-types';
 import {
   onPlaybackStatus,
@@ -245,12 +246,22 @@ export const tauriDesktopAPI: DesktopAPI = {
     return invoke<boolean>('window_is_maximized');
   },
 
-  // Overlay compatibility stubs
-  setOverlayIgnoreMouse: async (): Promise<boolean> => true,
-  notifyOverlayInteraction: async (): Promise<boolean> => true,
-  syncOverlayState: async (): Promise<boolean> => true,
-  sendOverlayAction: async (): Promise<boolean> => true,
-  sendOverlayActivity: async (): Promise<boolean> => true,
+  // Native Fullscreen Overlay
+  setOverlayIgnoreMouse: async (ignore: boolean, forward?: boolean): Promise<boolean> => {
+    return invoke<boolean>('overlay_set_ignore_mouse', { ignore, forward });
+  },
+  notifyOverlayInteraction: async (isInteracting: boolean): Promise<boolean> => {
+    return invoke<boolean>('overlay_notify_interaction', { isInteracting });
+  },
+  syncOverlayState: async (state: OverlaySyncState): Promise<boolean> => {
+    return invoke<boolean>('overlay_sync_state', { state });
+  },
+  sendOverlayAction: async (action: string, data?: unknown): Promise<boolean> => {
+    return invoke<boolean>('overlay_send_action', { action, data });
+  },
+  sendOverlayActivity: async (): Promise<boolean> => {
+    return invoke<boolean>('overlay_send_activity');
+  },
 
   // Media Library
   getLibrary: async (): Promise<MediaItem[]> => {

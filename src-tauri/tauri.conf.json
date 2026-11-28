@@ -20,6 +20,24 @@
         "minHeight": 560,
         "resizable": true,
         "fullscreen": false
+      },
+      {
+        "label": "overlay",
+        "url": "index.html?window=overlay",
+        "title": "Nosved Floating Island Overlay",
+        "width": 580,
+        "height": 310,
+        "transparent": true,
+        "decorations": false,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "focusable": false,
+        "focus": false,
+        "visible": false,
+        "noRedirectionBitmap": true,
+        "acceptFirstMouse": true
       }
     ],
     "security": {

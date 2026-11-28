@@ -29,6 +29,7 @@ windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Graph
 [profile.dev]
 opt-level = 0
 debug = true
+incremental = false
 
 [profile.release]
 opt-level = 3
