@@ -128,6 +128,12 @@ pub fn run() {
                 match main_win.hwnd() {
                     Ok(raw_hwnd) => {
                         let parent_hwnd = raw_hwnd.0 as isize;
+                        let initially_focused = main_win.is_focused().unwrap_or(true);
+                        crate::windows::media_keys::install(
+                            parent_hwnd,
+                            app.handle().clone(),
+                            initially_focused,
+                        );
                         match state.windows().create_video_surface(parent_hwnd) {
                             Ok(child_hwnd) => {
                                 state.player().set_video_window_hwnd(Some(child_hwnd));
@@ -400,6 +406,7 @@ pub fn run() {
             event: tauri::WindowEvent::Focused(focused),
             ..
         } if label == "main" => {
+            crate::windows::media_keys::set_foreground_hotkeys(focused);
             let _ = app_handle.emit("window:focus-change", focused);
         }
         tauri::RunEvent::WindowEvent {
@@ -429,6 +436,7 @@ pub fn run() {
             event: tauri::WindowEvent::Destroyed,
             ..
         } if label == "main" => {
+            crate::windows::media_keys::uninstall();
             let state = app_handle.state::<AppState>();
             if state.has_active_resources() {
                 let _ = state.shutdown();

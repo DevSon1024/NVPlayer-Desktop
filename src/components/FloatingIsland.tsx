@@ -7,11 +7,11 @@ import {
   SkipBack,
   SkipForward,
   Maximize2,
-  Film,
 } from 'lucide-react';
 import type { PlaybackStatus } from '../types/electron';
 import type { ActivePlaylistState } from './PlayerView';
 import { formatTime } from '../utils/formatters';
+import { VideoThumbnail } from './VideoThumbnail';
 
 interface FloatingIslandProps {
   playbackStatus: PlaybackStatus;
@@ -66,18 +66,13 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
       <div className="flex items-center gap-3.5 px-4 py-2.5">
         {/* Miniature Screen Thumbnail Preview */}
         <div className="w-14 h-9 rounded-lg bg-surface-dim border border-border overflow-hidden relative shrink-0 flex items-center justify-center">
-          {showThumbnails && thumbnailKey ? (
-            <img
-              src={`nosved-thumb://${thumbnailKey}/`}
-              alt={fileName}
-              className="w-full h-full object-cover"
-              loading="lazy"
-            />
-          ) : (
-            <div className="text-muted-foreground">
-              <Film size={16} />
-            </div>
-          )}
+          <VideoThumbnail
+            thumbnailKey={thumbnailKey}
+            fileName={fileName}
+            showThumbnails={showThumbnails}
+            fallbackIconSize={16}
+            imgClassName="w-full h-full object-cover"
+          />
 
           {!playbackStatus.paused && (
             <div

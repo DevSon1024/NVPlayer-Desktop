@@ -1,6 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { ArrowLeft } from 'lucide-react';
+import { desktopAPI } from './services/desktop-api';
 import { TauriVideoSurfacePoc } from './components/TauriVideoSurfacePoc';
 import { isTauriRuntime } from './utils/tauriDiagnostics';
 import { Navbar, TabType } from './components/Navbar';
@@ -166,6 +168,151 @@ const MainApp: React.FC = () => {
     },
   });
 
+  const lastHardwareKeyRef = useRef<{ action: string; time: number }>({ action: '', time: 0 });
+
+  const handleHardwareMediaAction = useCallback(
+    (action: string) => {
+      const now = Date.now();
+      if (
+        lastHardwareKeyRef.current.action === action &&
+        now - lastHardwareKeyRef.current.time < 120
+      ) {
+        return;
+      }
+      lastHardwareKeyRef.current = { action, time: now };
+
+      if (!playbackStatus.currentFile || playbackStatus.mediaState === 'idle') {
+        return;
+      }
+
+      if (action === 'play-pause') {
+        handleTogglePlayPause();
+      } else if (action === 'play') {
+        desktopAPI.play().then(setPlaybackStatus).catch(console.error);
+      } else if (action === 'pause') {
+        desktopAPI.pause().then(setPlaybackStatus).catch(console.error);
+      } else if (action === 'next') {
+        if (activePlaylist) {
+          handlePlayNextPlaylistItem();
+        } else if (playbackStatus.position !== null) {
+          const step = settings.seekStepSeconds || 10;
+          const max = playbackStatus.duration ?? playbackStatus.position + step;
+          desktopAPI.seek(Math.min(max, playbackStatus.position + step)).then(setPlaybackStatus).catch(console.error);
+        }
+      } else if (action === 'previous') {
+        if (activePlaylist) {
+          handlePlayPrevPlaylistItem();
+        } else if (playbackStatus.position !== null) {
+          const step = settings.seekStepSeconds || 10;
+          desktopAPI.seek(Math.max(0, playbackStatus.position - step)).then(setPlaybackStatus).catch(console.error);
+        }
+      } else if (action === 'stop') {
+        desktopAPI.pause().then(setPlaybackStatus).catch(console.error);
+        desktopAPI.seek(0).then(setPlaybackStatus).catch(console.error);
+      }
+    },
+    [
+      playbackStatus.currentFile,
+      playbackStatus.mediaState,
+      playbackStatus.position,
+      playbackStatus.duration,
+      activePlaylist,
+      settings.seekStepSeconds,
+      handleTogglePlayPause,
+      handlePlayNextPlaylistItem,
+      handlePlayPrevPlaylistItem,
+      setPlaybackStatus,
+    ]
+  );
+
+  // Foreground Win32 Hardware Media Key & Precision Touchpad Gesture Listener
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    let unlistenFn: (() => void) | null = null;
+    let disposed = false;
+
+    listen<string>('media:hardware-key', (event) => {
+      handleHardwareMediaAction(event.payload);
+    })
+      .then((unlisten) => {
+        if (disposed) {
+          unlisten();
+        } else {
+          unlistenFn = unlisten;
+        }
+      })
+      .catch(console.error);
+
+    return () => {
+      disposed = true;
+      unlistenFn?.();
+    };
+  }, [handleHardwareMediaAction]);
+
+  // Browser / WebView2 MediaSession integration for Windows SMTC & media keys
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    const ms = navigator.mediaSession;
+    if (!playbackStatus.currentFile || playbackStatus.mediaState === 'idle') {
+      ms.playbackState = 'none';
+      return;
+    }
+
+    const fileName =
+      playbackStatus.currentFile.split(/[/\\]/).pop() || playbackStatus.currentFile;
+    if (typeof MediaMetadata !== 'undefined') {
+      ms.metadata = new MediaMetadata({
+        title: fileName.replace(/\.[^/.]+$/, '').replace(/[._]/g, ' '),
+        artist: 'Nosved Player Desktop',
+      });
+    }
+    ms.playbackState = playbackStatus.paused ? 'paused' : 'playing';
+
+    const handlers: Array<[MediaSessionAction, MediaSessionActionHandler]> = [
+      ['play', () => handleHardwareMediaAction('play')],
+      ['pause', () => handleHardwareMediaAction('pause')],
+      ['nexttrack', () => handleHardwareMediaAction('next')],
+      ['previoustrack', () => handleHardwareMediaAction('previous')],
+      ['stop', () => handleHardwareMediaAction('stop')],
+      [
+        'seekbackward',
+        () => {
+          if (playbackStatus.position !== null) {
+            const step = settings.seekStepSeconds || 10;
+            desktopAPI.seek(Math.max(0, playbackStatus.position - step)).then(setPlaybackStatus).catch(console.error);
+          }
+        },
+      ],
+      [
+        'seekforward',
+        () => {
+          if (playbackStatus.position !== null) {
+            const step = settings.seekStepSeconds || 10;
+            const max = playbackStatus.duration ?? playbackStatus.position + step;
+            desktopAPI.seek(Math.min(max, playbackStatus.position + step)).then(setPlaybackStatus).catch(console.error);
+          }
+        },
+      ],
+    ];
+
+    for (const [act, fn] of handlers) {
+      try {
+        ms.setActionHandler(act, fn);
+      } catch {
+        // Ignore unsupported MediaSession actions
+      }
+    }
+  }, [
+    playbackStatus.currentFile,
+    playbackStatus.mediaState,
+    playbackStatus.paused,
+    playbackStatus.position,
+    playbackStatus.duration,
+    settings.seekStepSeconds,
+    handleHardwareMediaAction,
+    setPlaybackStatus,
+  ]);
+
   // Auto-redirect to Home if user lands on Player tab without active media
   useEffect(() => {
     if (activeTab === 'player' && (!playbackStatus.currentFile || playbackStatus.mediaState === 'idle')) {
@@ -187,6 +334,32 @@ const MainApp: React.FC = () => {
         return;
       }
 
+      if (e.key === 'MediaPlayPause' || e.code === 'MediaPlayPause') {
+        e.preventDefault();
+        handleHardwareMediaAction('play-pause');
+        return;
+      } else if (e.key === 'MediaPlay') {
+        e.preventDefault();
+        handleHardwareMediaAction('play');
+        return;
+      } else if (e.key === 'MediaPause') {
+        e.preventDefault();
+        handleHardwareMediaAction('pause');
+        return;
+      } else if (e.key === 'MediaTrackNext' || e.code === 'MediaTrackNext') {
+        e.preventDefault();
+        handleHardwareMediaAction('next');
+        return;
+      } else if (e.key === 'MediaTrackPrevious' || e.code === 'MediaTrackPrevious') {
+        e.preventDefault();
+        handleHardwareMediaAction('previous');
+        return;
+      } else if (e.key === 'MediaStop' || e.code === 'MediaStop') {
+        e.preventDefault();
+        handleHardwareMediaAction('stop');
+        return;
+      }
+
       if (e.key === 'F11') {
         e.preventDefault();
         if (activeTab === 'player' || isPlayerFullscreen) {
@@ -204,7 +377,7 @@ const MainApp: React.FC = () => {
           e.preventDefault();
           if (resumePrompt) {
             setResumePrompt(null);
-          } else if (isPlayerFullscreen || (isAppFullscreen && activeTab === 'player')) {
+          } else if (isPlayerFullscreen) {
             handleExitPlayerFullscreen();
           } else {
             setActiveTab(previousTab || 'home');
@@ -217,7 +390,7 @@ const MainApp: React.FC = () => {
         } else if (isTrackModalOpen) {
           e.preventDefault();
           setIsTrackModalOpen(false);
-        } else if (isPlayerFullscreen || (isAppFullscreen && activeTab === 'player')) {
+        } else if (isPlayerFullscreen) {
           e.preventDefault();
           handleExitPlayerFullscreen();
         } else if (isAppFullscreen) {
@@ -303,7 +476,7 @@ const MainApp: React.FC = () => {
   ]);
 
   const isDesktopBridge = typeof window !== 'undefined' && typeof window.nosvedAPI !== 'undefined';
-  const isFullscreenMode = isPlayerFullscreen || (isAppFullscreen && activeTab === 'player');
+  const isFullscreenMode = isPlayerFullscreen;
 
   // Handle actions dispatched from the native fullscreen overlay window
   useEffect(() => {
@@ -331,12 +504,13 @@ const MainApp: React.FC = () => {
     handleExitPlayerFullscreen,
   ]);
 
-  // Synchronize active playlist details to the native overlay window
+  // Synchronize active playlist details and player fullscreen visibility to the native overlay window
   useEffect(() => {
     if (window.nosvedAPI?.syncOverlayState) {
       window.nosvedAPI
         .syncOverlayState({
           showOverlay,
+          isPlayerFullscreen: isFullscreenMode,
           activePlaylist: activePlaylist
             ? {
                 playlistId: activePlaylist.playlistId,
@@ -348,7 +522,7 @@ const MainApp: React.FC = () => {
         })
         .catch(console.error);
     }
-  }, [showOverlay, activePlaylist]);
+  }, [showOverlay, isFullscreenMode, activePlaylist]);
 
   const currentPlayingItem =
     recentItems.find((it) => it.filePath === playbackStatus.currentFile) ||

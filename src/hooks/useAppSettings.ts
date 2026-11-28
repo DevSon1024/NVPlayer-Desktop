@@ -43,6 +43,19 @@ export function useAppSettings() {
     }
   }, []);
 
+  const syncNativeTitleBar = useCallback((nextThemeMode: AppSettings['themeMode'], nextAmoled: boolean) => {
+    let captionColor: string | undefined;
+    let textColor: string | undefined;
+    if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+      const styles = getComputedStyle(document.documentElement);
+      const surface = styles.getPropertyValue('--md-sys-color-surface').trim();
+      const onSurface = styles.getPropertyValue('--md-sys-color-on-surface').trim();
+      if (surface.startsWith('#')) captionColor = surface;
+      if (onSurface.startsWith('#')) textColor = onSurface;
+    }
+    desktopAPI.setTitleBarTheme(nextThemeMode, nextAmoled, captionColor, textColor).catch(console.error);
+  }, []);
+
   useEffect(() => {
     if (isTauriRuntime()) {
       getTauriRuntimeDiagnostics()
@@ -82,14 +95,14 @@ export function useAppSettings() {
           accent,
           parsed.isAmoledTheme
         );
-        desktopAPI.setTitleBarTheme(parsed.themeMode, parsed.isAmoledTheme).catch(console.error);
+        syncNativeTitleBar(parsed.themeMode, parsed.isAmoledTheme);
       } catch (err) {
         console.error('[useAppSettings] Failed to fetch settings:', err);
       }
     };
 
     loadSettingsAndAccent();
-  }, []);
+  }, [syncNativeTitleBar]);
 
   // Dynamic OS color-scheme listener for System mode
   useEffect(() => {
@@ -107,7 +120,7 @@ export function useAppSettings() {
         systemAccentColor,
         settings.isAmoledTheme
       );
-      desktopAPI.setTitleBarTheme('system', settings.isAmoledTheme).catch(console.error);
+      syncNativeTitleBar('system', settings.isAmoledTheme);
     };
 
     if (mediaQuery.addEventListener) {
@@ -125,31 +138,34 @@ export function useAppSettings() {
     settings.dynamicColor,
     settings.isAmoledTheme,
     systemAccentColor,
+    syncNativeTitleBar,
   ]);
 
   const handleUpdateSetting = useCallback(
     async <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => {
-      setSettings((prev) => {
-        const next = { ...prev, [key]: value };
-        applyThemeToDom(
-          next.themeMode,
-          next.accentPalette,
-          next.highContrast,
-          next.compactUi,
-          next.dynamicColor,
-          systemAccentColor,
-          next.isAmoledTheme
-        );
-        return next;
-      });
-      if (key === 'themeMode' || key === 'isAmoledTheme') {
-        const nextThemeMode = key === 'themeMode' ? (value as AppSettings['themeMode']) : settings.themeMode;
-        const nextAmoled = key === 'isAmoledTheme' ? Boolean(value) : settings.isAmoledTheme;
-        desktopAPI.setTitleBarTheme(nextThemeMode, nextAmoled).catch(console.error);
+      const next = { ...settings, [key]: value };
+      setSettings(next);
+      applyThemeToDom(
+        next.themeMode,
+        next.accentPalette,
+        next.highContrast,
+        next.compactUi,
+        next.dynamicColor,
+        systemAccentColor,
+        next.isAmoledTheme
+      );
+      if (
+        key === 'themeMode' ||
+        key === 'isAmoledTheme' ||
+        key === 'accentPalette' ||
+        key === 'highContrast' ||
+        key === 'dynamicColor'
+      ) {
+        syncNativeTitleBar(next.themeMode, next.isAmoledTheme);
       }
       await desktopAPI.setSetting(String(key), String(value)).catch(console.error);
     },
-    [systemAccentColor, settings.themeMode, settings.isAmoledTheme]
+    [settings, systemAccentColor, syncNativeTitleBar]
   );
 
   const handleResetSettings = useCallback(async () => {
@@ -163,9 +179,9 @@ export function useAppSettings() {
       systemAccentColor,
       DEFAULT_SETTINGS.isAmoledTheme
     );
-    desktopAPI.setTitleBarTheme(DEFAULT_SETTINGS.themeMode, DEFAULT_SETTINGS.isAmoledTheme).catch(console.error);
+    syncNativeTitleBar(DEFAULT_SETTINGS.themeMode, DEFAULT_SETTINGS.isAmoledTheme);
     await desktopAPI.resetSettings().catch(console.error);
-  }, [systemAccentColor]);
+  }, [systemAccentColor, syncNativeTitleBar]);
 
   const handleClearThumbnailCache = useCallback(async () => {
     const res = await desktopAPI.clearThumbnailCache();
@@ -205,9 +221,9 @@ export function useAppSettings() {
       systemAccentColor,
       newSettings.isAmoledTheme
     );
-    desktopAPI.setTitleBarTheme(newSettings.themeMode, newSettings.isAmoledTheme).catch(console.error);
+    syncNativeTitleBar(newSettings.themeMode, newSettings.isAmoledTheme);
     await desktopAPI.setAllSettings(serializeSettingsToRaw(newSettings));
-  }, [systemAccentColor]);
+  }, [systemAccentColor, syncNativeTitleBar]);
 
   const isIsolated =
     securityState?.contextIsolated === true &&

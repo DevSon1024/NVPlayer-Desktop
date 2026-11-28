@@ -222,8 +222,18 @@ export const tauriDesktopAPI: DesktopAPI = {
     return invoke<boolean>('window_is_fullscreen');
   },
 
-  setTitleBarTheme: async (themeMode: string, isAmoled?: boolean): Promise<boolean> => {
-    return invoke<boolean>('window_set_title_bar_theme', { mode: themeMode, isAmoled });
+  setTitleBarTheme: async (
+    themeMode: string,
+    isAmoled?: boolean,
+    captionColor?: string,
+    textColor?: string
+  ): Promise<boolean> => {
+    return invoke<boolean>('window_set_title_bar_theme', {
+      themeMode,
+      isAmoled,
+      captionColor,
+      textColor,
+    });
   },
 
   minimizeWindow: async (): Promise<void> => {

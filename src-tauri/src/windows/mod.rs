@@ -3,6 +3,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 pub mod cursor_tracker;
+pub mod media_keys;
 pub mod overlay_window;
 pub mod title_bar;
 pub mod video_surface;
@@ -234,6 +235,16 @@ impl WindowService {
         theme_mode: TitleBarThemeMode,
         is_amoled: bool,
     ) -> AppResult<TitleBarThemeMode> {
+        self.set_title_bar_theme_with_colors(theme_mode, is_amoled, None, None)
+    }
+
+    pub fn set_title_bar_theme_with_colors(
+        &self,
+        theme_mode: TitleBarThemeMode,
+        is_amoled: bool,
+        caption_hex: Option<&str>,
+        text_hex: Option<&str>,
+    ) -> AppResult<TitleBarThemeMode> {
         self.ensure_active()?;
         let parent_hwnd = {
             let mut guard = self
@@ -246,10 +257,27 @@ impl WindowService {
         };
 
         if parent_hwnd != 0 {
-            let _ = title_bar::apply_native_dwm_title_bar(parent_hwnd, theme_mode, is_amoled);
+            let _ = title_bar::apply_native_dwm_title_bar_with_colors(
+                parent_hwnd,
+                theme_mode,
+                is_amoled,
+                caption_hex,
+                text_hex,
+            );
         }
 
         Ok(theme_mode)
+    }
+
+    pub fn set_overlay_visible(&self, visible: bool) -> AppResult<bool> {
+        self.ensure_active()?;
+        let mut guard = self
+            .inner
+            .lock()
+            .map_err(|_| AppError::Internal("WindowService mutex poisoned".to_string()))?;
+        let changed = guard.overlay_visible != visible;
+        guard.overlay_visible = visible;
+        Ok(changed)
     }
 
     pub fn sync_system_theme(&self) -> AppResult<bool> {

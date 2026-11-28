@@ -77,6 +77,7 @@ export interface PlaylistDetails {
 
 export interface OverlaySyncState {
   showOverlay: boolean;
+  isPlayerFullscreen?: boolean;
   activePlaylist?: {
     playlistId: string;
     playlistName: string;
@@ -226,7 +227,12 @@ export interface DesktopAPI {
   toggleFullscreen: () => Promise<boolean>;
   setFullscreen: (fullscreen: boolean) => Promise<boolean>;
   isFullscreen: () => Promise<boolean>;
-  setTitleBarTheme: (themeMode: string, isAmoled?: boolean) => Promise<boolean>;
+  setTitleBarTheme: (
+    themeMode: string,
+    isAmoled?: boolean,
+    captionColor?: string,
+    textColor?: string
+  ) => Promise<boolean>;
 
   // Window Controls
   minimizeWindow?: () => Promise<void>;

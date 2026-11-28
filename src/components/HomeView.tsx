@@ -14,6 +14,7 @@ import {
 import type { MediaItem, Playlist } from '../types/electron';
 import { formatTime, formatBytes, formatDate } from '../utils/formatters';
 import type { TabType } from './Navbar';
+import type { OpenMediaOptions } from '../hooks/usePlayerState';
 import { VideoThumbnail } from './VideoThumbnail';
 
 interface HomeViewProps {
@@ -21,7 +22,7 @@ interface HomeViewProps {
   libraryItems: MediaItem[];
   playlists: Playlist[];
   showThumbnails?: boolean;
-  onOpenMedia: (filePath: string) => void;
+  onOpenMedia: (filePath: string, options?: OpenMediaOptions) => void;
   onOpenFile: () => void;
   onNavigateTab: (tab: TabType) => void;
 }
@@ -103,7 +104,12 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(({
                 <button
                   type="button"
                   className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary text-primary-foreground font-semibold text-sm shadow hover:scale-[1.02] active:scale-[0.98] transition-transform cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primary border-none"
-                  onClick={() => onOpenMedia(lastPlayed.filePath)}
+                  onClick={() =>
+                    onOpenMedia(lastPlayed.filePath, {
+                      startPosition: lastPlayed.lastPosition && lastPlayed.lastPosition > 5 ? lastPlayed.lastPosition : 0,
+                      skipPrompt: true,
+                    })
+                  }
                 >
                   <Play size={16} />
                   <span>
@@ -117,7 +123,12 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(({
                   <button
                     type="button"
                     className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-surface-elevated hover:bg-surface-muted text-foreground border border-border font-medium text-sm transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                    onClick={() => onOpenMedia(lastPlayed.filePath)}
+                    onClick={() =>
+                      onOpenMedia(lastPlayed.filePath, {
+                        startPosition: 0,
+                        skipPrompt: true,
+                      })
+                    }
                     title="Play from start"
                   >
                     <RotateCcw size={15} />
@@ -130,7 +141,12 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(({
             {/* Hero Thumbnail Preview */}
             <div
               className="w-[340px] max-lg:w-full h-[190px] rounded-xl overflow-hidden relative cursor-pointer group bg-surface-dim border border-border shrink-0 shadow-md flex items-center justify-center"
-              onClick={() => onOpenMedia(lastPlayed.filePath)}
+              onClick={() =>
+                onOpenMedia(lastPlayed.filePath, {
+                  startPosition: lastPlayed.lastPosition && lastPlayed.lastPosition > 5 ? lastPlayed.lastPosition : 0,
+                  skipPrompt: true,
+                })
+              }
               title={`Play ${lastPlayed.fileName}`}
             >
               <VideoThumbnail

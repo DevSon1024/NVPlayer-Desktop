@@ -160,7 +160,7 @@ export function useFullscreen({
     isTrackModalOpenRef.current = isTrackModalOpen;
   }, [isTrackModalOpen]);
 
-  const isAnyFullscreen = isPlayerFullscreen || (isAppFullscreen && activeTab === 'player');
+  const isAnyFullscreen = isPlayerFullscreen;
   const isAnyFullscreenRef = useRef(isAnyFullscreen);
   useEffect(() => {
     isAnyFullscreenRef.current = isAnyFullscreen;
@@ -229,7 +229,7 @@ export function useFullscreen({
 
   // Player Fullscreen Cinema Mode Toggling
   const handleTogglePlayerFullscreen = useCallback(async () => {
-    const next = !isPlayerFullscreen;
+    const next = !isPlayerFullscreenRef.current;
     setIsPlayerFullscreen(next);
     if (next) {
       setActiveTab('player');
@@ -243,7 +243,7 @@ export function useFullscreen({
       setShowOverlay(true);
       await desktopAPI.setFullscreen(false).catch(console.error);
     }
-  }, [isPlayerFullscreen, setActiveTab, resetInactivityTimer]);
+  }, [setActiveTab, resetInactivityTimer]);
 
   const handleExitPlayerFullscreen = useCallback(async () => {
     setIsPlayerFullscreen(false);
@@ -312,10 +312,6 @@ export function useFullscreen({
     resetInactivityTimer();
   }, [resetInactivityTimer]);
 
-  useEffect(() => {
-    desktopAPI.syncOverlayState({ showOverlay }).catch(console.error);
-  }, [showOverlay]);
-
   // Shell IPC / Tauri Listeners for fullscreen and activity
   useEffect(() => {
     const cleanups: Array<() => void> = [];
@@ -323,17 +319,7 @@ export function useFullscreen({
     cleanups.push(
       desktopAPI.onFullscreenChange((fs) => {
         setIsAppFullscreen(fs);
-        if (fs) {
-          if (
-            activeTabRef.current === 'player' ||
-            Boolean(
-              playbackStatusRef.current.currentFile &&
-                playbackStatusRef.current.mediaState !== 'idle'
-            )
-          ) {
-            setIsPlayerFullscreen(true);
-          }
-        } else {
+        if (!fs) {
           setIsPlayerFullscreen(false);
         }
         resetInactivityTimer();

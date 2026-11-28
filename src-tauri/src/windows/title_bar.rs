@@ -104,6 +104,18 @@ pub fn apply_native_dwm_title_bar(
     mode: TitleBarThemeMode,
     is_amoled: bool,
 ) -> AppResult<bool> {
+    apply_native_dwm_title_bar_with_colors(hwnd, mode, is_amoled, None, None)
+}
+
+/// Applies DWM window attributes with optional explicit hex caption/text colors.
+#[cfg(windows)]
+pub fn apply_native_dwm_title_bar_with_colors(
+    hwnd: isize,
+    mode: TitleBarThemeMode,
+    is_amoled: bool,
+    caption_hex: Option<&str>,
+    text_hex: Option<&str>,
+) -> AppResult<bool> {
     if hwnd == 0 {
         return Err(AppError::WindowUnavailable(
             "Cannot apply title bar theme to null HWND".to_string(),
@@ -136,6 +148,15 @@ pub fn apply_native_dwm_title_bar(
     } else {
         &TITLE_BAR_LIGHT
     };
+
+    let resolved_bg_hex = caption_hex
+        .map(str::trim)
+        .filter(|s| s.starts_with('#') && (s.len() == 4 || s.len() >= 7))
+        .unwrap_or(palette.bg_hex);
+    let resolved_text_hex = text_hex
+        .map(str::trim)
+        .filter(|s| s.starts_with('#') && (s.len() == 4 || s.len() >= 7))
+        .unwrap_or(palette.text_hex);
 
     let dll_name: Vec<u16> = "dwmapi.dll\0".encode_utf16().collect();
     let proc_name = b"DwmSetWindowAttribute\0";
@@ -172,7 +193,7 @@ pub fn apply_native_dwm_title_bar(
         }
 
         // 2. Caption color (Windows 11 Build 22000+)
-        let caption_color = hex_to_color_ref(palette.bg_hex);
+        let caption_color = hex_to_color_ref(resolved_bg_hex);
         let _ = dwm_set_attr(
             target_hwnd,
             DWMWA_CAPTION_COLOR,
@@ -181,7 +202,7 @@ pub fn apply_native_dwm_title_bar(
         );
 
         // 3. Text color (Windows 11 Build 22000+)
-        let text_color = hex_to_color_ref(palette.text_hex);
+        let text_color = hex_to_color_ref(resolved_text_hex);
         let _ = dwm_set_attr(
             target_hwnd,
             DWMWA_TEXT_COLOR,
@@ -198,6 +219,17 @@ pub fn apply_native_dwm_title_bar(
     _hwnd: isize,
     _mode: TitleBarThemeMode,
     _is_amoled: bool,
+) -> AppResult<bool> {
+    Ok(true)
+}
+
+#[cfg(not(windows))]
+pub fn apply_native_dwm_title_bar_with_colors(
+    _hwnd: isize,
+    _mode: TitleBarThemeMode,
+    _is_amoled: bool,
+    _caption_hex: Option<&str>,
+    _text_hex: Option<&str>,
 ) -> AppResult<bool> {
     Ok(true)
 }

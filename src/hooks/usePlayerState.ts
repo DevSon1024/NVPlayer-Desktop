@@ -3,6 +3,11 @@ import type { PlaybackStatus, PlayerInitResult } from '../services/desktop-types
 import type { ResumePromptState } from '../components/PlayerView';
 import { desktopAPI } from '../services/desktop-api';
 
+export interface OpenMediaOptions {
+  startPosition?: number;
+  skipPrompt?: boolean;
+}
+
 interface UsePlayerStateProps {
   resumePlaybackPrompt: boolean;
   onNavigateToPlayer: () => void;
@@ -29,6 +34,13 @@ export function usePlayerState({ resumePlaybackPrompt, onNavigateToPlayer }: Use
   const [resumePrompt, setResumePrompt] = useState<ResumePromptState | null>(null);
 
   const isCommandInFlightRef = useRef(false);
+  const playbackStatusRef = useRef(playbackStatus);
+  playbackStatusRef.current = playbackStatus;
+  const pendingAutoStartRef = useRef<{
+    filePath: string;
+    position: number;
+    play: boolean;
+  } | null>(null);
 
   const handleDismissError = useCallback(() => {
     setPlaybackStatus((prev) => ({ ...prev, error: undefined }));
@@ -47,6 +59,30 @@ export function usePlayerState({ resumePlaybackPrompt, onNavigateToPlayer }: Use
 
     const unsub = desktopAPI.onPlaybackStatus((status) => {
       setPlaybackStatus(status);
+      const pending = pendingAutoStartRef.current;
+      if (
+        pending &&
+        status.currentFile &&
+        status.currentFile.toLowerCase() === pending.filePath.toLowerCase() &&
+        status.mediaState !== 'idle' &&
+        status.mediaState !== 'loading'
+      ) {
+        pendingAutoStartRef.current = null;
+        if (status.mediaState !== 'error') {
+          (async () => {
+            try {
+              if (pending.position > 0) {
+                await desktopAPI.seek(pending.position);
+              }
+              if (pending.play) {
+                await desktopAPI.play();
+              }
+            } catch (err) {
+              console.error('Failed to auto-seek/play media:', err);
+            }
+          })();
+        }
+      }
     });
 
     return () => {
@@ -56,31 +92,90 @@ export function usePlayerState({ resumePlaybackPrompt, onNavigateToPlayer }: Use
 
   // Open media with resume check
   const openMediaWithResumeCheck = useCallback(
-    async (filePath: string) => {
+    async (filePath: string, options?: OpenMediaOptions) => {
       try {
+        setResumePrompt(null);
+
+        if (options?.skipPrompt) {
+          const targetPos = options.startPosition ?? 0;
+          const current = playbackStatusRef.current;
+          if (
+            current.currentFile &&
+            current.currentFile.toLowerCase() === filePath.toLowerCase() &&
+            current.mediaState !== 'idle' &&
+            current.mediaState !== 'loading' &&
+            current.mediaState !== 'error'
+          ) {
+            onNavigateToPlayer();
+            if (targetPos >= 0) {
+              await desktopAPI.seek(targetPos);
+            }
+            await desktopAPI.play();
+            return;
+          }
+
+          pendingAutoStartRef.current = {
+            filePath,
+            position: targetPos,
+            play: true,
+          };
+          const status = await desktopAPI.loadFile(filePath);
+          setPlaybackStatus(status);
+          onNavigateToPlayer();
+          if (
+            status.mediaState !== 'idle' &&
+            status.mediaState !== 'loading' &&
+            status.mediaState !== 'error'
+          ) {
+            pendingAutoStartRef.current = null;
+            if (targetPos > 0) {
+              await desktopAPI.seek(targetPos);
+            }
+            await desktopAPI.play();
+          }
+          return;
+        }
+
         const recent = await desktopAPI.getRecent(100);
         const existing = recent.find((item) => item.filePath.toLowerCase() === filePath.toLowerCase());
+
+        const shouldPrompt =
+          resumePlaybackPrompt &&
+          existing &&
+          existing.lastPosition &&
+          existing.lastPosition > 5 &&
+          (existing.duration === null || existing.lastPosition < existing.duration * 0.95);
+
+        if (!shouldPrompt) {
+          pendingAutoStartRef.current = {
+            filePath,
+            position: 0,
+            play: true,
+          };
+        } else {
+          pendingAutoStartRef.current = null;
+        }
 
         const status = await desktopAPI.loadFile(filePath);
         setPlaybackStatus(status);
         onNavigateToPlayer();
 
-        if (
-          resumePlaybackPrompt &&
-          existing &&
-          existing.lastPosition &&
-          existing.lastPosition > 5 &&
-          (existing.duration === null || existing.lastPosition < existing.duration * 0.95)
-        ) {
+        if (shouldPrompt && existing && existing.lastPosition) {
           setResumePrompt({
             filePath,
             position: existing.lastPosition,
             duration: existing.duration ?? null,
           });
-        } else {
+        } else if (
+          status.mediaState !== 'idle' &&
+          status.mediaState !== 'loading' &&
+          status.mediaState !== 'error'
+        ) {
+          pendingAutoStartRef.current = null;
           await desktopAPI.play();
         }
       } catch (err) {
+        pendingAutoStartRef.current = null;
         console.error('Failed to open media:', err);
       }
     },

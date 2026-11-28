@@ -157,4 +157,3 @@ pub fn set_overlay_ignore_mouse(
     }
     Ok(())
 }
-

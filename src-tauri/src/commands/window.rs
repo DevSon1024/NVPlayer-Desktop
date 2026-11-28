@@ -37,9 +37,7 @@ pub fn apply_fullscreen_state(
         "window",
         format!("Fullscreen updated to {updated}"),
     );
-    if updated {
-        let _ = crate::windows::overlay_window::show_overlay(app);
-    } else {
+    if !updated {
         let _ = crate::windows::overlay_window::hide_overlay(app);
     }
     let _ = app.emit("window:fullscreen-change", updated);
@@ -51,10 +49,25 @@ pub fn apply_title_bar_theme(
     theme_mode: &str,
     is_amoled: Option<bool>,
 ) -> AppResult<TitleBarThemeMode> {
+    apply_title_bar_theme_with_colors(state, theme_mode, is_amoled, None, None)
+}
+
+pub fn apply_title_bar_theme_with_colors(
+    state: &AppState,
+    theme_mode: &str,
+    is_amoled: Option<bool>,
+    caption_color: Option<&str>,
+    text_color: Option<&str>,
+) -> AppResult<TitleBarThemeMode> {
     state.require_active()?;
     let parsed = TitleBarThemeMode::parse(theme_mode)?;
     let amoled = is_amoled.unwrap_or(false);
-    let updated = state.windows().set_title_bar_theme(parsed, amoled)?;
+    let updated = state.windows().set_title_bar_theme_with_colors(
+        parsed,
+        amoled,
+        caption_color,
+        text_color,
+    )?;
     state.diagnostics().record(
         LogLevel::Info,
         "window",
@@ -98,8 +111,16 @@ pub fn window_set_title_bar_theme(
     state: State<'_, AppState>,
     theme_mode: String,
     is_amoled: Option<bool>,
+    caption_color: Option<String>,
+    text_color: Option<String>,
 ) -> AppResult<TitleBarThemeMode> {
-    apply_title_bar_theme(&state, &theme_mode, is_amoled)
+    apply_title_bar_theme_with_colors(
+        &state,
+        &theme_mode,
+        is_amoled,
+        caption_color.as_deref(),
+        text_color.as_deref(),
+    )
 }
 
 #[tauri::command]
@@ -230,7 +251,22 @@ pub fn overlay_notify_interaction(app: AppHandle, is_interacting: bool) -> AppRe
 }
 
 #[tauri::command]
-pub fn overlay_sync_state(app: AppHandle, state: serde_json::Value) -> AppResult<bool> {
+pub fn overlay_sync_state(
+    app: AppHandle,
+    app_state: State<'_, AppState>,
+    state: serde_json::Value,
+) -> AppResult<bool> {
+    if let Some(is_player_fs) = state.get("isPlayerFullscreen").and_then(|v| v.as_bool()) {
+        if let Ok(changed) = app_state.windows().set_overlay_visible(is_player_fs) {
+            if changed {
+                if is_player_fs {
+                    let _ = crate::windows::overlay_window::show_overlay(&app);
+                } else {
+                    let _ = crate::windows::overlay_window::hide_overlay(&app);
+                }
+            }
+        }
+    }
     let _ = app.emit("overlay:state-update", state);
     Ok(true)
 }
