@@ -34,6 +34,12 @@ interface PlaylistsViewProps {
   onReorderItem: (playlistId: string, fromIndex: number, toIndex: number) => void;
   onRemovePlaylistItem: (playlistId: string, mediaId: string) => void;
   showThumbnails?: boolean;
+  onPlaylistContextMenu?: (e: React.MouseEvent, pl: Playlist) => void;
+  onMediaContextMenu?: (
+    e: React.MouseEvent,
+    item: NonNullable<PlaylistItem['media']>,
+    playlistRemove: () => void
+  ) => void;
 }
 
 const SUPPORTED_VIDEO_EXTENSIONS = new Set([
@@ -73,7 +79,7 @@ const extractVideoFilePaths = (fileList: FileList): string[] => {
   return result;
 };
 
-export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
+export const PlaylistsView: React.FC<PlaylistsViewProps> = React.memo(({
   playlists,
   selectedPlaylistId,
   selectedPlaylistDetails,
@@ -89,6 +95,8 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
   onPlayPlaylistItem,
   onReorderItem,
   onRemovePlaylistItem,
+  onPlaylistContextMenu,
+  onMediaContextMenu,
 }) => {
   const [isDraggingOverDetails, setIsDraggingOverDetails] = useState(false);
   const [dragOverPlaylistId, setDragOverPlaylistId] = useState<string | null>(null);
@@ -188,6 +196,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                       : 'bg-surface border-border hover:bg-surface-elevated text-foreground'
                   }`}
                   onClick={() => onSelectPlaylist(pl.id)}
+                  onContextMenu={(e) => onPlaylistContextMenu?.(e, pl)}
                   onDragOver={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
@@ -420,6 +429,13 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                       className={`rounded-xl p-3 bg-surface border border-border hover:border-primary/50 transition-all flex items-center gap-3.5 group ${
                         isCurrentlyPlaying ? 'border-primary ring-1 ring-primary/40 bg-primary-container/20' : ''
                       } ${item.media?.isMissing ? 'opacity-50' : ''}`}
+                      onContextMenu={(e) => {
+                        if (item.media) {
+                          onMediaContextMenu?.(e, item.media, () =>
+                            onRemovePlaylistItem(selectedPlaylistDetails.playlist.id, item.mediaId)
+                          );
+                        }
+                      }}
                     >
                       <span className="text-xs font-mono text-muted-foreground w-6 text-center">{idx + 1}</span>
                       <div className="w-16 h-10 rounded-lg bg-surface-dim overflow-hidden shrink-0 flex items-center justify-center relative">
@@ -537,6 +553,13 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
                       className={`rounded-xl overflow-hidden bg-surface border border-border hover:border-primary/50 hover:shadow-md transition-all duration-200 group flex flex-col relative ${
                         isCurrentlyPlaying ? 'border-primary ring-2 ring-primary/60 bg-primary-container/10' : ''
                       } ${item.media?.isMissing ? 'opacity-50' : ''}`}
+                      onContextMenu={(e) => {
+                        if (item.media) {
+                          onMediaContextMenu?.(e, item.media, () =>
+                            onRemovePlaylistItem(selectedPlaylistDetails.playlist.id, item.mediaId)
+                          );
+                        }
+                      }}
                     >
                       <div className="aspect-video w-full relative bg-surface-dim overflow-hidden flex items-center justify-center">
                         <VideoThumbnail
@@ -655,4 +678,4 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = ({
       </div>
     </div>
   );
-};
+});

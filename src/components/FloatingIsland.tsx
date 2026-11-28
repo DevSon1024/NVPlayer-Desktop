@@ -7,11 +7,11 @@ import {
   SkipBack,
   SkipForward,
   Maximize2,
-  Film,
 } from 'lucide-react';
 import type { PlaybackStatus } from '../types/electron';
 import type { ActivePlaylistState } from './PlayerView';
 import { formatTime } from '../utils/formatters';
+import { VideoThumbnail } from './VideoThumbnail';
 
 interface FloatingIslandProps {
   playbackStatus: PlaybackStatus;
@@ -23,6 +23,7 @@ interface FloatingIslandProps {
   onToggleMute: () => void;
   onPlayNext?: () => void;
   onPlayPrev?: () => void;
+  onContextMenu?: (e: React.MouseEvent) => void;
 }
 
 export const FloatingIsland: React.FC<FloatingIslandProps> = ({
@@ -35,6 +36,7 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
   onToggleMute,
   onPlayNext,
   onPlayPrev,
+  onContextMenu,
 }) => {
   if (!playbackStatus.currentFile || playbackStatus.mediaState === 'idle') {
     return null;
@@ -51,6 +53,7 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
     <aside
       className="fixed bottom-6 right-6 left-[284px] max-md:left-[216px] max-w-[620px] ml-auto z-50 rounded-2xl bg-surface/90 backdrop-blur-xl border border-border shadow-2xl overflow-hidden cursor-pointer transition-all duration-200 hover:-translate-y-0.5 select-none"
       onClick={onNavigateToPlayer}
+      onContextMenu={onContextMenu}
       title="Click to expand player view"
       role="region"
       aria-label="Now playing floating controls"
@@ -66,18 +69,13 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
       <div className="flex items-center gap-3.5 px-4 py-2.5">
         {/* Miniature Screen Thumbnail Preview */}
         <div className="w-14 h-9 rounded-lg bg-surface-dim border border-border overflow-hidden relative shrink-0 flex items-center justify-center">
-          {showThumbnails && thumbnailKey ? (
-            <img
-              src={`nosved-thumb://${thumbnailKey}/`}
-              alt={fileName}
-              className="w-full h-full object-cover"
-              loading="lazy"
-            />
-          ) : (
-            <div className="text-muted-foreground">
-              <Film size={16} />
-            </div>
-          )}
+          <VideoThumbnail
+            thumbnailKey={thumbnailKey}
+            fileName={fileName}
+            showThumbnails={showThumbnails}
+            fallbackIconSize={16}
+            imgClassName="w-full h-full object-cover"
+          />
 
           {!playbackStatus.paused && (
             <div

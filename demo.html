@@ -1,0 +1,1547 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="teal" data-mode="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Devson | Open-Source Android &amp; Jetpack Compose Portfolio</title>
+  <meta name="description" content="Open-source Android portfolio of Devson (DevSon1024): creator of Nosved Player, PixChive, VedTube, VedTune, and Material 3 Expressive Jetpack Compose apps." />
+  <style>
+    /* ==========================================================================
+       1. MATERIAL 3 EXPRESSIVE LIGHT-MODE TOKENS & SPRING PHYSICS
+       ========================================================================== */
+    :root {
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+      --font-mono: 'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+      /* Expressive Shape Scale */
+      --radius-xs: 8px;
+      --radius-sm: 12px;
+      --radius-md: 20px;
+      --radius-lg: 28px;
+      --radius-xl: 36px;
+      --radius-pill: 9999px;
+
+      /* Calibrated Physics & Spring Easing Curves */
+      --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+      --spring-snappy: linear(
+        0, 0.009, 0.035 2.1%, 0.141, 0.281 6.7%, 0.723 12.9%, 0.938 16.7%,
+        1.017, 1.077, 1.121, 1.149 24.3%, 1.159, 1.163, 1.161, 1.154 29.9%,
+        1.129 32.8%, 1.051 39.6%, 1.017 43.1%, 0.991, 0.977 51%, 0.974 53.8%,
+        0.975 57.1%, 0.997 69.8%, 1.003 76.9%, 1.004 83.8%, 1
+      );
+      --spring-gentle: cubic-bezier(0.22, 1, 0.36, 1);
+
+      /* Precision Light Mode Tonal Surfaces */
+      --md-sys-color-background: #f5f8f9;
+      --md-sys-color-on-background: #11181a;
+      --md-sys-color-surface: #f5f8f9;
+      --md-sys-color-surface-container-lowest: #ffffff;
+      --md-sys-color-surface-container-low: #eef3f5;
+      --md-sys-color-surface-container: #e6edef;
+      --md-sys-color-surface-container-high: #dde6e8;
+      --md-sys-color-surface-container-highest: #d3dee1;
+      --md-sys-color-on-surface: #11181a;
+      --md-sys-color-on-surface-variant: #425054;
+      --md-sys-color-outline: #707e82;
+      --md-sys-color-outline-variant: #c6d2d5;
+      --md-sys-color-grid-line: rgba(17, 24, 26, 0.045);
+
+      /* Layered Optical Elevation Shadows */
+      --shadow-card:
+        0 1px 2px rgba(17, 24, 26, 0.04),
+        0 6px 20px -4px rgba(17, 24, 26, 0.05);
+      --shadow-card-hover:
+        0 4px 10px rgba(17, 24, 26, 0.05),
+        0 18px 36px -8px rgba(17, 24, 26, 0.10);
+      --shadow-floating:
+        0 2px 6px rgba(17, 24, 26, 0.05),
+        0 12px 28px -6px rgba(17, 24, 26, 0.08);
+    }
+
+    /* Optional Dark Surface Override via Header Toggle */
+    [data-mode="dark"] {
+      --md-sys-color-background: #0d1315;
+      --md-sys-color-on-background: #e0e6e8;
+      --md-sys-color-surface: #0d1315;
+      --md-sys-color-surface-container-lowest: #131a1c;
+      --md-sys-color-surface-container-low: #182022;
+      --md-sys-color-surface-container: #1e2729;
+      --md-sys-color-surface-container-high: #263033;
+      --md-sys-color-surface-container-highest: #303b3e;
+      --md-sys-color-on-surface: #e0e6e8;
+      --md-sys-color-on-surface-variant: #b7c4c8;
+      --md-sys-color-outline: #869397;
+      --md-sys-color-outline-variant: #374346;
+      --md-sys-color-grid-line: rgba(224, 230, 232, 0.04);
+      --shadow-card: 0 2px 10px rgba(0, 0, 0, 0.25);
+      --shadow-card-hover: 0 14px 32px rgba(0, 0, 0, 0.40);
+      --shadow-floating: 0 10px 28px rgba(0, 0, 0, 0.35);
+    }
+
+    /* Palette 1: Precision Android Teal (Default Light) */
+    [data-theme="teal"][data-mode="light"] {
+      --md-sys-color-primary: #006876;
+      --md-sys-color-on-primary: #ffffff;
+      --md-sys-color-primary-container: #b4effc;
+      --md-sys-color-on-primary-container: #001f24;
+      --md-sys-color-secondary: #4a6267;
+      --md-sys-color-on-secondary: #ffffff;
+      --md-sys-color-secondary-container: #cde7ec;
+      --md-sys-color-on-secondary-container: #051f23;
+      --md-sys-color-tertiary: #4c5d92;
+      --md-sys-color-tertiary-container: #dce1ff;
+      --md-sys-color-on-tertiary-container: #03174b;
+    }
+
+    [data-theme="teal"][data-mode="dark"] {
+      --md-sys-color-primary: #82d3e2;
+      --md-sys-color-on-primary: #00363e;
+      --md-sys-color-primary-container: #004e59;
+      --md-sys-color-on-primary-container: #b4effc;
+      --md-sys-color-secondary-container: #334b4f;
+      --md-sys-color-on-secondary-container: #cde7ec;
+      --md-sys-color-tertiary: #b6c4ff;
+      --md-sys-color-tertiary-container: #344478;
+      --md-sys-color-on-tertiary-container: #dce1ff;
+    }
+
+    /* Palette 2: Expressive Cobalt */
+    [data-theme="cobalt"][data-mode="light"] {
+      --md-sys-color-primary: #2555c7;
+      --md-sys-color-on-primary: #ffffff;
+      --md-sys-color-primary-container: #dbe1ff;
+      --md-sys-color-on-primary-container: #00174b;
+      --md-sys-color-secondary-container: #dfe2f3;
+      --md-sys-color-on-secondary-container: #171b28;
+      --md-sys-color-tertiary: #70528a;
+      --md-sys-color-tertiary-container: #f3daff;
+      --md-sys-color-on-tertiary-container: #290c42;
+    }
+
+    [data-theme="cobalt"][data-mode="dark"] {
+      --md-sys-color-primary: #b4c5ff;
+      --md-sys-color-on-primary: #002a78;
+      --md-sys-color-primary-container: #003ea8;
+      --md-sys-color-on-primary-container: #dbe1ff;
+      --md-sys-color-secondary-container: #3f4659;
+      --md-sys-color-on-secondary-container: #dfe2f3;
+      --md-sys-color-tertiary: #ddb8f9;
+      --md-sys-color-tertiary-container: #573a70;
+      --md-sys-color-on-tertiary-container: #f3daff;
+    }
+
+    /* Palette 3: Botanical Emerald */
+    [data-theme="emerald"][data-mode="light"] {
+      --md-sys-color-primary: #006c4c;
+      --md-sys-color-on-primary: #ffffff;
+      --md-sys-color-primary-container: #95f7cb;
+      --md-sys-color-on-primary-container: #002114;
+      --md-sys-color-secondary-container: #cfe9d9;
+      --md-sys-color-on-secondary-container: #0a1f16;
+      --md-sys-color-tertiary: #3c6374;
+      --md-sys-color-tertiary-container: #c0e8fc;
+      --md-sys-color-on-tertiary-container: #001f2a;
+    }
+
+    [data-theme="emerald"][data-mode="dark"] {
+      --md-sys-color-primary: #79dab0;
+      --md-sys-color-on-primary: #003826;
+      --md-sys-color-primary-container: #005138;
+      --md-sys-color-on-primary-container: #95f7cb;
+      --md-sys-color-secondary-container: #354b40;
+      --md-sys-color-on-secondary-container: #cfe9d9;
+      --md-sys-color-tertiary: #a4ccdf;
+      --md-sys-color-tertiary-container: #234b5b;
+      --md-sys-color-on-tertiary-container: #c0e8fc;
+    }
+
+    /* ==========================================================================
+       2. RESET & ARCHITECTURAL DRAFTING GRID BACKGROUND
+       ========================================================================== */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      background-color: var(--md-sys-color-background);
+      color: var(--md-sys-color-on-background);
+      font-family: var(--font-sans);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    body {
+      overflow-x: hidden;
+      background-color: var(--md-sys-color-background);
+      background-image:
+        linear-gradient(to right, var(--md-sys-color-grid-line) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--md-sys-color-grid-line) 1px, transparent 1px),
+        radial-gradient(ellipse 80% 50% at 50% -10%, color-mix(in srgb, var(--md-sys-color-primary) 12%, transparent), transparent);
+      background-size: 40px 40px, 40px 40px, 100% 100%;
+      transition: background-color 0.4s var(--ease-out-expo), color 0.4s var(--ease-out-expo);
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    button {
+      font-family: inherit;
+      cursor: pointer;
+      border: none;
+      background: none;
+      color: inherit;
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ==========================================================================
+       3. SCROLL REVEAL MOTION SYSTEM
+       ========================================================================== */
+    .reveal {
+      opacity: 0;
+      transform: translateY(24px) scale(0.985);
+      transition:
+        opacity 0.7s var(--ease-out-expo),
+        transform 0.75s var(--ease-out-expo);
+      will-change: opacity, transform;
+    }
+
+    .reveal.is-visible {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+
+    .reveal-delay-1 { transition-delay: 80ms; }
+    .reveal-delay-2 { transition-delay: 160ms; }
+    .reveal-delay-3 { transition-delay: 240ms; }
+
+    /* ==========================================================================
+       4. FLOATING TOP APP BAR
+       ========================================================================== */
+    .container {
+      width: 100%;
+      max-width: 1224px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    .header-wrap {
+      position: sticky;
+      top: 14px;
+      z-index: 100;
+      padding-top: 14px;
+    }
+
+    .top-app-bar {
+      padding: 10px 18px;
+      border-radius: var(--radius-pill);
+      background: color-mix(in srgb, var(--md-sys-color-surface-container-lowest) 86%, transparent);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--md-sys-color-outline-variant);
+      box-shadow: var(--shadow-floating);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-weight: 700;
+      font-size: 1rem;
+      letter-spacing: -0.02em;
+    }
+
+    .brand-badge {
+      width: 36px;
+      height: 36px;
+      border-radius: 12px;
+      background: var(--md-sys-color-primary);
+      color: var(--md-sys-color-on-primary);
+      display: grid;
+      place-items: center;
+      font-family: var(--font-mono);
+      font-weight: 800;
+      font-size: 0.9rem;
+      transition: transform 0.5s var(--spring-snappy), background-color 0.3s;
+    }
+
+    .brand:hover .brand-badge {
+      transform: rotate(-8deg) scale(1.08);
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .nav-link {
+      padding: 8px 14px;
+      border-radius: var(--radius-pill);
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: var(--md-sys-color-on-surface-variant);
+      transition: background-color 0.25s, color 0.25s;
+    }
+
+    .nav-link:hover {
+      background: var(--md-sys-color-surface-container);
+      color: var(--md-sys-color-on-surface);
+    }
+
+    .controls-cluster {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .theme-switcher {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--md-sys-color-surface-container-low);
+      padding: 5px 8px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--md-sys-color-outline-variant);
+    }
+
+    .theme-dot {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      border: 2px solid transparent;
+      transition: transform 0.45s var(--spring-snappy), box-shadow 0.2s;
+    }
+
+    .theme-dot[data-set-theme="teal"] { background: #006876; }
+    .theme-dot[data-set-theme="cobalt"] { background: #2555c7; }
+    .theme-dot[data-set-theme="emerald"] { background: #006c4c; }
+
+    .theme-dot.active {
+      transform: scale(1.22);
+      box-shadow: 0 0 0 2px var(--md-sys-color-surface-container-lowest), 0 0 0 3.5px var(--md-sys-color-primary);
+    }
+
+    .mode-toggle {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: var(--md-sys-color-surface-container-low);
+      border: 1px solid var(--md-sys-color-outline-variant);
+      display: grid;
+      place-items: center;
+      color: var(--md-sys-color-on-surface);
+      transition: transform 0.45s var(--spring-snappy), background-color 0.25s;
+    }
+
+    .mode-toggle:hover {
+      background: var(--md-sys-color-surface-container-high);
+      transform: scale(1.08);
+    }
+
+    /* ==========================================================================
+       5. EXPRESSIVE BUTTONS & CHIPS
+       ========================================================================== */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      padding: 13px 22px;
+      border-radius: var(--radius-pill);
+      font-weight: 600;
+      font-size: 0.92rem;
+      transition:
+        transform 0.5s var(--spring-snappy),
+        background-color 0.25s,
+        box-shadow 0.25s;
+    }
+
+    .btn:hover {
+      transform: translateY(-2px);
+    }
+
+    .btn:active {
+      transform: scale(0.96);
+    }
+
+    .btn-filled {
+      background: var(--md-sys-color-primary);
+      color: var(--md-sys-color-on-primary);
+      box-shadow: 0 4px 14px color-mix(in srgb, var(--md-sys-color-primary) 28%, transparent);
+    }
+
+    .btn-tonal {
+      background: var(--md-sys-color-secondary-container);
+      color: var(--md-sys-color-on-secondary-container);
+    }
+
+    .btn-outlined {
+      background: var(--md-sys-color-surface-container-lowest);
+      border: 1px solid var(--md-sys-color-outline-variant);
+      color: var(--md-sys-color-primary);
+    }
+
+    .btn-outlined:hover {
+      border-color: var(--md-sys-color-primary);
+      background: color-mix(in srgb, var(--md-sys-color-primary) 6%, var(--md-sys-color-surface-container-lowest));
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 11px;
+      border-radius: var(--radius-xs);
+      font-size: 0.76rem;
+      font-weight: 600;
+      font-family: var(--font-mono);
+      background: var(--md-sys-color-surface-container-low);
+      color: var(--md-sys-color-on-surface-variant);
+      border: 1px solid var(--md-sys-color-outline-variant);
+    }
+
+    .chip-primary {
+      background: var(--md-sys-color-primary-container);
+      color: var(--md-sys-color-on-primary-container);
+      border-color: transparent;
+    }
+
+    /* ==========================================================================
+       6. HERO INFOGRAPHIC SECTION
+       ========================================================================== */
+    .hero {
+      padding: 44px 0 40px;
+      display: grid;
+      grid-template-columns: 1.24fr 0.96fr;
+      gap: 24px;
+      align-items: stretch;
+    }
+
+    .hero-main {
+      background: var(--md-sys-color-surface-container-lowest);
+      border: 1px solid var(--md-sys-color-outline-variant);
+      border-radius: var(--radius-xl);
+      padding: 42px;
+      box-shadow: var(--shadow-card);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 26px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      width: fit-content;
+      padding: 7px 14px;
+      border-radius: var(--radius-pill);
+      background: var(--md-sys-color-tertiary-container);
+      color: var(--md-sys-color-on-tertiary-container);
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    .pulse-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--md-sys-color-primary);
+      animation: pulseRing 2.2s infinite ease-out;
+    }
+
+    @keyframes pulseRing {
+      0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--md-sys-color-primary) 55%, transparent); }
+      70% { box-shadow: 0 0 0 8px transparent; }
+      100% { box-shadow: 0 0 0 0 transparent; }
+    }
+
+    .hero-title {
+      font-size: clamp(2.15rem, 3.8vw, 3.25rem);
+      font-weight: 800;
+      line-height: 1.09;
+      letter-spacing: -0.035em;
+      margin-top: 16px;
+    }
+
+    .hero-title span {
+      color: var(--md-sys-color-primary);
+    }
+
+    .hero-subtitle {
+      font-size: 1.03rem;
+      color: var(--md-sys-color-on-surface-variant);
+      max-width: 58ch;
+      margin-top: 14px;
+    }
+
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    /* Right Hero Telemetry & KPI Panel */
+    .hero-kpi-panel {
+      background: var(--md-sys-color-surface-container-low);
+      border: 1px solid var(--md-sys-color-outline-variant);
+      border-radius: var(--radius-xl);
+      padding: 24px;
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 14px;
+    }
+
+    .stat-tile {
+      background: var(--md-sys-color-surface-container-lowest);
+      border: 1px solid var(--md-sys-color-outline-variant);
+      border-radius: var(--radius-lg);
+      padding: 20px;
+      box-shadow: var(--shadow-card);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      transition: transform 0.55s var(--spring-snappy), box-shadow 0.3s;
+    }
+
+    .stat-tile:hover {
+      transform: translateY(-4px);
+      box-shadow: var(--shadow-card-hover);
+    }
+
+    .stat-tile.featured {
+      grid-column: span 2;
+      background: var(--md-sys-color-primary-container);
+      color: var(--md-sys-color-on-primary-container);
+      border-color: color-mix(in srgb, var(--md-sys-color-primary) 25%, transparent);
+    }
+
+    .stat-number {
+      font-size: 2.15rem;
+      font-weight: 800;
+      letter-spacing: -0.04em;
+      line-height: 1.08;
+    }
+
+    .stat-label {
+      font-size: 0.86rem;
+      font-weight: 700;
+      margin-top: 6px;
+    }
+
+    .stat-meta {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      opacity: 0.78;
+      margin-top: 8px;
+    }
+
+    /* ==========================================================================
+       7. SECTION HEADERS & GLIDING SEGMENTED FILTER
+       ========================================================================== */
+    .section {
+      padding: 52px 0;
+    }
+
+    .section-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 18px;
+      margin-bottom: 30px;
+    }
+
+    .section-kicker {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--md-sys-color-primary);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-bottom: 4px;
+    }
+
+    .section-title {
+      font-size: clamp(1.7rem, 2.8vw, 2.25rem);
+      font-weight: 800;
+      letter-spacing: -0.03em;
+    }
+
+    .filter-bar {
+      position: relative;
+      display: inline-flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      padding: 5px;
+      border-radius: var(--radius-pill);
+      background: var(--md-sys-color-surface-container-low);
+      border: 1px solid var(--md-sys-color-outline-variant);
+    }
+
+    .filter-glider {
+      position: absolute;
+      top: 5px;
+      left: 5px;
+      height: calc(100% - 10px);
+      border-radius: var(--radius-pill);
+      background: var(--md-sys-color-surface-container-lowest);
+      border: 1px solid var(--md-sys-color-outline-variant);
+      box-shadow: 0 2px 6px rgba(17, 24, 26, 0.06);
+      transition:
+        transform 0.55s var(--spring-snappy),
+        width 0.55s var(--spring-snappy);
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    .filter-btn {
+      position: relative;
+      z-index: 2;
+      padding: 8px 16px;
+      border-radius: var(--radius-pill);
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: var(--md-sys-color-on-surface-variant);
+      transition: color 0.25s;
+    }
+
+    .filter-btn.active {
+      color: var(--md-sys-color-primary);
+    }
+
+    /* ==========================================================================
+       8. INTERACTIVE PROJECT INFOGRAPHIC CARDS (SPECULAR TILT)
+       ========================================================================== */
+    .apps-grid {
+      display: grid;
+      grid-template-columns: repeat(12, 1fr);
+      gap: 22px;
+    }
+
+    .app-card {
+      --mouse-x: 50%;
+      --mouse-y: 50%;
+      grid-column: span 6;
+      background: var(--md-sys-color-surface-container-lowest);
+      border: 1px solid var(--md-sys-color-outline-variant);
+      border-radius: var(--radius-xl);
+      padding: 30px;
+      box-shadow: var(--shadow-card);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 20px;
+      position: relative;
+      overflow: hidden;
+      transform-style: preserve-3d;
+      transition:
+        transform 0.5s var(--spring-gentle),
+        box-shadow 0.35s var(--ease-out-expo),
+        border-color 0.3s;
+    }
+
+    /* Pointer-tracked specular highlight */
+    .app-card::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(
+        420px circle at var(--mouse-x) var(--mouse-y),
+        color-mix(in srgb, var(--md-sys-color-primary) 9%, transparent),
+        transparent 70%
+      );
+      opacity: 0;
+      transition: opacity 0.35s;
+      pointer-events: none;
+    }
+
+    .app-card:hover::before {
+      opacity: 1;
+    }
+
+    .app-card:hover {
+      box-shadow: var(--shadow-card-hover);
+      border-color: color-mix(in srgb, var(--md-sys-color-primary) 55%, var(--md-sys-color-outline-variant));
+    }
+
+    .app-card.compact {
+      grid-column: span 4;
+      padding: 26px;
+    }
+
+    .app-card.is-hidden {
+      display: none;
+    }
+
+    .app-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .app-identity {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .app-icon {
+      width: 52px;
+      height: 52px;
+      border-radius: 16px;
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 1.15rem;
+      background: var(--md-sys-color-primary-container);
+      color: var(--md-sys-color-on-primary-container);
+      flex-shrink: 0;
+      transition: transform 0.5s var(--spring-snappy);
+    }
+
+    .app-card:hover .app-icon {
+      transform: scale(1.07) rotate(-3deg);
+    }
+
+    .app-name {
+      font-size: 1.28rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+
+    .app-pkg {
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      color: var(--md-sys-color-on-surface-variant);
+    }
+
+    .app-desc {
+      color: var(--md-sys-color-on-surface-variant);
+      font-size: 0.94rem;
+    }
+
+    .spec-matrix {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      background: var(--md-sys-color-surface-container-low);
+      padding: 15px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--md-sys-color-outline-variant);
+    }
+
+    .spec-item {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .spec-k {
+      font-size: 0.70rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--md-sys-color-on-surface-variant);
+      font-weight: 700;
+    }
+
+    .spec-v {
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--md-sys-color-on-surface);
+    }
+
+    .chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+    }
+
+    .app-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-top: 14px;
+      border-top: 1px solid var(--md-sys-color-outline-variant);
+    }
+
+    .issue-tag {
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      color: var(--md-sys-color-primary);
+      font-weight: 700;
+    }
+
+    /* ==========================================================================
+       9. ANIMATED SVG ARCHITECTURE & BENCHMARKS INFOGRAPHIC
+       ========================================================================== */
+    .arch-board {
+      background: var(--md-sys-color-surface-container-lowest);
+      border: 1px solid var(--md-sys-color-outline-variant);
+      border-radius: var(--radius-xl);
+      padding: 34px;
+      box-shadow: var(--shadow-card);
+      display: grid;
+      grid-template-columns: 1.05fr 1.15fr;
+      gap: 32px;
+      align-items: center;
+    }
+
+    .arch-schematic {
+      background: var(--md-sys-color-surface-container-low);
+      border: 1px solid var(--md-sys-color-outline-variant);
+      border-radius: var(--radius-lg);
+      padding: 20px;
+    }
+
+    .flow-line {
+      stroke: var(--md-sys-color-primary);
+      stroke-width: 2.2;
+      stroke-dasharray: 6 6;
+      animation: dashFlow 1.4s linear infinite;
+    }
+
+    @keyframes dashFlow {
+      to { stroke-dashoffset: -24; }
+    }
+
+    .benchmarks-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 16px;
+    }
+
+    .bench-card {
+      background: var(--md-sys-color-surface-container-low);
+      border: 1px solid var(--md-sys-color-outline-variant);
+      border-radius: var(--radius-lg);
+      padding: 20px;
+      transition: transform 0.45s var(--spring-snappy);
+    }
+
+    .bench-card:hover {
+      transform: translateY(-3px);
+    }
+
+    .bench-bar-track {
+      height: 9px;
+      border-radius: var(--radius-pill);
+      background: var(--md-sys-color-surface-container-highest);
+      margin: 12px 0 8px;
+      overflow: hidden;
+    }
+
+    .bench-bar-fill {
+      height: 100%;
+      border-radius: var(--radius-pill);
+      background: var(--md-sys-color-primary);
+      transform-origin: left center;
+      transform: scaleX(0);
+      transition: transform 1.1s var(--ease-out-expo);
+    }
+
+    .is-visible .bench-bar-fill {
+      transform: scaleX(1);
+    }
+
+    /* ==========================================================================
+       10. OPEN-SOURCE CONTRIBUTION WORKFLOW
+       ========================================================================== */
+    .contrib-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 18px;
+      margin-bottom: 24px;
+    }
+
+    .step-card {
+      background: var(--md-sys-color-surface-container-lowest);
+      border: 1px solid var(--md-sys-color-outline-variant);
+      border-radius: var(--radius-lg);
+      padding: 24px;
+      box-shadow: var(--shadow-card);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transition: transform 0.5s var(--spring-snappy), border-color 0.25s;
+    }
+
+    .step-card:hover {
+      transform: translateY(-4px);
+      border-color: var(--md-sys-color-primary);
+    }
+
+    .step-num {
+      width: 36px;
+      height: 36px;
+      border-radius: 11px;
+      background: var(--md-sys-color-tertiary-container);
+      color: var(--md-sys-color-on-tertiary-container);
+      font-family: var(--font-mono);
+      font-weight: 800;
+      font-size: 0.85rem;
+      display: grid;
+      place-items: center;
+    }
+
+    .cli-box {
+      background: var(--md-sys-color-surface-container-lowest);
+      border: 1px solid var(--md-sys-color-outline-variant);
+      border-radius: var(--radius-lg);
+      padding: 18px 24px;
+      box-shadow: var(--shadow-card);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .cli-code {
+      font-family: var(--font-mono);
+      font-size: 0.88rem;
+      color: var(--md-sys-color-primary);
+      font-weight: 600;
+      overflow-x: auto;
+    }
+
+    /* ==========================================================================
+       11. FOOTER & RESPONSIVE BREAKPOINTS
+       ========================================================================== */
+    .footer {
+      margin-top: 40px;
+      padding: 32px 0 52px;
+      border-top: 1px solid var(--md-sys-color-outline-variant);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      color: var(--md-sys-color-on-surface-variant);
+      font-size: 0.88rem;
+    }
+
+    @media (max-width: 1024px) {
+      .hero { grid-template-columns: 1fr; }
+      .app-card, .app-card.compact { grid-column: span 12; }
+      .arch-board { grid-template-columns: 1fr; }
+      .contrib-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+
+    @media (max-width: 680px) {
+      .nav-links { display: none; }
+      .hero-main { padding: 26px; }
+      .hero-kpi-panel, .spec-matrix, .benchmarks-grid, .contrib-grid {
+        grid-template-columns: 1fr;
+      }
+      .stat-tile.featured { grid-column: span 1; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Floating Material 3 Top App Bar -->
+  <div class="container header-wrap">
+    <nav class="top-app-bar" aria-label="Primary Navigation">
+      <a href="#top" class="brand">
+        <span class="brand-badge">DS</span>
+        <span>Devson <span style="opacity:0.6; font-weight:500;">@DevSon1024</span></span>
+      </a>
+
+      <div class="nav-links">
+        <a href="#apps" class="nav-link">Repositories</a>
+        <a href="#architecture" class="nav-link">Architecture</a>
+        <a href="#contribute" class="nav-link">Contribute</a>
+      </div>
+
+      <div class="controls-cluster">
+        <div class="theme-switcher" role="group" aria-label="Material 3 Dynamic Palette">
+          <button class="theme-dot active" data-set-theme="teal" title="Precision Teal"></button>
+          <button class="theme-dot" data-set-theme="cobalt" title="Expressive Cobalt"></button>
+          <button class="theme-dot" data-set-theme="emerald" title="Botanical Emerald"></button>
+        </div>
+        <button class="mode-toggle" id="mode-toggle" aria-label="Toggle Light or Dark Surface" title="Switch Surface Mode">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+          </svg>
+        </button>
+      </div>
+    </nav>
+  </div>
+
+  <main id="top" class="container">
+
+    <!-- ======================================================================
+         HERO INFOGRAPHIC
+         ====================================================================== -->
+    <section class="hero" aria-labelledby="hero-heading">
+      <div class="hero-main reveal is-visible">
+        <div>
+          <span class="eyebrow">
+            <span class="pulse-dot"></span>
+            Open-Source Android | Material 3 Expressive
+          </span>
+          <h1 id="hero-heading" class="hero-title">
+            Engineering <span>Zero-Bloat</span> Native Apps in Jetpack Compose.
+          </h1>
+          <p class="hero-subtitle">
+            I am <strong>Devson</strong>, an Android developer building high-precision, ad-free, open-source media players, gallery readers, and local utilities powered by <strong>Kotlin</strong>, <strong>Jetpack Compose</strong>, <strong>Media3</strong>, and <strong>C++/FFmpeg</strong>.
+          </p>
+        </div>
+
+        <div class="chip-row">
+          <span class="chip chip-primary">Kotlin 2.x</span>
+          <span class="chip">Jetpack Compose</span>
+          <span class="chip">Material 3 Expressive</span>
+          <span class="chip">Media3 / ExoPlayer</span>
+          <span class="chip">Native mpv / FFmpeg</span>
+          <span class="chip">16KB ELF Aligned</span>
+        </div>
+
+        <div class="hero-actions">
+          <a href="https://github.com/DevSon1024" target="_blank" rel="noopener noreferrer" class="btn btn-filled">
+            Explore GitHub (@DevSon1024)
+          </a>
+          <a href="#contribute" class="btn btn-tonal">
+            Start Contributing
+          </a>
+        </div>
+      </div>
+
+      <!-- Precision Infographic KPI Tiles -->
+      <aside class="hero-kpi-panel reveal reveal-delay-1 is-visible" aria-label="Open-Source Ecosystem Metrics">
+        <div class="stat-tile featured">
+          <div>
+            <div class="stat-number tabular" data-count="6" data-suffix="+ Open-Source Apps">6+ Open-Source Apps</div>
+            <div class="stat-label">100% Ad-Free, Telemetry-Free &amp; Community-Auditable</div>
+          </div>
+          <div class="stat-meta">Open Issue Trackers | CI/CD Release APKs | Clean Architecture</div>
+        </div>
+
+        <div class="stat-tile">
+          <div class="stat-number tabular" data-count="16" data-suffix=" KB">16 KB</div>
+          <div class="stat-label">ELF Page Alignment</div>
+          <div class="stat-meta">Android 15+ NDK Ready</div>
+        </div>
+
+        <div class="stat-tile">
+          <div class="stat-number tabular" data-count="100" data-suffix="%">100%</div>
+          <div class="stat-label">Jetpack Compose</div>
+          <div class="stat-meta">Edge-to-Edge M3 UI</div>
+        </div>
+
+        <div class="stat-tile">
+          <div class="stat-number tabular" data-count="120" data-suffix=" FPS">120 FPS</div>
+          <div class="stat-label">Scroll Pipeline</div>
+          <div class="stat-meta">RGB565 Bitmap Cache</div>
+        </div>
+
+        <div class="stat-tile">
+          <div class="stat-number">PRs Open</div>
+          <div class="stat-label">Good First Issues</div>
+          <div class="stat-meta">UI, Codecs &amp; Localization</div>
+        </div>
+      </aside>
+    </section>
+
+    <!-- ======================================================================
+         OPEN-SOURCE REPOSITORY SHOWCASE
+         ====================================================================== -->
+    <section id="apps" class="section" aria-labelledby="apps-heading">
+      <div class="section-header reveal">
+        <div>
+          <div class="section-kicker">01 / Repository Showcase</div>
+          <h2 id="apps-heading" class="section-title">Flagship &amp; Ecosystem Projects</h2>
+        </div>
+
+        <div class="filter-bar" role="tablist" aria-label="Filter projects by category">
+          <div class="filter-glider" id="filter-glider"></div>
+          <button class="filter-btn active" data-filter="all">All Projects (6)</button>
+          <button class="filter-btn" data-filter="media">Media &amp; Video</button>
+          <button class="filter-btn" data-filter="reader">Gallery &amp; Readers</button>
+          <button class="filter-btn" data-filter="utility">Utilities</button>
+        </div>
+      </div>
+
+      <div class="apps-grid">
+
+        <!-- Flagship 1: Nosved Player -->
+        <article class="app-card reveal" data-category="media">
+          <div class="app-header">
+            <div class="app-identity">
+              <div class="app-icon">NV</div>
+              <div>
+                <h3 class="app-name">Nosved Player (NV Player)</h3>
+                <div class="app-pkg">com.devson.nvplayer | v1.4.0</div>
+              </div>
+            </div>
+            <span class="chip chip-primary">Flagship Video</span>
+          </div>
+
+          <p class="app-desc">
+            Open-source Android video player combining Media3 ExoPlayer with custom native <strong>mpv and FFmpeg</strong> decoders, dynamic decoder switching, gesture controls, encrypted video vault, and full ASS/SSA subtitle customization.
+          </p>
+
+          <div class="spec-matrix">
+            <div class="spec-item">
+              <span class="spec-k">Decoder Engine</span>
+              <span class="spec-v">Dynamic Media3 + Native mpv</span>
+            </div>
+            <div class="spec-item">
+              <span class="spec-k">Subtitles</span>
+              <span class="spec-v">ASS / SSA / SRT Extractor</span>
+            </div>
+            <div class="spec-item">
+              <span class="spec-k">Native ABI</span>
+              <span class="spec-v">16KB Page-Aligned C++ NDK</span>
+            </div>
+            <div class="spec-item">
+              <span class="spec-k">Security</span>
+              <span class="spec-v">Encrypted Local Media Vault</span>
+            </div>
+          </div>
+
+          <div class="chip-row">
+            <span class="chip">Kotlin</span>
+            <span class="chip">Jetpack Compose</span>
+            <span class="chip">Media3</span>
+            <span class="chip">FFmpeg / libmpv</span>
+          </div>
+
+          <div class="app-footer">
+            <span class="issue-tag">Open Issues: Custom Shaders &amp; Locales</span>
+            <a href="https://github.com/DevSon1024" target="_blank" rel="noopener noreferrer" class="btn btn-outlined" style="padding:8px 16px; font-size:0.83rem;">View Repo →</a>
+          </div>
+        </article>
+
+        <!-- Flagship 2: PixChive -->
+        <article class="app-card reveal reveal-delay-1" data-category="reader">
+          <div class="app-header">
+            <div class="app-identity">
+              <div class="app-icon">PX</div>
+              <div>
+                <h3 class="app-name">PixChive</h3>
+                <div class="app-pkg">com.devson.pixchive | v1.1.0</div>
+              </div>
+            </div>
+            <span class="chip chip-primary">Gallery &amp; Manga</span>
+          </div>
+
+          <p class="app-desc">
+            High-speed local image gallery and comic/manga reader engineered with Jetpack Compose. Features hierarchical folder navigation, continuous vertical webtoon mode, pinch-to-zoom grids, and zero-stutter RGB565 thumbnail caching.
+          </p>
+
+          <div class="spec-matrix">
+            <div class="spec-item">
+              <span class="spec-k">Reader Modes</span>
+              <span class="spec-v">Webtoon, RTL Manga, LTR Paged</span>
+            </div>
+            <div class="spec-item">
+              <span class="spec-k">Memory Engine</span>
+              <span class="spec-v">RGB565 MediaStore Pipeline</span>
+            </div>
+            <div class="spec-item">
+              <span class="spec-k">Navigation</span>
+              <span class="spec-v">Hierarchical Tree &amp; Pinch Grid</span>
+            </div>
+            <div class="spec-item">
+              <span class="spec-k">Design System</span>
+              <span class="spec-v">Material 3 Expressive</span>
+            </div>
+          </div>
+
+          <div class="chip-row">
+            <span class="chip">Kotlin</span>
+            <span class="chip">Compose Canvas</span>
+            <span class="chip">MediaStore</span>
+            <span class="chip">Room DB</span>
+          </div>
+
+          <div class="app-footer">
+            <span class="issue-tag">Open Issues: CBZ/CBR Archive Streaming</span>
+            <a href="https://github.com/DevSon1024" target="_blank" rel="noopener noreferrer" class="btn btn-outlined" style="padding:8px 16px; font-size:0.83rem;">View Repo →</a>
+          </div>
+        </article>
+
+        <!-- Ecosystem 3: VedTube -->
+        <article class="app-card compact reveal" data-category="media">
+          <div class="app-header">
+            <div class="app-identity">
+              <div class="app-icon">VT</div>
+              <div>
+                <h3 class="app-name">VedTube</h3>
+                <div class="app-pkg">Native YouTube Client</div>
+              </div>
+            </div>
+          </div>
+          <p class="app-desc">
+            Privacy-first Android YouTube client integrating NewPipe Extractor, SponsorBlock, Return YouTube Dislike, background audio playback, and local multi-profile subscriptions.
+          </p>
+          <div class="chip-row">
+            <span class="chip">Hilt</span>
+            <span class="chip">NewPipe</span>
+            <span class="chip">SponsorBlock</span>
+          </div>
+          <div class="app-footer">
+            <span class="issue-tag">PRs Welcome</span>
+            <a href="https://github.com/DevSon1024" target="_blank" rel="noopener noreferrer" class="issue-tag">Source →</a>
+          </div>
+        </article>
+
+        <!-- Ecosystem 4: VedTune -->
+        <article class="app-card compact reveal reveal-delay-1" data-category="media">
+          <div class="app-header">
+            <div class="app-identity">
+              <div class="app-icon">MU</div>
+              <div>
+                <h3 class="app-name">VedTune</h3>
+                <div class="app-pkg">Local Audiophile Player</div>
+              </div>
+            </div>
+          </div>
+          <p class="app-desc">
+            Offline Material 3 music player featuring time-synced lyrics via LRCLIB API, ReplayGain loudness normalization, dynamic album artwork viewports, and gapless playback.
+          </p>
+          <div class="chip-row">
+            <span class="chip">Media3 Session</span>
+            <span class="chip">LRCLIB</span>
+            <span class="chip">ReplayGain</span>
+          </div>
+          <div class="app-footer">
+            <span class="issue-tag">Good First Issues</span>
+            <a href="https://github.com/DevSon1024" target="_blank" rel="noopener noreferrer" class="issue-tag">Source →</a>
+          </div>
+        </article>
+
+        <!-- Ecosystem 5: VedLink & RagaDL -->
+        <article class="app-card compact reveal reveal-delay-2" data-category="utility">
+          <div class="app-header">
+            <div class="app-identity">
+              <div class="app-icon">VL</div>
+              <div>
+                <h3 class="app-name">VedLink &amp; RagaDL</h3>
+                <div class="app-pkg">Bookmarks &amp; Media Tools</div>
+              </div>
+            </div>
+          </div>
+          <p class="app-desc">
+            <strong>VedLink</strong> provides rich link preview scraping and offline markdown notes; <strong>RagaDL</strong> delivers fast direct-link media downloads in Material 3 Expressive.
+          </p>
+          <div class="chip-row">
+            <span class="chip">Link Scraping</span>
+            <span class="chip">Coroutines</span>
+            <span class="chip">M3 Cards</span>
+          </div>
+          <div class="app-footer">
+            <span class="issue-tag">Open to Contributors</span>
+            <a href="https://github.com/DevSon1024" target="_blank" rel="noopener noreferrer" class="issue-tag">Source →</a>
+          </div>
+        </article>
+
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         ANIMATED ARCHITECTURE & BENCHMARKS INFOGRAPHIC
+         ====================================================================== -->
+    <section id="architecture" class="section" aria-labelledby="arch-heading">
+      <div class="section-header reveal">
+        <div>
+          <div class="section-kicker">02 / Engineering Blueprint</div>
+          <h2 id="arch-heading" class="section-title">Precision Architecture &amp; Benchmarks</h2>
+        </div>
+      </div>
+
+      <div class="arch-board reveal">
+        <!-- Precision SVG Layered Pipeline Schematic -->
+        <div class="arch-schematic">
+          <svg viewBox="0 0 460 356" width="100%" height="auto" role="img" aria-label="Four-layer Android Clean Architecture schematic">
+            <!-- Connector Flow Lines -->
+            <line x1="230" y1="68" x2="230" y2="94" class="flow-line" />
+            <line x1="230" y1="154" x2="230" y2="180" class="flow-line" />
+            <line x1="230" y1="240" x2="230" y2="266" class="flow-line" />
+
+            <!-- Layer 1 -->
+            <rect x="12" y="10" width="436" height="58" rx="16" fill="var(--md-sys-color-surface-container-lowest)" stroke="var(--md-sys-color-outline-variant)" />
+            <rect x="24" y="22" width="62" height="34" rx="9" fill="var(--md-sys-color-primary-container)" />
+            <text x="55" y="43" text-anchor="middle" font-family="var(--font-mono)" font-size="11" font-weight="800" fill="var(--md-sys-color-on-primary-container)">L1 UI</text>
+            <text x="100" y="36" font-family="var(--font-sans)" font-size="13" font-weight="800" fill="var(--md-sys-color-on-surface)">Jetpack Compose &amp; M3 Expressive</text>
+            <text x="100" y="53" font-family="var(--font-sans)" font-size="11" fill="var(--md-sys-color-on-surface-variant)">Unidirectional Data Flow, StateFlow &amp; Dynamic Palettes</text>
+
+            <!-- Layer 2 -->
+            <rect x="12" y="96" width="436" height="58" rx="16" fill="var(--md-sys-color-surface-container-lowest)" stroke="var(--md-sys-color-outline-variant)" />
+            <rect x="24" y="108" width="62" height="34" rx="9" fill="var(--md-sys-color-tertiary-container)" />
+            <text x="55" y="129" text-anchor="middle" font-family="var(--font-mono)" font-size="11" font-weight="800" fill="var(--md-sys-color-on-tertiary-container)">L2 CORE</text>
+            <text x="100" y="122" font-family="var(--font-sans)" font-size="13" font-weight="800" fill="var(--md-sys-color-on-surface)">Kotlin Domain &amp; Coroutines</text>
+            <text x="100" y="139" font-family="var(--font-sans)" font-size="11" fill="var(--md-sys-color-on-surface-variant)">Structured Concurrency, Dispatchers.IO &amp; Pure UseCases</text>
+
+            <!-- Layer 3 -->
+            <rect x="12" y="182" width="436" height="58" rx="16" fill="var(--md-sys-color-surface-container-lowest)" stroke="var(--md-sys-color-outline-variant)" />
+            <rect x="24" y="194" width="62" height="34" rx="9" fill="var(--md-sys-color-secondary-container)" />
+            <text x="55" y="215" text-anchor="middle" font-family="var(--font-mono)" font-size="11" font-weight="800" fill="var(--md-sys-color-on-secondary-container)">L3 DATA</text>
+            <text x="100" y="208" font-family="var(--font-sans)" font-size="13" font-weight="800" fill="var(--md-sys-color-on-surface)">Room, DataStore &amp; MediaStore</text>
+            <text x="100" y="225" font-family="var(--font-sans)" font-size="11" fill="var(--md-sys-color-on-surface-variant)">Offline-First SQLite Caching &amp; Scoped Storage Queries</text>
+
+            <!-- Layer 4 -->
+            <rect x="12" y="268" width="436" height="58" rx="16" fill="var(--md-sys-color-surface-container-lowest)" stroke="var(--md-sys-color-outline-variant)" />
+            <rect x="24" y="280" width="62" height="34" rx="9" fill="var(--md-sys-color-primary)" />
+            <text x="55" y="301" text-anchor="middle" font-family="var(--font-mono)" font-size="11" font-weight="800" fill="var(--md-sys-color-on-primary)">L4 NDK</text>
+            <text x="100" y="294" font-family="var(--font-sans)" font-size="13" font-weight="800" fill="var(--md-sys-color-on-surface)">C++ / FFmpeg / libmpv Decoders</text>
+            <text x="100" y="311" font-family="var(--font-sans)" font-size="11" fill="var(--md-sys-color-on-surface-variant)">16KB ELF Page-Aligned Native Shared Libraries (.so)</text>
+          </svg>
+        </div>
+
+        <!-- Animated Performance Gauges -->
+        <div class="benchmarks-grid">
+          <div class="bench-card">
+            <div class="spec-k">Android 15+ Compliance</div>
+            <div class="tabular" style="font-size:1.38rem; font-weight:800; margin-top:4px;">100% 16KB Aligned</div>
+            <div class="bench-bar-track"><div class="bench-bar-fill" style="width:100%;"></div></div>
+            <p style="font-size:0.83rem; color:var(--md-sys-color-on-surface-variant);">All native C++ and FFmpeg binaries built with 16KB page boundaries.</p>
+          </div>
+
+          <div class="bench-card">
+            <div class="spec-k">UI Frame Stability</div>
+            <div class="tabular" style="font-size:1.38rem; font-weight:800; margin-top:4px;">99.4% Jank-Free</div>
+            <div class="bench-bar-track"><div class="bench-bar-fill" style="width:99.4%;"></div></div>
+            <p style="font-size:0.83rem; color:var(--md-sys-color-on-surface-variant);">Immutable Compose states paired with RGB565 thumbnail caching.</p>
+          </div>
+
+          <div class="bench-card">
+            <div class="spec-k">Privacy &amp; Tracker Audit</div>
+            <div class="tabular" style="font-size:1.38rem; font-weight:800; margin-top:4px;">0 Trackers / 0 Ads</div>
+            <div class="bench-bar-track"><div class="bench-bar-fill" style="width:100%;"></div></div>
+            <p style="font-size:0.83rem; color:var(--md-sys-color-on-surface-variant);">Clean, offline-capable builds with zero third-party ad SDKs.</p>
+          </div>
+
+          <div class="bench-card">
+            <div class="spec-k">Release Automation</div>
+            <div class="tabular" style="font-size:1.38rem; font-weight:800; margin-top:4px;">GitHub Actions CI</div>
+            <div class="bench-bar-track"><div class="bench-bar-fill" style="width:96%;"></div></div>
+            <p style="font-size:0.83rem; color:var(--md-sys-color-on-surface-variant);">Automated Gradle builds, lint checks, and signed APK artifacts.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         OPEN-SOURCE CONTRIBUTION WORKFLOW
+         ====================================================================== -->
+    <section id="contribute" class="section" aria-labelledby="contrib-heading">
+      <div class="section-header reveal">
+        <div>
+          <div class="section-kicker">03 / Join the Ecosystem</div>
+          <h2 id="contrib-heading" class="section-title">Open-Source Contribution Workflow</h2>
+        </div>
+        <a href="https://github.com/DevSon1024?tab=repositories" target="_blank" rel="noopener noreferrer" class="btn btn-filled">
+          Browse Open Issues on GitHub
+        </a>
+      </div>
+
+      <div class="contrib-grid">
+        <div class="step-card reveal">
+          <div class="step-num">01</div>
+          <h3>Pick an Issue</h3>
+          <p style="font-size:0.88rem; color:var(--md-sys-color-on-surface-variant);">
+            Filter repositories by <code>good-first-issue</code>, <code>compose-ui</code>, <code>native-cpp</code>, or <code>localization</code>.
+          </p>
+        </div>
+
+        <div class="step-card reveal reveal-delay-1">
+          <div class="step-num">02</div>
+          <h3>Fork &amp; Branch</h3>
+          <p style="font-size:0.88rem; color:var(--md-sys-color-on-surface-variant);">
+            Create a focused feature branch from <code>main</code> using Conventional Commits (<code>feat:</code>, <code>fix:</code>).
+          </p>
+        </div>
+
+        <div class="step-card reveal reveal-delay-2">
+          <div class="step-num">03</div>
+          <h3>Build &amp; Profile</h3>
+          <p style="font-size:0.88rem; color:var(--md-sys-color-on-surface-variant);">
+            Sync in Android Studio, verify Compose recomposition counts, and validate smooth 120Hz scrolling.
+          </p>
+        </div>
+
+        <div class="step-card reveal reveal-delay-3">
+          <div class="step-num">04</div>
+          <h3>Submit Pull Request</h3>
+          <p style="font-size:0.88rem; color:var(--md-sys-color-on-surface-variant);">
+            Attach screen captures or Layout Inspector snapshots for UI updates for fast maintainer review.
+          </p>
+        </div>
+      </div>
+
+      <div class="cli-box reveal">
+        <code class="cli-code" id="clone-cmd">git clone https://github.com/DevSon1024/nvplayer.git &amp;&amp; cd nvplayer &amp;&amp; ./gradlew assembleDebug</code>
+        <button class="btn btn-tonal" id="copy-btn" style="padding:9px 18px; font-size:0.84rem;">Copy Quickstart Command</button>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="container footer">
+    <div>
+      <strong>Devson (@DevSon1024)</strong> | Open-Source Android &amp; Jetpack Compose Developer
+    </div>
+    <div style="display:flex; gap:20px;">
+      <a href="https://github.com/DevSon1024" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="#apps">Nosved Player</a>
+      <a href="#apps">PixChive</a>
+      <a href="#contribute">Contribute</a>
+    </div>
+  </footer>
+
+  <script>
+    // 1. Material 3 Dynamic Color Palette & Surface Mode Controls
+    const themeDots = document.querySelectorAll('.theme-dot');
+    themeDots.forEach(dot => {
+      dot.addEventListener('click', () => {
+        const selectedTheme = dot.getAttribute('data-set-theme');
+        document.documentElement.setAttribute('data-theme', selectedTheme);
+        themeDots.forEach(d => d.classList.remove('active'));
+        dot.classList.add('active');
+      });
+    });
+
+    const modeToggle = document.getElementById('mode-toggle');
+    modeToggle.addEventListener('click', () => {
+      const currentMode = document.documentElement.getAttribute('data-mode');
+      const nextMode = currentMode === 'light' ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-mode', nextMode);
+    });
+
+    // 2. Gliding Segmented Filter Pill & Repository Filtering
+    const filterBar = document.querySelector('.filter-bar');
+    const filterGlider = document.getElementById('filter-glider');
+    const filterBtns = document.querySelectorAll('.filter-btn');
+    const appCards = document.querySelectorAll('.app-card');
+
+    function moveGlider(targetBtn) {
+      if (!targetBtn || !filterGlider) return;
+      const offsetLeft = targetBtn.offsetLeft - 5;
+      const width = targetBtn.offsetWidth;
+      filterGlider.style.width = `${width}px`;
+      filterGlider.style.transform = `translate3d(${offsetLeft}px, 0, 0)`;
+    }
+
+    // Initialize glider position on load and resize
+    window.addEventListener('load', () => {
+      const activeBtn = document.querySelector('.filter-btn.active');
+      moveGlider(activeBtn);
+    });
+    window.addEventListener('resize', () => {
+      const activeBtn = document.querySelector('.filter-btn.active');
+      moveGlider(activeBtn);
+    });
+
+    filterBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const category = btn.getAttribute('data-filter');
+        filterBtns.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        moveGlider(btn);
+
+        appCards.forEach(card => {
+          const cardCat = card.getAttribute('data-category');
+          if (category === 'all' || cardCat === category) {
+            card.classList.remove('is-hidden');
+            card.classList.add('is-visible');
+          } else {
+            card.classList.add('is-hidden');
+          }
+        });
+      });
+    });
+
+    // 3. Pointer-Tracked Specular Sheen & Subtle 3D Micro-Tilt (120fps rAF)
+    const interactiveCards = document.querySelectorAll('.app-card');
+    interactiveCards.forEach(card => {
+      let rafId = null;
+      card.addEventListener('pointermove', (e) => {
+        if (rafId) cancelAnimationFrame(rafId);
+        rafId = requestAnimationFrame(() => {
+          const rect = card.getBoundingClientRect();
+          const x = e.clientX - rect.left;
+          const y = e.clientY - rect.top;
+          const rotateY = ((x / rect.width) - 0.5) * 4.5;
+          const rotateX = ((y / rect.height) - 0.5) * -4.5;
+
+          card.style.setProperty('--mouse-x', `${x}px`);
+          card.style.setProperty('--mouse-y', `${y}px`);
+          card.style.transform = `perspective(1000px) rotateX(${rotateX.toFixed(2)}deg) rotateY(${rotateY.toFixed(2)}deg) translateY(-4px)`;
+        });
+      });
+
+      card.addEventListener('pointerleave', () => {
+        if (rafId) cancelAnimationFrame(rafId);
+        card.style.transform = '';
+      });
+    });
+
+    // 4. IntersectionObserver Scroll Reveals & Animated KPI Counters
+    const revealElements = document.querySelectorAll('.reveal');
+    const revealObserver = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('is-visible');
+          revealObserver.unobserve(entry.target);
+        }
+      });
+    }, { threshold: 0.12 });
+
+    revealElements.forEach(el => revealObserver.observe(el));
+
+    // Smooth numeric count-up for hero metrics
+    document.querySelectorAll('[data-count]').forEach(el => {
+      const target = parseInt(el.getAttribute('data-count'), 10);
+      const suffix = el.getAttribute('data-suffix') || '';
+      const duration = 1100;
+      const startTime = performance.now();
+
+      function tick(now) {
+        const progress = Math.min((now - startTime) / duration, 1);
+        const eased = 1 - Math.pow(1 - progress, 4);
+        const current = Math.round(eased * target);
+        el.textContent = `${current}${suffix}`;
+        if (progress < 1) requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+    });
+
+    // 5. Clipboard Copy Feedback
+    const copyBtn = document.getElementById('copy-btn');
+    const cloneCmd = document.getElementById('clone-cmd');
+
+    copyBtn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(cloneCmd.textContent);
+        const original = copyBtn.textContent;
+        copyBtn.textContent = 'Copied to Clipboard!';
+        setTimeout(() => { copyBtn.textContent = original; }, 2000);
+      } catch {
+        copyBtn.textContent = 'Select & Copy Manually';
+      }
+    });
+  </script>
+</body>
+</html>

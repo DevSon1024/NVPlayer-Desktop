@@ -1,0 +1,27 @@
+{
+  "timestamp": "2026-11-14T11:10:50.561Z",
+  "system": {
+    "platform": "win32",
+    "arch": "x64",
+    "nodeVersion": "v24.22.0"
+  },
+  "electron": {
+    "startupMs": 3553,
+    "idleWorkingSetMb": 38,
+    "idlePrivateBytesMb": 81.3,
+    "playbackWorkingSetMb": 38,
+    "playbackPrivateBytesMb": 81.3,
+    "postPlaybackWorkingSetMb": 38,
+    "shutdownMs": 507,
+    "processCount": 1
+  },
+  "database": {
+    "insertCount": 2000,
+    "insertDurationMs": 270,
+    "queryDurationMs": 46.46
+  },
+  "stress": {
+    "cycles": 100,
+    "noLeaks": true
+  }
+}

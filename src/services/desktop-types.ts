@@ -1,0 +1,310 @@
+// Strict types for Nosved Player Desktop API layer (independent of Electron runtime)
+
+export interface PlaybackStatus {
+  mediaState: 'idle' | 'loading' | 'playing' | 'paused' | 'ended' | 'error' | string;
+  currentFile: string | null;
+  position: number | null;
+  duration: number | null;
+  paused: boolean;
+  volume: number;
+  muted: boolean;
+  videoWidth?: number | null;
+  videoHeight?: number | null;
+  fps?: number | null;
+  hwdec?: string | null;
+  speed?: number;
+  error?: string;
+}
+
+export interface MediaTrackInfo {
+  id: number;
+  type: 'video' | 'audio' | 'sub';
+  title?: string;
+  lang?: string;
+  codec?: string;
+  selected: boolean;
+  isDefault?: boolean;
+}
+
+export interface PlayerTracksSnapshot {
+  audioTracks: MediaTrackInfo[];
+  subtitleTracks: MediaTrackInfo[];
+  selectedAudioId: number | string | null;
+  selectedSubtitleId: number | string | null;
+  subtitlesVisible: boolean;
+}
+
+export interface MediaItem {
+  id: string;
+  filePath: string;
+  fileName: string;
+  duration: number | null;
+  fileSize: number | null;
+  lastModified: number | null;
+  firstAdded: number;
+  lastOpened: number;
+  lastPosition: number | null;
+  videoWidth?: number | null;
+  videoHeight?: number | null;
+  isMissing?: boolean;
+  videoCodec?: string | null;
+  audioCodec?: string | null;
+  fps?: number | null;
+  thumbnailKey?: string | null;
+}
+
+export interface Playlist {
+  id: string;
+  name: string;
+  createdAt: number;
+  updatedAt: number;
+  itemCount?: number;
+}
+
+export interface PlaylistItem {
+  id: string;
+  playlistId: string;
+  mediaId: string;
+  sortOrder: number;
+  addedAt: number;
+  media?: MediaItem;
+}
+
+export interface PlaylistDetails {
+  playlist: Playlist;
+  items: PlaylistItem[];
+}
+
+export interface OverlaySyncState {
+  showOverlay: boolean;
+  isPlayerFullscreen?: boolean;
+  activePlaylist?: {
+    playlistId: string;
+    playlistName: string;
+    itemCount: number;
+    currentIndex: number;
+  } | null;
+  isLooping?: boolean;
+  selectedAudioTrack?: { id: number | string; lang?: string; title?: string } | null;
+  selectedSubTrack?: { id: number | string; lang?: string; title?: string } | null;
+}
+
+export interface AppInfo {
+  name: string;
+  version: string;
+  isPackaged: boolean;
+  platform: string;
+  arch: string;
+}
+
+export interface SecurityState {
+  contextIsolated: boolean;
+  nodeIntegrationDisabled: boolean;
+  sandboxEnabled: boolean;
+}
+
+export interface PingResult {
+  status: string;
+  timestamp: number;
+}
+
+export interface ApiVersion {
+  raw: number;
+  major: number;
+  minor: number;
+  formatted: string;
+}
+
+export interface PlayerInitResult {
+  state: string;
+  apiVersion?: ApiVersion;
+  error?: string;
+}
+
+export interface PlayerStatusResult {
+  state: string;
+  apiVersion?: ApiVersion;
+  error?: string;
+}
+
+export interface CaptureFrameResult {
+  success: boolean;
+  filePath?: string;
+  frameNumber?: number;
+  error?: string;
+}
+
+export interface OpenFileDialogResult {
+  canceled: boolean;
+  filePath?: string;
+  status: PlaybackStatus;
+}
+
+export interface SubtitleFileResult {
+  canceled: boolean;
+  filePath?: string;
+  tracks?: PlayerTracksSnapshot;
+  error?: string;
+}
+
+export interface ImportMediaResult {
+  canceled: boolean;
+  importedCount: number;
+}
+
+export interface PickPlaylistFilesResult {
+  canceled: boolean;
+  addedCount: number;
+}
+
+export interface ThumbnailStatus {
+  isGenerating: boolean;
+  pendingCount: number;
+}
+
+export interface SettingsFileResult {
+  canceled: boolean;
+  filePath?: string;
+  data?: string;
+  error?: string;
+}
+
+export interface VideoBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  visible?: boolean;
+}
+
+export interface DesktopAPI {
+  // Application
+  getAppInfo: () => Promise<AppInfo>;
+  getSecurityState: () => Promise<SecurityState>;
+  getDiagnostics: () => Promise<unknown>;
+  ping: () => Promise<PingResult>;
+
+  // Player
+  testNativeMpv?: () => Promise<{
+    success: boolean;
+    stage: string;
+    apiVersion?: ApiVersion;
+    error?: string;
+    errorCode?: number;
+  }>;
+  initializePlayer: () => Promise<PlayerInitResult>;
+  getPlayerStatus: () => Promise<PlayerStatusResult>;
+  shutdownPlayer: () => Promise<PlayerInitResult>;
+  openFileDialog: () => Promise<OpenFileDialogResult>;
+  loadFile: (filePath: string) => Promise<PlaybackStatus>;
+  play: () => Promise<PlaybackStatus>;
+  pause: () => Promise<PlaybackStatus>;
+  togglePause: () => Promise<PlaybackStatus>;
+  seek: (positionSeconds: number) => Promise<PlaybackStatus>;
+  setVolume: (volumePercent: number) => Promise<PlaybackStatus>;
+  setMuted: (muted: boolean) => Promise<PlaybackStatus>;
+  toggleMute: () => Promise<PlaybackStatus>;
+  setVideoBounds: (bounds: VideoBounds) => Promise<{ success: boolean }>;
+  getPlaybackStatus: () => Promise<PlaybackStatus>;
+  frameStep: () => Promise<PlaybackStatus>;
+  frameBackStep: () => Promise<PlaybackStatus>;
+  captureFrame: (customDir?: string) => Promise<CaptureFrameResult>;
+  setSpeed: (speed: number) => Promise<PlaybackStatus>;
+  showItemInFolder: (filePath: string) => Promise<void>;
+
+  // Tracks
+  getTracks: () => Promise<PlayerTracksSnapshot>;
+  setAudioTrack: (trackId: number | string) => Promise<PlayerTracksSnapshot>;
+  setSubtitleTrack: (trackId: number | string) => Promise<PlayerTracksSnapshot>;
+  setSubtitlesVisible: (visible: boolean) => Promise<PlayerTracksSnapshot>;
+  selectSubtitleFile: () => Promise<SubtitleFileResult>;
+  setSubtitleDelay: (seconds: number) => Promise<number>;
+  setSubtitleFontSize: (size: number) => Promise<number>;
+  setSubtitleColor: (color: string) => Promise<string>;
+  setAudioDelay: (seconds: number) => Promise<number>;
+
+  // Windows & Title Bar
+  toggleFullscreen: () => Promise<boolean>;
+  setFullscreen: (fullscreen: boolean) => Promise<boolean>;
+  isFullscreen: () => Promise<boolean>;
+  setTitleBarTheme: (
+    themeMode: string,
+    isAmoled?: boolean,
+    captionColor?: string,
+    textColor?: string
+  ) => Promise<boolean>;
+
+  showVideoContextMenu?: (
+    items: Array<{
+      id: string;
+      label: string;
+      separator?: boolean;
+      disabled?: boolean;
+      checked?: boolean;
+    }>
+  ) => Promise<string | null>;
+
+  // Window Controls
+  minimizeWindow?: () => Promise<void>;
+  maximizeWindow?: () => Promise<void>;
+  unmaximizeWindow?: () => Promise<void>;
+  closeWindow?: () => Promise<void>;
+  isMaximized?: () => Promise<boolean>;
+
+  // Native Fullscreen Overlay
+  setOverlayIgnoreMouse: (ignore: boolean, forward?: boolean) => Promise<boolean>;
+  notifyOverlayInteraction: (isInteracting: boolean) => Promise<boolean>;
+  syncOverlayState: (state: OverlaySyncState) => Promise<boolean>;
+  sendOverlayAction: (action: string, data?: unknown) => Promise<boolean>;
+  sendOverlayActivity: () => Promise<boolean>;
+
+  // Media Library
+  getLibrary: () => Promise<MediaItem[]>;
+  getRecent: (limit?: number) => Promise<MediaItem[]>;
+  importMediaFiles: () => Promise<ImportMediaResult>;
+  removeMedia: (id: string) => Promise<boolean>;
+  updatePlaybackPosition: (filePath: string, position: number, duration?: number | null) => Promise<boolean>;
+
+  // Playlists
+  createPlaylist: (name: string) => Promise<Playlist | null>;
+  renamePlaylist: (id: string, name: string) => Promise<boolean>;
+  deletePlaylist: (id: string) => Promise<boolean>;
+  getPlaylists: () => Promise<Playlist[]>;
+  getPlaylistDetails: (id: string) => Promise<PlaylistDetails | null>;
+  addItemsToPlaylist: (playlistId: string, mediaIds: string[]) => Promise<boolean>;
+  removeItemFromPlaylist: (playlistId: string, mediaId: string) => Promise<boolean>;
+  reorderPlaylistItems: (playlistId: string, mediaIds: string[]) => Promise<boolean>;
+  pickFilesForPlaylist: (playlistId: string) => Promise<PickPlaylistFilesResult>;
+  addFilesToPlaylist: (playlistId: string, filePaths: string[]) => Promise<{ success: boolean; addedCount: number }>;
+  getPathForFile: (file: File) => string;
+
+  // Metadata & Thumbnails
+  extractMetadata: (mediaId: string, force?: boolean, priority?: number) => Promise<MediaItem | null>;
+  refreshAllThumbnails: (force?: boolean) => Promise<boolean>;
+  cleanupThumbnails: () => Promise<void>;
+  clearThumbnailCache: () => Promise<boolean>;
+  getThumbnailStatus: () => Promise<ThumbnailStatus>;
+
+  // Settings
+  getSettings: () => Promise<Record<string, string>>;
+  getSystemAccentColor: () => Promise<string | null>;
+  setSetting: (key: string, value: string) => Promise<boolean>;
+  setAllSettings: (settings: Record<string, string>) => Promise<boolean>;
+  resetSettings: () => Promise<boolean>;
+  exportSettingsFile: (settingsJson: string) => Promise<SettingsFileResult>;
+  importSettingsFile: () => Promise<SettingsFileResult>;
+
+  // Event Subscriptions
+  onPlaybackStatus: (callback: (status: PlaybackStatus) => void) => () => void;
+  onFullscreenChange: (callback: (fullscreen: boolean) => void) => () => void;
+  onUserActive: (callback: () => void) => () => void;
+  onWindowRestored: (callback: () => void) => () => void;
+  onVideoDoubleClicked: (callback: () => void) => () => void;
+  onThumbnailStatus: (callback: (status: ThumbnailStatus) => void) => () => void;
+  onMediaMetadataUpdated: (callback: (media: MediaItem) => void) => () => void;
+  onF5Pressed: (callback: () => void) => () => void;
+  onOverlayStateUpdate: (callback: (state: OverlaySyncState) => void) => () => void;
+  onOverlayAction: (callback: (action: string, data?: unknown) => void) => () => void;
+  onOverlayInteractionChanged: (callback: (isInteracting: boolean) => void) => () => void;
+}
+

@@ -1,6 +1,7 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
-import type { Playlist, PlaylistItem, MediaItem, PlaybackStatus } from '../types/electron';
+import type { Playlist, PlaylistItem, MediaItem, PlaybackStatus } from '../services/desktop-types';
 import type { ActivePlaylistState } from '../components/PlayerView';
+import { desktopAPI } from '../services/desktop-api';
 
 interface UsePlaylistsProps {
   activeTab: string;
@@ -29,9 +30,8 @@ export function usePlaylists({ activeTab, playbackStatus, onPlayFile }: UsePlayl
   const [selectedLibraryIds, setSelectedLibraryIds] = useState<string[]>([]);
 
   const refreshPlaylists = useCallback(async () => {
-    if (!window.nosvedAPI?.getPlaylists) return;
     try {
-      const list = await window.nosvedAPI.getPlaylists();
+      const list = await desktopAPI.getPlaylists();
       setPlaylists(list);
       setSelectedPlaylistId((prev) => {
         if (prev && list.some((p) => p.id === prev)) return prev;
@@ -43,9 +43,8 @@ export function usePlaylists({ activeTab, playbackStatus, onPlayFile }: UsePlayl
   }, []);
 
   const refreshPlaylistDetails = useCallback(async (id: string) => {
-    if (!window.nosvedAPI?.getPlaylistDetails) return;
     try {
-      const details = await window.nosvedAPI.getPlaylistDetails(id);
+      const details = await desktopAPI.getPlaylistDetails(id);
       setSelectedPlaylistDetails(details);
     } catch (err) {
       console.error('Failed to fetch playlist details:', err);
@@ -80,13 +79,13 @@ export function usePlaylists({ activeTab, playbackStatus, onPlayFile }: UsePlayl
       if (activePlaylist.currentIndex < activePlaylist.items.length - 1) {
         const nextIdx = activePlaylist.currentIndex + 1;
         const nextItem = activePlaylist.items[nextIdx];
-        if (nextItem && nextItem.media && !nextItem.media.isMissing && nextItem.media.filePath && window.nosvedAPI) {
+        if (nextItem && nextItem.media && !nextItem.media.isMissing && nextItem.media.filePath) {
           const targetPath = nextItem.media.filePath;
           setActivePlaylist((curr) => (curr ? { ...curr, currentIndex: nextIdx } : null));
-          window.nosvedAPI
+          desktopAPI
             .loadFile(targetPath)
             .then(() => {
-              window.nosvedAPI?.play();
+              desktopAPI.play();
             })
             .catch(console.error);
         }
@@ -96,7 +95,7 @@ export function usePlaylists({ activeTab, playbackStatus, onPlayFile }: UsePlayl
 
   // Playlist Navigation Handlers
   const handlePlayNextPlaylistItem = useCallback(async () => {
-    if (!activePlaylist || activePlaylist.currentIndex >= activePlaylist.items.length - 1 || !window.nosvedAPI) return;
+    if (!activePlaylist || activePlaylist.currentIndex >= activePlaylist.items.length - 1) return;
     const nextIdx = activePlaylist.currentIndex + 1;
     const nextItem = activePlaylist.items[nextIdx];
     if (nextItem && nextItem.media && !nextItem.media.isMissing && nextItem.media.filePath) {
@@ -106,7 +105,7 @@ export function usePlaylists({ activeTab, playbackStatus, onPlayFile }: UsePlayl
   }, [activePlaylist, onPlayFile]);
 
   const handlePlayPrevPlaylistItem = useCallback(async () => {
-    if (!activePlaylist || activePlaylist.currentIndex <= 0 || !window.nosvedAPI) return;
+    if (!activePlaylist || activePlaylist.currentIndex <= 0) return;
     const prevIdx = activePlaylist.currentIndex - 1;
     const prevItem = activePlaylist.items[prevIdx];
     if (prevItem && prevItem.media && !prevItem.media.isMissing && prevItem.media.filePath) {
@@ -118,7 +117,7 @@ export function usePlaylists({ activeTab, playbackStatus, onPlayFile }: UsePlayl
   const handlePlayPlaylistItem = useCallback(
     async (playlist: Playlist, items: PlaylistItem[], index: number) => {
       const item = items[index];
-      if (!item || !item.media || item.media.isMissing || !window.nosvedAPI) return;
+      if (!item || !item.media || item.media.isMissing) return;
       setActivePlaylist({
         playlistId: playlist.id,
         playlistName: playlist.name,
@@ -132,9 +131,9 @@ export function usePlaylists({ activeTab, playbackStatus, onPlayFile }: UsePlayl
 
   // Playlist CRUD Operations
   const handleCreatePlaylist = async () => {
-    if (!newPlaylistName.trim() || !window.nosvedAPI?.createPlaylist) return;
+    if (!newPlaylistName.trim()) return;
     try {
-      const created = await window.nosvedAPI.createPlaylist(newPlaylistName.trim());
+      const created = await desktopAPI.createPlaylist(newPlaylistName.trim());
       setIsNewPlaylistModalOpen(false);
       setNewPlaylistName('');
       if (created) {
@@ -147,9 +146,9 @@ export function usePlaylists({ activeTab, playbackStatus, onPlayFile }: UsePlayl
   };
 
   const handleRenamePlaylist = async () => {
-    if (!playlistToRename || !renamePlaylistName.trim() || !window.nosvedAPI?.renamePlaylist) return;
+    if (!playlistToRename || !renamePlaylistName.trim()) return;
     try {
-      const success = await window.nosvedAPI.renamePlaylist(playlistToRename.id, renamePlaylistName.trim());
+      const success = await desktopAPI.renamePlaylist(playlistToRename.id, renamePlaylistName.trim());
       setPlaylistToRename(null);
       setRenamePlaylistName('');
       if (success) {
@@ -164,10 +163,10 @@ export function usePlaylists({ activeTab, playbackStatus, onPlayFile }: UsePlayl
   };
 
   const handleDeletePlaylist = async () => {
-    if (!playlistToDelete || !window.nosvedAPI?.deletePlaylist) return;
+    if (!playlistToDelete) return;
     try {
       const idToDelete = playlistToDelete.id;
-      const success = await window.nosvedAPI.deletePlaylist(idToDelete);
+      const success = await desktopAPI.deletePlaylist(idToDelete);
       setPlaylistToDelete(null);
       if (success) {
         if (activePlaylist?.playlistId === idToDelete) {
@@ -181,9 +180,8 @@ export function usePlaylists({ activeTab, playbackStatus, onPlayFile }: UsePlayl
   };
 
   const handleAddMediaToPlaylist = async (playlistId: string, mediaId: string) => {
-    if (!window.nosvedAPI?.addItemsToPlaylist) return;
     try {
-      const success = await window.nosvedAPI.addItemsToPlaylist(playlistId, [mediaId]);
+      const success = await desktopAPI.addItemsToPlaylist(playlistId, [mediaId]);
       setMediaForPlaylistAdd(null);
       if (success) {
         await refreshPlaylists();
@@ -197,10 +195,10 @@ export function usePlaylists({ activeTab, playbackStatus, onPlayFile }: UsePlayl
   };
 
   const handleAddFromLibrary = async () => {
-    if (!selectedPlaylistDetails || selectedLibraryIds.length === 0 || !window.nosvedAPI?.addItemsToPlaylist) return;
+    if (!selectedPlaylistDetails || selectedLibraryIds.length === 0) return;
     try {
       const plId = selectedPlaylistDetails.playlist.id;
-      const success = await window.nosvedAPI.addItemsToPlaylist(plId, selectedLibraryIds);
+      const success = await desktopAPI.addItemsToPlaylist(plId, selectedLibraryIds);
       setIsAddFromLibraryOpen(false);
       setSelectedLibraryIds([]);
       if (success) {
@@ -213,9 +211,8 @@ export function usePlaylists({ activeTab, playbackStatus, onPlayFile }: UsePlayl
   };
 
   const handleRemovePlaylistItem = async (playlistId: string, mediaId: string) => {
-    if (!window.nosvedAPI?.removeItemFromPlaylist) return;
     try {
-      const success = await window.nosvedAPI.removeItemFromPlaylist(playlistId, mediaId);
+      const success = await desktopAPI.removeItemFromPlaylist(playlistId, mediaId);
       if (success) {
         await refreshPlaylists();
         await refreshPlaylistDetails(playlistId);
@@ -237,7 +234,7 @@ export function usePlaylists({ activeTab, playbackStatus, onPlayFile }: UsePlayl
   };
 
   const handleReorderItem = async (playlistId: string, fromIndex: number, toIndex: number) => {
-    if (!selectedPlaylistDetails || !window.nosvedAPI?.reorderPlaylistItems) return;
+    if (!selectedPlaylistDetails) return;
     const items = [...selectedPlaylistDetails.items];
     if (fromIndex < 0 || fromIndex >= items.length || toIndex < 0 || toIndex >= items.length) return;
 
@@ -247,7 +244,7 @@ export function usePlaylists({ activeTab, playbackStatus, onPlayFile }: UsePlayl
 
     const orderedMediaIds = items.map((it) => it.mediaId);
     try {
-      const success = await window.nosvedAPI.reorderPlaylistItems(playlistId, orderedMediaIds);
+      const success = await desktopAPI.reorderPlaylistItems(playlistId, orderedMediaIds);
       if (success) {
         await refreshPlaylistDetails(playlistId);
         if (activePlaylist?.playlistId === playlistId) {
@@ -261,9 +258,8 @@ export function usePlaylists({ activeTab, playbackStatus, onPlayFile }: UsePlayl
 
   const handlePickFilesForPlaylist = useCallback(
     async (playlistId: string) => {
-      if (!window.nosvedAPI?.pickFilesForPlaylist) return;
       try {
-        const res = await window.nosvedAPI.pickFilesForPlaylist(playlistId);
+        const res = await desktopAPI.pickFilesForPlaylist(playlistId);
         if (!res.canceled && res.addedCount > 0) {
           await refreshPlaylists();
           if (selectedPlaylistId === playlistId) {
@@ -279,9 +275,9 @@ export function usePlaylists({ activeTab, playbackStatus, onPlayFile }: UsePlayl
 
   const handleAddFilesToPlaylist = useCallback(
     async (playlistId: string, filePaths: string[]) => {
-      if (!window.nosvedAPI?.addFilesToPlaylist || filePaths.length === 0) return;
+      if (filePaths.length === 0) return;
       try {
-        const res = await window.nosvedAPI.addFilesToPlaylist(playlistId, filePaths);
+        const res = await desktopAPI.addFilesToPlaylist(playlistId, filePaths);
         if (res.success && res.addedCount > 0) {
           await refreshPlaylists();
           if (selectedPlaylistId === playlistId) {

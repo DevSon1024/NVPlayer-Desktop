@@ -19,15 +19,17 @@ interface LibraryViewProps {
   onOpenMedia: (filePath: string) => void;
   onRemoveMedia: (id: string, e: React.MouseEvent) => void;
   onOpenAddToPlaylist: (item: MediaItem) => void;
+  onMediaContextMenu?: (e: React.MouseEvent, item: MediaItem) => void;
 }
 
-export const LibraryView: React.FC<LibraryViewProps> = ({
+export const LibraryView: React.FC<LibraryViewProps> = React.memo(({
   libraryItems,
   showThumbnails = true,
   onImportFiles,
   onOpenMedia,
   onRemoveMedia,
   onOpenAddToPlaylist,
+  onMediaContextMenu,
 }) => {
   const [viewMode, setViewMode] = useState<'grid' | 'list'>(() => {
     try {
@@ -37,6 +39,17 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
     }
   });
 
+  const [visibleCount, setVisibleCount] = useState(48);
+
+  const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    const el = e.currentTarget;
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 400) {
+      setVisibleCount((prev) => Math.min(prev + 36, libraryItems.length));
+    }
+  };
+
+  const displayedItems = libraryItems.slice(0, visibleCount);
+
   const handleSetViewMode = (mode: 'grid' | 'list') => {
     setViewMode(mode);
     try {
@@ -45,7 +58,10 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   };
 
   return (
-    <div className="flex-1 min-h-0 h-full overflow-y-auto p-7 flex flex-col gap-6 max-w-[1400px] mx-auto w-full select-none">
+    <div
+      onScroll={handleScroll}
+      className="flex-1 min-h-0 h-full overflow-y-auto p-7 flex flex-col gap-6 max-w-[1400px] mx-auto w-full select-none"
+    >
       <div className="flex items-center justify-between pb-4 border-b border-border">
         <div className="flex items-center gap-3">
           <Library size={22} className="text-primary" />
@@ -115,13 +131,14 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
         </div>
       ) : viewMode === 'grid' ? (
         <div className="grid grid-cols-4 max-2xl:grid-cols-3 max-lg:grid-cols-2 max-sm:grid-cols-1 gap-4">
-          {libraryItems.map((item) => (
+          {displayedItems.map((item) => (
             <div
               key={item.id}
               className={`rounded-xl overflow-hidden bg-surface border border-border hover:border-primary/50 hover:shadow-md transition-all duration-200 cursor-pointer group flex flex-col ${
                 item.isMissing ? 'opacity-50' : ''
               }`}
               onClick={() => !item.isMissing && onOpenMedia(item.filePath)}
+              onContextMenu={(e) => onMediaContextMenu?.(e, item)}
             >
               <div className="aspect-video w-full relative bg-surface-dim overflow-hidden flex items-center justify-center">
                 <VideoThumbnail
@@ -215,13 +232,14 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       ) : (
         /* List Mode View */
         <div className="flex flex-col gap-2.5">
-          {libraryItems.map((item) => (
+          {displayedItems.map((item) => (
             <div
               key={item.id}
               className={`rounded-xl p-3 bg-surface border border-border hover:border-primary/50 hover:bg-surface-elevated transition-all duration-200 cursor-pointer flex items-center gap-4 group ${
                 item.isMissing ? 'opacity-50' : ''
               }`}
               onClick={() => !item.isMissing && onOpenMedia(item.filePath)}
+              onContextMenu={(e) => onMediaContextMenu?.(e, item)}
             >
               <div className="w-24 sm:w-28 aspect-video rounded-lg overflow-hidden shrink-0 group-hover:scale-105 transition-transform relative bg-surface-dim flex items-center justify-center">
                 <VideoThumbnail
@@ -306,4 +324,4 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
       )}
     </div>
   );
-};
+});

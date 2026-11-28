@@ -1,6 +1,12 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import type { PlaybackStatus } from '../types/electron';
+import type { PlaybackStatus, PlayerInitResult } from '../services/desktop-types';
 import type { ResumePromptState } from '../components/PlayerView';
+import { desktopAPI } from '../services/desktop-api';
+
+export interface OpenMediaOptions {
+  startPosition?: number;
+  skipPrompt?: boolean;
+}
 
 interface UsePlayerStateProps {
   resumePlaybackPrompt: boolean;
@@ -8,11 +14,7 @@ interface UsePlayerStateProps {
 }
 
 export function usePlayerState({ resumePlaybackPrompt, onNavigateToPlayer }: UsePlayerStateProps) {
-  const [playerStatus, setPlayerStatus] = useState<{
-    state: string;
-    apiVersion?: { formatted: string };
-    error?: string;
-  } | null>(null);
+  const [playerStatus, setPlayerStatus] = useState<PlayerInitResult | null>(null);
 
   const [playbackStatus, setPlaybackStatus] = useState<PlaybackStatus>({
     mediaState: 'idle',
@@ -32,13 +34,13 @@ export function usePlayerState({ resumePlaybackPrompt, onNavigateToPlayer }: Use
   const [resumePrompt, setResumePrompt] = useState<ResumePromptState | null>(null);
 
   const isCommandInFlightRef = useRef(false);
-
-  const notifyBrowserBridgeMissing = useCallback(() => {
-    setPlaybackStatus((prev) => ({
-      ...prev,
-      error: 'Desktop Bridge Unavailable: Native libmpv commands require the Electron desktop application window.',
-    }));
-  }, []);
+  const playbackStatusRef = useRef(playbackStatus);
+  playbackStatusRef.current = playbackStatus;
+  const pendingAutoStartRef = useRef<{
+    filePath: string;
+    position: number;
+    play: boolean;
+  } | null>(null);
 
   const handleDismissError = useCallback(() => {
     setPlaybackStatus((prev) => ({ ...prev, error: undefined }));
@@ -46,19 +48,41 @@ export function usePlayerState({ resumePlaybackPrompt, onNavigateToPlayer }: Use
 
   // Initialize player and listen to status updates
   useEffect(() => {
-    if (!window.nosvedAPI) return;
-
-    window.nosvedAPI
+    desktopAPI
       .initializePlayer()
       .then((initRes) => {
         setPlayerStatus(initRes);
       })
       .catch(console.error);
 
-    window.nosvedAPI.getPlaybackStatus().then(setPlaybackStatus).catch(console.error);
+    desktopAPI.getPlaybackStatus().then(setPlaybackStatus).catch(console.error);
 
-    const unsub = window.nosvedAPI.onPlaybackStatus((status) => {
+    const unsub = desktopAPI.onPlaybackStatus((status) => {
       setPlaybackStatus(status);
+      const pending = pendingAutoStartRef.current;
+      if (
+        pending &&
+        status.currentFile &&
+        status.currentFile.toLowerCase() === pending.filePath.toLowerCase() &&
+        status.mediaState !== 'idle' &&
+        status.mediaState !== 'loading'
+      ) {
+        pendingAutoStartRef.current = null;
+        if (status.mediaState !== 'error') {
+          (async () => {
+            try {
+              if (pending.position > 0) {
+                await desktopAPI.seek(pending.position);
+              }
+              if (pending.play) {
+                await desktopAPI.play();
+              }
+            } catch (err) {
+              console.error('Failed to auto-seek/play media:', err);
+            }
+          })();
+        }
+      }
     });
 
     return () => {
@@ -68,32 +92,90 @@ export function usePlayerState({ resumePlaybackPrompt, onNavigateToPlayer }: Use
 
   // Open media with resume check
   const openMediaWithResumeCheck = useCallback(
-    async (filePath: string) => {
-      if (!window.nosvedAPI) return;
+    async (filePath: string, options?: OpenMediaOptions) => {
       try {
-        const recent = await window.nosvedAPI.getRecent(100);
+        setResumePrompt(null);
+
+        if (options?.skipPrompt) {
+          const targetPos = options.startPosition ?? 0;
+          const current = playbackStatusRef.current;
+          if (
+            current.currentFile &&
+            current.currentFile.toLowerCase() === filePath.toLowerCase() &&
+            current.mediaState !== 'idle' &&
+            current.mediaState !== 'loading' &&
+            current.mediaState !== 'error'
+          ) {
+            onNavigateToPlayer();
+            if (targetPos >= 0) {
+              await desktopAPI.seek(targetPos);
+            }
+            await desktopAPI.play();
+            return;
+          }
+
+          pendingAutoStartRef.current = {
+            filePath,
+            position: targetPos,
+            play: true,
+          };
+          const status = await desktopAPI.loadFile(filePath);
+          setPlaybackStatus(status);
+          onNavigateToPlayer();
+          if (
+            status.mediaState !== 'idle' &&
+            status.mediaState !== 'loading' &&
+            status.mediaState !== 'error'
+          ) {
+            pendingAutoStartRef.current = null;
+            if (targetPos > 0) {
+              await desktopAPI.seek(targetPos);
+            }
+            await desktopAPI.play();
+          }
+          return;
+        }
+
+        const recent = await desktopAPI.getRecent(100);
         const existing = recent.find((item) => item.filePath.toLowerCase() === filePath.toLowerCase());
 
-        const status = await window.nosvedAPI.loadFile(filePath);
-        setPlaybackStatus(status);
-        onNavigateToPlayer();
-
-        if (
+        const shouldPrompt =
           resumePlaybackPrompt &&
           existing &&
           existing.lastPosition &&
           existing.lastPosition > 5 &&
-          (existing.duration === null || existing.lastPosition < existing.duration * 0.95)
-        ) {
+          (existing.duration === null || existing.lastPosition < existing.duration * 0.95);
+
+        if (!shouldPrompt) {
+          pendingAutoStartRef.current = {
+            filePath,
+            position: 0,
+            play: true,
+          };
+        } else {
+          pendingAutoStartRef.current = null;
+        }
+
+        const status = await desktopAPI.loadFile(filePath);
+        setPlaybackStatus(status);
+        onNavigateToPlayer();
+
+        if (shouldPrompt && existing && existing.lastPosition) {
           setResumePrompt({
             filePath,
             position: existing.lastPosition,
             duration: existing.duration ?? null,
           });
-        } else {
-          await window.nosvedAPI.play();
+        } else if (
+          status.mediaState !== 'idle' &&
+          status.mediaState !== 'loading' &&
+          status.mediaState !== 'error'
+        ) {
+          pendingAutoStartRef.current = null;
+          await desktopAPI.play();
         }
       } catch (err) {
+        pendingAutoStartRef.current = null;
         console.error('Failed to open media:', err);
       }
     },
@@ -101,12 +183,12 @@ export function usePlayerState({ resumePlaybackPrompt, onNavigateToPlayer }: Use
   );
 
   const handleResumePlayback = useCallback(async () => {
-    if (!resumePrompt || !window.nosvedAPI) return;
+    if (!resumePrompt) return;
     const target = resumePrompt.position;
     setResumePrompt(null);
     try {
-      await window.nosvedAPI.seek(target);
-      await window.nosvedAPI.play();
+      await desktopAPI.seek(target);
+      await desktopAPI.play();
     } catch (err) {
       console.error('Failed to resume playback:', err);
     }
@@ -114,24 +196,19 @@ export function usePlayerState({ resumePlaybackPrompt, onNavigateToPlayer }: Use
 
   const handleStartFromBeginning = useCallback(async () => {
     setResumePrompt(null);
-    if (!window.nosvedAPI) return;
     try {
-      await window.nosvedAPI.seek(0);
-      await window.nosvedAPI.play();
+      await desktopAPI.seek(0);
+      await desktopAPI.play();
     } catch (err) {
       console.error('Failed to start from beginning:', err);
     }
   }, []);
 
   const handleOpenFile = useCallback(async () => {
-    if (!window.nosvedAPI) {
-      notifyBrowserBridgeMissing();
-      return;
-    }
     if (isCommandInFlightRef.current) return;
     isCommandInFlightRef.current = true;
     try {
-      const res = await window.nosvedAPI.openFileDialog();
+      const res = await desktopAPI.openFileDialog();
       if (!res.canceled && res.filePath) {
         await openMediaWithResumeCheck(res.filePath);
       }
@@ -144,17 +221,13 @@ export function usePlayerState({ resumePlaybackPrompt, onNavigateToPlayer }: Use
     } finally {
       isCommandInFlightRef.current = false;
     }
-  }, [notifyBrowserBridgeMissing, openMediaWithResumeCheck]);
+  }, [openMediaWithResumeCheck]);
 
   const handleTogglePlayPause = useCallback(async () => {
-    if (!window.nosvedAPI) {
-      notifyBrowserBridgeMissing();
-      return;
-    }
     if (isCommandInFlightRef.current) return;
     isCommandInFlightRef.current = true;
     try {
-      const res = await window.nosvedAPI.togglePause();
+      const res = await desktopAPI.togglePause();
       setPlaybackStatus(res);
     } catch (err) {
       console.error('Failed to toggle play/pause:', err);
@@ -165,7 +238,7 @@ export function usePlayerState({ resumePlaybackPrompt, onNavigateToPlayer }: Use
     } finally {
       isCommandInFlightRef.current = false;
     }
-  }, [notifyBrowserBridgeMissing]);
+  }, []);
 
   const handleSeekSliderChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const nextVal = parseFloat(e.target.value);
@@ -187,27 +260,21 @@ export function usePlayerState({ resumePlaybackPrompt, onNavigateToPlayer }: Use
         return;
       }
 
-      if (!window.nosvedAPI) {
-        notifyBrowserBridgeMissing();
-        return;
-      }
-
       try {
-        const res = await window.nosvedAPI.seek(targetSec);
+        const res = await desktopAPI.seek(targetSec);
         setPlaybackStatus(res);
       } catch (err) {
         console.error('Seek operation failed:', err);
       }
     },
-    [scrubPosition, notifyBrowserBridgeMissing]
+    [scrubPosition]
   );
 
   const handleVolume = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (!window.nosvedAPI) return;
     const newVol = parseFloat(e.target.value);
     setPlaybackStatus((prev) => ({ ...prev, volume: newVol, muted: newVol === 0 ? prev.muted : false }));
     try {
-      const res = await window.nosvedAPI.setVolume(newVol);
+      const res = await desktopAPI.setVolume(newVol);
       setPlaybackStatus(res);
     } catch (err) {
       console.error('Failed to set volume:', err);
@@ -215,9 +282,8 @@ export function usePlayerState({ resumePlaybackPrompt, onNavigateToPlayer }: Use
   }, []);
 
   const handleToggleMute = useCallback(async () => {
-    if (!window.nosvedAPI) return;
     try {
-      const res = await window.nosvedAPI.toggleMute();
+      const res = await desktopAPI.toggleMute();
       setPlaybackStatus(res);
     } catch (err) {
       console.error('Failed to toggle mute:', err);
@@ -225,9 +291,8 @@ export function usePlayerState({ resumePlaybackPrompt, onNavigateToPlayer }: Use
   }, []);
 
   const handleFrameStep = useCallback(async () => {
-    if (!window.nosvedAPI?.frameStep) return;
     try {
-      const res = await window.nosvedAPI.frameStep();
+      const res = await desktopAPI.frameStep();
       setPlaybackStatus(res);
     } catch (err) {
       console.error('Failed to frame step:', err);
@@ -235,9 +300,8 @@ export function usePlayerState({ resumePlaybackPrompt, onNavigateToPlayer }: Use
   }, []);
 
   const handleFrameBackStep = useCallback(async () => {
-    if (!window.nosvedAPI?.frameBackStep) return;
     try {
-      const res = await window.nosvedAPI.frameBackStep();
+      const res = await desktopAPI.frameBackStep();
       setPlaybackStatus(res);
     } catch (err) {
       console.error('Failed to frame back step:', err);
@@ -245,9 +309,8 @@ export function usePlayerState({ resumePlaybackPrompt, onNavigateToPlayer }: Use
   }, []);
 
   const handleCaptureFrame = useCallback(async (customDir?: string) => {
-    if (!window.nosvedAPI?.captureFrame) return { success: false, error: 'API not available' };
     try {
-      return await window.nosvedAPI.captureFrame(customDir);
+      return await desktopAPI.captureFrame(customDir);
     } catch (err) {
       console.error('Failed to capture frame:', err);
       return { success: false, error: err instanceof Error ? err.message : String(err) };
@@ -255,9 +318,8 @@ export function usePlayerState({ resumePlaybackPrompt, onNavigateToPlayer }: Use
   }, []);
 
   const handleSetSpeed = useCallback(async (speed: number) => {
-    if (!window.nosvedAPI?.setSpeed) return;
     try {
-      const res = await window.nosvedAPI.setSpeed(speed);
+      const res = await desktopAPI.setSpeed(speed);
       setPlaybackStatus(res);
     } catch (err) {
       console.error('Failed to set speed:', err);

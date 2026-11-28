@@ -19,18 +19,26 @@ interface NavbarProps {
   isElectron: boolean;
 }
 
-export const Navbar: React.FC<NavbarProps> = ({
+export const Navbar: React.FC<NavbarProps> = React.memo(({
   activeTab,
   onSelectTab,
   isIsolated,
   isElectron,
 }) => {
   const getNavBtnClass = (isActive: boolean) =>
-    `w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-[13px] font-medium transition-colors text-left outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer border-none bg-transparent ${
+    `w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-[13px] transition-colors text-left outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer ${
       isActive
-        ? 'bg-primary-container text-on-primary-container font-semibold shadow-sm'
-        : 'text-muted-foreground hover:bg-surface-elevated hover:text-foreground'
+        ? 'bg-primary-container text-on-primary-container font-bold shadow-sm border border-primary/30'
+        : 'bg-transparent border border-transparent font-medium text-muted-foreground hover:bg-surface-elevated hover:text-foreground'
     }`;
+
+  const renderNavIcon = (IconComponent: typeof Home, isActive: boolean) => (
+    <IconComponent
+      size={18}
+      strokeWidth={isActive ? 2.5 : 1.75}
+      className={isActive ? 'text-primary shrink-0' : 'shrink-0'}
+    />
+  );
 
   return (
     <aside className="w-[260px] min-w-[260px] max-md:w-[200px] max-md:min-w-[200px] bg-surface border-r border-border flex flex-col p-5 gap-6 select-none shrink-0 h-full">
@@ -55,9 +63,10 @@ export const Navbar: React.FC<NavbarProps> = ({
           onClick={() => onSelectTab('home')}
         >
           <div className="flex items-center gap-3">
-            <Home size={18} />
+            {renderNavIcon(Home, activeTab === 'home')}
             <span>Home</span>
           </div>
+          {activeTab === 'home' && <span className="w-1.5 h-1.5 rounded-full bg-primary shrink-0" />}
         </button>
 
         <button
@@ -66,9 +75,10 @@ export const Navbar: React.FC<NavbarProps> = ({
           onClick={() => onSelectTab('library')}
         >
           <div className="flex items-center gap-3">
-            <Library size={18} />
+            {renderNavIcon(Library, activeTab === 'library')}
             <span>Library</span>
           </div>
+          {activeTab === 'library' && <span className="w-1.5 h-1.5 rounded-full bg-primary shrink-0" />}
         </button>
 
         <button
@@ -77,9 +87,10 @@ export const Navbar: React.FC<NavbarProps> = ({
           onClick={() => onSelectTab('playlists')}
         >
           <div className="flex items-center gap-3">
-            <ListMusic size={18} />
+            {renderNavIcon(ListMusic, activeTab === 'playlists')}
             <span>Playlists</span>
           </div>
+          {activeTab === 'playlists' && <span className="w-1.5 h-1.5 rounded-full bg-primary shrink-0" />}
         </button>
 
         <button
@@ -88,9 +99,10 @@ export const Navbar: React.FC<NavbarProps> = ({
           onClick={() => onSelectTab('recent')}
         >
           <div className="flex items-center gap-3">
-            <History size={18} />
+            {renderNavIcon(History, activeTab === 'recent')}
             <span>Recent</span>
           </div>
+          {activeTab === 'recent' && <span className="w-1.5 h-1.5 rounded-full bg-primary shrink-0" />}
         </button>
 
         <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground px-3 pt-4 pb-1">
@@ -103,9 +115,10 @@ export const Navbar: React.FC<NavbarProps> = ({
           onClick={() => onSelectTab('settings')}
         >
           <div className="flex items-center gap-3">
-            <Settings size={18} />
+            {renderNavIcon(Settings, activeTab === 'settings')}
             <span>Settings</span>
           </div>
+          {activeTab === 'settings' && <span className="w-1.5 h-1.5 rounded-full bg-primary shrink-0" />}
         </button>
       </nav>
 
@@ -125,4 +138,4 @@ export const Navbar: React.FC<NavbarProps> = ({
       </div>
     </aside>
   );
-};
+});

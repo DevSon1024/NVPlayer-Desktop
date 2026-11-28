@@ -1,0 +1,86 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "Nosved Player Desktop",
+  "version": "0.1.0",
+  "identifier": "com.nosved.player",
+  "build": {
+    "beforeDevCommand": "npm run dev:tauri",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build:tauri-frontend",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Nosved Player Desktop",
+        "width": 1200,
+        "height": 800,
+        "minWidth": 800,
+        "minHeight": 560,
+        "resizable": true,
+        "fullscreen": false
+      },
+      {
+        "label": "overlay",
+        "url": "index.html?window=overlay",
+        "title": "Nosved Floating Island Overlay",
+        "width": 580,
+        "height": 310,
+        "transparent": true,
+        "decorations": false,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "focusable": false,
+        "focus": false,
+        "visible": false,
+        "noRedirectionBitmap": true,
+        "acceptFirstMouse": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: asset: http://asset.localhost nosved-thumb: http://nosved-thumb.localhost; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost nosved-thumb: http://nosved-thumb.localhost ws://localhost:* http://localhost:* ws://127.0.0.1:* http://127.0.0.1:*; base-uri 'self'; form-action 'none'; object-src 'none';"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "publisher": "Devson1024",
+    "copyright": "Copyright (c) 2026 Devson1024",
+    "shortDescription": "Secure desktop media player powered by React, Tauri, and libmpv",
+    "longDescription": "Nosved Player Desktop is a high-performance native Windows x64 desktop video player application built with React, TypeScript, Tauri 2, and the native libmpv engine.",
+    "category": "AudioVideo",
+    "resources": {
+      "../windows/x64/libmpv-2.dll": "windows/x64/libmpv-2.dll"
+    },
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "minimumWebview2Version": "110.0.1587.50",
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper",
+        "silent": true
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "compression": "lzma",
+        "languages": ["English"],
+        "displayLanguageSelector": false,
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico"
+      },
+      "wix": {
+        "upgradeCode": "bc3032fe-9855-5ae9-bdda-f828a54ee6a6",
+        "language": "en-US"
+      }
+    }
+  }
+}
+

@@ -12,7 +12,7 @@ export interface VideoThumbnailProps {
   refreshVersion?: number;
 }
 
-export const VideoThumbnail: React.FC<VideoThumbnailProps> = ({
+export const VideoThumbnail: React.FC<VideoThumbnailProps> = React.memo(({
   thumbnailKey,
   mediaId,
   fileName,
@@ -39,13 +39,17 @@ export const VideoThumbnail: React.FC<VideoThumbnailProps> = ({
   }
 
   const cleanKey = thumbnailKey.replace(/\/+$/, '');
-  const thumbUrl = refreshVersion ? `nosved-thumb://${cleanKey}?v=${refreshVersion}` : `nosved-thumb://${cleanKey}`;
+  const isTauri = typeof window !== 'undefined' && Boolean((window as unknown as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__);
+  const prefix = isTauri ? 'http://nosved-thumb.localhost/' : 'nosved-thumb://';
+  const thumbUrl = refreshVersion ? `${prefix}${cleanKey}?v=${refreshVersion}` : `${prefix}${cleanKey}`;
 
   return (
     <img
       src={thumbUrl}
       alt={fileName || 'Video thumbnail'}
       className={imgClassName}
+      loading="lazy"
+      decoding="async"
       onError={() => {
         setHasError(true);
         if (mediaId && !attemptedRef.current && window.nosvedAPI?.extractMetadata) {
@@ -55,4 +59,4 @@ export const VideoThumbnail: React.FC<VideoThumbnailProps> = ({
       }}
     />
   );
-};
+});

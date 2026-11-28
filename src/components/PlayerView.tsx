@@ -80,6 +80,7 @@ export interface PlayerViewProps {
   onUserActivity?: () => void;
   settings?: AppSettings;
   onUpdateSetting?: <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => Promise<void> | void;
+  onPageContextMenu?: (e: React.MouseEvent) => void;
 }
 
 const SPEED_STEPS = [0.5, 1.0, 1.25, 1.5, 2.0];
@@ -125,6 +126,7 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
   onUserActivity,
   settings,
   onUpdateSetting,
+  onPageContextMenu,
 }) => {
   const [tracks, setTracks] = useState<PlayerTracksSnapshot | null>(null);
   const [internalModalOpen, setInternalModalOpen] = useState(false);
@@ -189,9 +191,9 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
       const raf2 = requestAnimationFrame(() => {
         syncBounds();
       });
-      return () => cancelAnimationFrame(raf2);
+  return () => cancelAnimationFrame(raf2);
     });
-    return () => cancelAnimationFrame(raf1);
+  return () => cancelAnimationFrame(raf1);
   }, [modalDock, isTrackModalOpen, isFullscreen]);
 
   // Sync subtitle settings to native libmpv whenever settings or file changes
@@ -616,7 +618,7 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
     };
 
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+  return () => window.removeEventListener('keydown', handleKeyDown);
   }, [
     isFrameCaptureOpen,
     handleToggleFrameCapture,
@@ -726,6 +728,198 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
   const currentPos = isScrubbing && scrubPosition !== null ? scrubPosition : (playbackStatus.position ?? 0);
   const remainingSec = Math.max(0, currentDuration - currentPos);
   const currentSpeed = playbackStatus.speed ?? 1.0;
+
+  const threeFingerTouchRef = useRef<{
+    active: boolean;
+    startY: number;
+    startVol: number;
+    moved: boolean;
+    lastSentAt: number;
+  }>({ active: false, startY: 0, startVol: 100, moved: false, lastSentAt: 0 });
+
+  const handleThreeFingerTouchStart = useCallback(
+    (e: React.TouchEvent<HTMLDivElement>) => {
+      if (e.touches.length === 3) {
+        const t0 = e.touches.item(0);
+        const t1 = e.touches.item(1);
+        const t2 = e.touches.item(2);
+        if (!t0 || !t1 || !t2) return;
+        const avgY = (t0.clientY + t1.clientY + t2.clientY) / 3;
+        threeFingerTouchRef.current = {
+          active: true,
+          startY: avgY,
+          startVol: playbackStatus.volume ?? 100,
+          moved: false,
+          lastSentAt: 0,
+        };
+        onUserActivity?.();
+      }
+    },
+    [playbackStatus.volume, onUserActivity]
+  );
+
+  const handleThreeFingerTouchMove = useCallback(
+    (e: React.TouchEvent<HTMLDivElement>) => {
+      if (!threeFingerTouchRef.current.active || e.touches.length !== 3) return;
+      const t0 = e.touches.item(0);
+      const t1 = e.touches.item(1);
+      const t2 = e.touches.item(2);
+      if (!t0 || !t1 || !t2) return;
+      const avgY = (t0.clientY + t1.clientY + t2.clientY) / 3;
+      const deltaY = threeFingerTouchRef.current.startY - avgY;
+      if (Math.abs(deltaY) > 12) {
+        threeFingerTouchRef.current.moved = true;
+        const now = Date.now();
+        if (now - threeFingerTouchRef.current.lastSentAt > 40) {
+          threeFingerTouchRef.current.lastSentAt = now;
+          const nextVol = Math.max(
+            0,
+            Math.min(100, Math.round(threeFingerTouchRef.current.startVol + deltaY * 0.4))
+          );
+          window.nosvedAPI?.setVolume(nextVol).catch(console.error);
+        }
+      }
+    },
+    []
+  );
+
+  const handleThreeFingerTouchEnd = useCallback(
+    (e: React.TouchEvent<HTMLDivElement>) => {
+      if (threeFingerTouchRef.current.active && e.touches.length < 3) {
+        const wasTap = !threeFingerTouchRef.current.moved;
+        threeFingerTouchRef.current.active = false;
+        if (wasTap && playbackStatus.currentFile && playbackStatus.mediaState !== 'idle') {
+          onTogglePlayPause();
+        }
+      }
+    },
+    [playbackStatus.currentFile, playbackStatus.mediaState, onTogglePlayPause]
+  );
+
+  const handleVideoSurfaceContextMenu = useCallback(
+    async (e: React.MouseEvent<HTMLDivElement>) => {
+      e.preventDefault();
+      e.stopPropagation();
+
+      if (
+        !isDesktopBridge ||
+        !playbackStatus.currentFile ||
+        playbackStatus.mediaState === 'idle' ||
+        resumePrompt ||
+        !window.nosvedAPI?.showVideoContextMenu
+      ) {
+        onPageContextMenu?.(e);
+        return;
+      }
+
+      const step = settings?.seekStepSeconds || 10;
+      const selected = await window.nosvedAPI
+        .showVideoContextMenu([
+          {
+            id: 'play-pause',
+            label: playbackStatus.paused ? 'Play\tSpace' : 'Pause\tSpace',
+          },
+          {
+            id: 'seek-back',
+            label: `Rewind ${step}s\tLeft`,
+            disabled: playbackStatus.position === null,
+          },
+          {
+            id: 'seek-fwd',
+            label: `Forward ${step}s\tRight`,
+            disabled: playbackStatus.position === null,
+          },
+          { id: 'sep-1', label: '', separator: true },
+          {
+            id: 'mute',
+            label: playbackStatus.muted ? 'Unmute\tM' : 'Mute\tM',
+            checked: playbackStatus.muted,
+          },
+          {
+            id: 'speed-cycle',
+            label: `Playback Speed (${currentSpeed.toFixed(2).replace(/\.00$/, '.0')}x)`,
+          },
+          {
+            id: 'tracks',
+            label: 'Audio & Subtitles...',
+          },
+          {
+            id: 'capture',
+            label: 'Capture Frame...',
+          },
+          { id: 'sep-2', label: '', separator: true },
+          {
+            id: 'fullscreen',
+            label: isFullscreen ? 'Exit Fullscreen\tF / Esc' : 'Fullscreen\tF',
+            checked: isFullscreen,
+          },
+          {
+            id: 'open-file',
+            label: 'Open Video File...',
+          },
+          {
+            id: 'back',
+            label: isFullscreen ? 'Exit Player' : 'Back to Previous Page\tBackspace',
+          },
+        ])
+        .catch(() => null);
+
+      if (!selected) return;
+
+      if (selected === 'play-pause') {
+        onTogglePlayPause();
+      } else if (selected === 'seek-back' && playbackStatus.position !== null) {
+        onCommitSeek(Math.max(0, playbackStatus.position - step));
+      } else if (selected === 'seek-fwd' && playbackStatus.position !== null) {
+        const max = playbackStatus.duration ?? playbackStatus.position + step;
+        onCommitSeek(Math.min(max, playbackStatus.position + step));
+      } else if (selected === 'mute') {
+        onToggleMute();
+      } else if (selected === 'speed-cycle') {
+        handleCycleSpeed();
+      } else if (selected === 'tracks') {
+        if (isFullscreen) {
+          onTriggerFullscreenToggle();
+        }
+        fetchTracks();
+        setModalOpen(true);
+      } else if (selected === 'capture') {
+        if (isFullscreen) {
+          onTriggerFullscreenToggle();
+        }
+        setIsFrameCaptureOpen(true);
+      } else if (selected === 'fullscreen') {
+        onTriggerFullscreenToggle();
+      } else if (selected === 'open-file') {
+        onOpenFile();
+      } else if (selected === 'back') {
+        onNavigateBack?.();
+      }
+    },
+    [
+      isDesktopBridge,
+      playbackStatus.currentFile,
+      playbackStatus.mediaState,
+      playbackStatus.paused,
+      playbackStatus.position,
+      playbackStatus.duration,
+      playbackStatus.muted,
+      resumePrompt,
+      settings?.seekStepSeconds,
+      currentSpeed,
+      isFullscreen,
+      onPageContextMenu,
+      onTogglePlayPause,
+      onCommitSeek,
+      onToggleMute,
+      handleCycleSpeed,
+      onTriggerFullscreenToggle,
+      fetchTracks,
+      setModalOpen,
+      onOpenFile,
+      onNavigateBack,
+    ]
+  );
 
   return (
     <div
@@ -861,6 +1055,10 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
+        onTouchStart={handleThreeFingerTouchStart}
+        onTouchMove={handleThreeFingerTouchMove}
+        onTouchEnd={handleThreeFingerTouchEnd}
+        onContextMenu={handleVideoSurfaceContextMenu}
         onMouseMove={onUserActivity}
       >
         <div

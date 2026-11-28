@@ -2,7 +2,10 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
 import { FullscreenIslandOverlay } from './components/FullscreenIslandOverlay';
+import { initTauriBridge } from './utils/tauriBridge';
 import './index.css';
+
+initTauriBridge();
 
 const rootElement = document.getElementById('root');
 
