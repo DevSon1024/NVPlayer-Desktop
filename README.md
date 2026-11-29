@@ -10,13 +10,14 @@ Nosved Player Desktop is a high-performance, native Windows x64 desktop video pl
 
 - **Hardware-Accelerated Video Rendering:** Direct3D / GPU video output rendered into a native Win32 child window via the high-performance libmpv C-API.
 - **Fluid Desktop UI:** Modern desktop-first interface styled with Material 3 Expressive tokens and Tailwind CSS.
-- **Fullscreen & Auto-Hiding Overlays:** Fullscreen mode with high-DPI scaling (`window.devicePixelRatio`), 5-second cursor inactivity auto-hide, and full video clearance.
-- **Gesture & Keyboard Controls:** Double-click and double-tap fullscreen toggles, keyboard navigation, scrubbing, volume adjustments, and mute toggle.
+- **Fullscreen & Floating Island Overlay:** Dedicated transparent, non-activating Win32 overlay window rendering the floating playback island above the Direct3D video surface, with high-DPI scaling and cursor inactivity auto-hide.
+- **Hardware Media Keys, Touchpad & Gesture Controls:** Foreground-scoped Windows hardware media key routing (`Play/Pause`, `Next`, `Previous`, `Stop`), `MediaSession` integration, Precision Touchpad 3-finger Play/Pause support, 3-finger touch volume/playback gestures, double-click/double-tap fullscreen toggles, and keyboard navigation.
+- **Native Right-Click Context Menus:** Custom Material 3 context menus across pages, media cards, playlist cards, and the mini-player island, plus a non-occluded Win32 native popup menu over the Direct3D video screen.
 - **Persistent Media Library:** Embedded SQLite media database (`rusqlite` with WAL mode) tracking duration, resolution, codecs, frame rate, and playback positions.
 - **Playlists & Auto-Advancement:** Create, rename, delete, and reorder playlists with seamless EOF auto-advancement to subsequent videos.
 - **Offscreen Thumbnail Generation:** Automatic background video thumbnail extraction cached deterministically and served via the secure custom protocol.
-- **Smart Resume Playback:** Remembers your exact playback position across restarts and prompts to resume where you left off.
-- **Native Windows Title Bar:** Dynamic DWM dark, light, and AMOLED title bar theming integrated with Windows 10/11 system preferences.
+- **Direct Resume Playback:** Remembers your exact playback position across restarts and lets you jump directly back to the saved timestamp or start from the beginning.
+- **Native Windows Title Bar:** Dynamic DWM dark, light, AMOLED, and active color-palette title bar theming integrated with Windows 10/11 system preferences.
 - **Strict Tauri 2 Security:** Fine-grained capability scopes, sandboxed WebView2 execution, validated IPC handlers, and zero exposure of raw pointers or shell commands.
 
 ---
@@ -106,19 +107,25 @@ Release outputs are generated inside `src-tauri/target/release/bundle/`:
 2. Select any supported video format (`.mp4`, `.mkv`, `.webm`, `.avi`, `.mov`, `.flv`, `.ts`, `.m4v`, `.wmv`).
 3. Hardware-accelerated playback starts immediately.
 
-### Keyboard & Mouse Shortcuts
+### Keyboard, Hardware & Gesture Controls
 
 | Key / Action | Function |
 | :--- | :--- |
-| `Space` | Toggle Play / Pause (or Replay from beginning if finished) |
-| `F` | Toggle Fullscreen mode |
-| `Esc` | Exit Fullscreen or dismiss resume prompt |
-| `Double Click` / `Double Tap` | Toggle Fullscreen on video surface |
-| `Left Arrow` | Seek backward 5 seconds |
-| `Right Arrow` | Seek forward 5 seconds |
-| `Up Arrow` | Increase volume by 5% |
-| `Down Arrow` | Decrease volume by 5% |
+| `Space` / `K` | Toggle Play / Pause (or Replay from beginning if finished) |
+| `F` | Toggle Player cinema fullscreen mode |
+| `F11` | Toggle full application window fullscreen (outside player) or Player fullscreen (in player) |
+| `Esc` | Exit fullscreen, close menus/modals, or dismiss resume prompt |
+| `Backspace` | Return from Player view to previous workspace |
+| `Double Click` / `Double Tap` | Toggle Player fullscreen on video surface |
+| `Right Click` | Open themed context menu on cards, pages, mini-player, or native menu on video surface |
+| `Left Arrow` / `Right Arrow` | Seek backward / forward by configured step (works globally across views) |
+| `J` / `L` | Seek backward / forward by configured step |
+| `Up Arrow` / `Down Arrow` | Increase / decrease playback volume by 5% |
 | `M` | Toggle Mute |
+| `MediaPlayPause` / `MediaStop` | Foreground-scoped hardware Play/Pause and Stop (works with Windows Precision Touchpad 3-finger Play/Pause when app is on top) |
+| `MediaTrackNext` / `MediaTrackPrevious` | Next / Previous playlist item (or seek forward/backward) when app is focused |
+| `3-Finger Touch Tap` | Toggle Play / Pause on multi-touch screens |
+| `3-Finger Touch Swipe Up/Down` | Adjust in-app playback volume on multi-touch screens |
 
 ### Fullscreen Experience
 
