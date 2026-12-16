@@ -53,6 +53,27 @@ export interface MediaItem {
   thumbnailKey?: string | null;
 }
 
+export interface NetworkStreamOptions {
+  title?: string;
+  ytdlFormat?: string;
+  userAgent?: string;
+  referrer?: string;
+  httpHeaderFields?: string[];
+}
+
+export interface YtdlpAvailability {
+  available: boolean;
+  binary: string | null;
+  version: string | null;
+}
+
+export interface RecentStreamEntry {
+  url: string;
+  title?: string;
+  protocol: string;
+  lastPlayed: number;
+}
+
 export interface Playlist {
   id: string;
   name: string;
@@ -197,6 +218,8 @@ export interface DesktopAPI {
   shutdownPlayer: () => Promise<PlayerInitResult>;
   openFileDialog: () => Promise<OpenFileDialogResult>;
   loadFile: (filePath: string) => Promise<PlaybackStatus>;
+  loadNetworkStream: (url: string, options?: NetworkStreamOptions) => Promise<PlaybackStatus>;
+  checkYtdlpAvailable: () => Promise<YtdlpAvailability>;
   play: () => Promise<PlaybackStatus>;
   pause: () => Promise<PlaybackStatus>;
   togglePause: () => Promise<PlaybackStatus>;

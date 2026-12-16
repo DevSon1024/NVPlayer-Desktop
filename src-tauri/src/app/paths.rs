@@ -76,6 +76,51 @@ pub fn validate_local_path_syntax(raw: &str, field: &str) -> AppResult<PathBuf> 
     Ok(path.to_path_buf())
 }
 
+pub const SUPPORTED_STREAM_SCHEMES: &[&str] = &[
+    "http://", "https://", "rtsp://", "rtsps://", "rtmp://", "rtmps://", "mms://", "udp://",
+];
+
+/// Returns true when the string uses a supported network stream protocol.
+pub fn is_network_url(raw: &str) -> bool {
+    let lower = raw.trim().to_ascii_lowercase();
+    SUPPORTED_STREAM_SCHEMES
+        .iter()
+        .any(|scheme| lower.starts_with(scheme))
+}
+
+/// Validates a network stream URL against supported protocols and structural rules.
+pub fn validate_stream_url(raw: &str) -> AppResult<String> {
+    let trimmed = validate_non_empty_arg(raw, "url")?;
+    if trimmed.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return Err(AppError::InvalidInput(
+            "Stream URL must not contain whitespace or control characters".to_string(),
+        ));
+    }
+
+    let lower = trimmed.to_ascii_lowercase();
+    let matched_scheme = SUPPORTED_STREAM_SCHEMES
+        .iter()
+        .find(|scheme| lower.starts_with(*scheme))
+        .copied();
+
+    let Some(scheme) = matched_scheme else {
+        return Err(AppError::InvalidInput(
+            "Unsupported stream protocol. Use http://, https://, rtsp://, rtsps://, rtmp://, rtmps://, mms://, or udp://"
+                .to_string(),
+        ));
+    };
+
+    let remainder = &trimmed[scheme.len()..];
+    let authority = remainder.split(['/', '?', '#']).next().unwrap_or("");
+    if authority.is_empty() {
+        return Err(AppError::InvalidInput(
+            "Stream URL must include a valid host or address".to_string(),
+        ));
+    }
+
+    Ok(trimmed.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -105,5 +150,21 @@ mod tests {
         let parsed = validate_local_path_syntax(r"C:\Videos\demo.mp4", "filePath")
             .expect("valid absolute path should pass");
         assert_eq!(parsed, PathBuf::from(r"C:\Videos\demo.mp4"));
+    }
+
+    #[test]
+    fn validates_supported_network_stream_urls() {
+        assert!(is_network_url("https://example.com/live/stream.m3u8"));
+        assert!(is_network_url("RTSP://192.168.1.10:554/stream1"));
+        assert!(!is_network_url(r"C:\Videos\demo.mp4"));
+
+        assert_eq!(
+            validate_stream_url("https://example.com/video.mp4").unwrap(),
+            "https://example.com/video.mp4"
+        );
+        assert!(validate_stream_url("file:///C:/video.mp4").is_err());
+        assert!(validate_stream_url("javascript:alert(1)").is_err());
+        assert!(validate_stream_url("https://").is_err());
+        assert!(validate_stream_url("https://example.com/bad url").is_err());
     }
 }

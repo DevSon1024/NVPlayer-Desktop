@@ -1,3 +1,5 @@
+use serde::Serialize;
+use std::sync::Arc;
 use tauri::{AppHandle, Manager, State};
 
 use crate::app::state::AppState;
@@ -6,6 +8,14 @@ use crate::player::state::{
     CaptureFrameResult, MpvProofOfConceptResult, PlaybackStatus, PlayerServiceStatus,
     PlayerTracksSnapshot,
 };
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct YtdlpAvailability {
+    pub available: bool,
+    pub binary: Option<String>,
+    pub version: Option<String>,
+}
 
 fn parse_track_id_value(track_id: serde_json::Value) -> AppResult<String> {
     match track_id {
@@ -62,6 +72,66 @@ pub fn player_load_file(
 ) -> AppResult<PlaybackStatus> {
     state.require_active()?;
     state.player().load_media(&file_path)
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn player_load_network_stream(
+    state: State<'_, AppState>,
+    url: String,
+    title: Option<String>,
+    ytdl_format: Option<String>,
+    user_agent: Option<String>,
+    referrer: Option<String>,
+    http_header_fields: Option<Vec<String>>,
+) -> AppResult<PlaybackStatus> {
+    state.require_active()?;
+    let player = Arc::clone(state.player());
+    tauri::async_runtime::spawn_blocking(move || {
+        player.load_network_stream(
+            &url,
+            title.as_deref(),
+            ytdl_format.as_deref(),
+            user_agent.as_deref(),
+            referrer.as_deref(),
+            http_header_fields.as_deref(),
+        )
+    })
+    .await
+    .map_err(|err| AppError::Internal(format!("Stream load task failed: {err}")))?
+}
+
+#[tauri::command]
+pub async fn player_check_ytdlp_available() -> AppResult<YtdlpAvailability> {
+    tauri::async_runtime::spawn_blocking(|| {
+        for bin in ["yt-dlp", "youtube-dl"] {
+            let mut cmd = std::process::Command::new(bin);
+            cmd.arg("--version");
+            #[cfg(windows)]
+            {
+                use std::os::windows::process::CommandExt;
+                const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+                cmd.creation_flags(CREATE_NO_WINDOW);
+            }
+            if let Ok(output) = cmd.output() {
+                if output.status.success() {
+                    let ver = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                    return YtdlpAvailability {
+                        available: true,
+                        binary: Some(bin.to_string()),
+                        version: if ver.is_empty() { None } else { Some(ver) },
+                    };
+                }
+            }
+        }
+        YtdlpAvailability {
+            available: false,
+            binary: None,
+            version: None,
+        }
+    })
+    .await
+    .map_err(|err| AppError::Internal(format!("yt-dlp probe task failed: {err}")))
 }
 
 #[tauri::command]

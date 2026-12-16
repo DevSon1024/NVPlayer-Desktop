@@ -8,6 +8,7 @@ import {
   Settings,
   ShieldCheck,
   AlertCircle,
+  Globe,
 } from 'lucide-react';
 
 export type TabType = 'home' | 'player' | 'library' | 'playlists' | 'recent' | 'settings';
@@ -15,6 +16,7 @@ export type TabType = 'home' | 'player' | 'library' | 'playlists' | 'recent' | '
 interface NavbarProps {
   activeTab: TabType;
   onSelectTab: (tab: TabType) => void;
+  onOpenUrlModal?: () => void;
   isIsolated: boolean;
   isElectron: boolean;
 }
@@ -22,6 +24,7 @@ interface NavbarProps {
 export const Navbar: React.FC<NavbarProps> = React.memo(({
   activeTab,
   onSelectTab,
+  onOpenUrlModal,
   isIsolated,
   isElectron,
 }) => {
@@ -108,6 +111,21 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
         <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground px-3 pt-4 pb-1">
           System
         </span>
+
+        {onOpenUrlModal && (
+          <button
+            type="button"
+            className={getNavBtnClass(false)}
+            onClick={onOpenUrlModal}
+            title="Open Network Stream / URL (Ctrl+U)"
+          >
+            <div className="flex items-center gap-3">
+              {renderNavIcon(Globe, false)}
+              <span>Open URL</span>
+            </div>
+            <span className="text-[10px] font-mono text-muted-foreground/70">Ctrl+U</span>
+          </button>
+        )}
 
         <button
           type="button"

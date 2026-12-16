@@ -21,6 +21,8 @@ import {
   AddToPlaylistModal,
   AddFromLibraryModal,
 } from './components/modals/PlaylistModals';
+import { OpenUrlModal, detectStreamProtocol } from './components/modals/OpenUrlModal';
+import type { NetworkStreamOptions, RecentStreamEntry } from './services/desktop-types';
 
 import { useAppSettings } from './hooks/useAppSettings';
 import { useMediaLibrary } from './hooks/useMediaLibrary';
@@ -76,6 +78,7 @@ const MainApp: React.FC = () => {
     resumePrompt,
     setResumePrompt,
     openMediaWithResumeCheck,
+    openNetworkStream,
     handleResumePlayback,
     handleStartFromBeginning,
     handleOpenFile,
@@ -99,6 +102,53 @@ const MainApp: React.FC = () => {
   });
 
   const [modalDock, setModalDock] = useState<'right' | 'left'>('right');
+  const [isOpenUrlModalOpen, setIsOpenUrlModalOpen] = useState(false);
+  const [recentStreams, setRecentStreams] = useState<RecentStreamEntry[]>(() => {
+    try {
+      const saved = localStorage.getItem('nosved_recent_streams');
+      return saved ? (JSON.parse(saved) as RecentStreamEntry[]) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    desktopAPI
+      .getSettings()
+      .then((raw) => {
+        if (raw?.recentStreams) {
+          const parsed = JSON.parse(raw.recentStreams) as RecentStreamEntry[];
+          if (Array.isArray(parsed)) {
+            setRecentStreams(parsed.slice(0, 15));
+          }
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const persistRecentStreams = useCallback((next: RecentStreamEntry[]) => {
+    const trimmed = next.slice(0, 15);
+    setRecentStreams(trimmed);
+    try {
+      localStorage.setItem('nosved_recent_streams', JSON.stringify(trimmed));
+    } catch {}
+    desktopAPI.setSetting('recentStreams', JSON.stringify(trimmed)).catch(() => {});
+  }, []);
+
+  const handlePlayNetworkStream = useCallback(
+    async (url: string, options?: NetworkStreamOptions) => {
+      await openNetworkStream(url, options);
+      const proto = detectStreamProtocol(url);
+      const entry: RecentStreamEntry = {
+        url,
+        title: options?.title || undefined,
+        protocol: proto.badge,
+        lastPlayed: Date.now(),
+      };
+      persistRecentStreams([entry, ...recentStreams.filter((r) => r.url !== url)]);
+    },
+    [openNetworkStream, persistRecentStreams, recentStreams]
+  );
 
   const {
     isAppFullscreen,
@@ -121,6 +171,7 @@ const MainApp: React.FC = () => {
     playbackStatus,
     isScrubbing,
     isTrackModalOpen,
+    isExternalModalOpen: isOpenUrlModalOpen,
     modalDock,
     resumePrompt,
     hideControlsTimeoutMs: settings.hideControlsTimeoutMs,
@@ -362,6 +413,12 @@ const MainApp: React.FC = () => {
         return;
       }
 
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyU') {
+        e.preventDefault();
+        setIsOpenUrlModalOpen(true);
+        return;
+      }
+
       if (e.key === 'F11') {
         e.preventDefault();
         if (activeTab === 'player' || isPlayerFullscreen) {
@@ -583,6 +640,7 @@ const MainApp: React.FC = () => {
         <Navbar
           activeTab={activeTab}
           onSelectTab={handleNavigateTab}
+          onOpenUrlModal={() => setIsOpenUrlModalOpen(true)}
           isIsolated={isIsolated}
           isElectron={isDesktopBridge}
         />
@@ -641,6 +699,7 @@ const MainApp: React.FC = () => {
               showThumbnails={settings.showThumbnails}
               onOpenMedia={openMediaWithResumeCheck}
               onOpenFile={handleOpenFile}
+              onOpenUrl={() => setIsOpenUrlModalOpen(true)}
               onNavigateTab={handleNavigateTab}
               onMediaContextMenu={(e, item) => handleMediaContextMenu(e, item)}
             />
@@ -835,6 +894,17 @@ const MainApp: React.FC = () => {
             }}
             onClose={() => setIsAddFromLibraryOpen(false)}
             onSubmit={handleAddFromLibrary}
+          />
+
+          <OpenUrlModal
+            isOpen={isOpenUrlModalOpen}
+            onClose={() => setIsOpenUrlModalOpen(false)}
+            onPlayStream={handlePlayNetworkStream}
+            recentStreams={recentStreams}
+            onRemoveRecentStream={(targetUrl) =>
+              persistRecentStreams(recentStreams.filter((r) => r.url !== targetUrl))
+            }
+            onClearRecentStreams={() => persistRecentStreams([])}
           />
         </section>
 

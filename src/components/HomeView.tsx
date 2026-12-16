@@ -10,6 +10,7 @@ import {
   ChevronRight,
   Clock,
   MonitorPlay,
+  Globe,
 } from 'lucide-react';
 import type { MediaItem, Playlist } from '../types/electron';
 import { formatTime, formatBytes, formatDate } from '../utils/formatters';
@@ -24,6 +25,7 @@ interface HomeViewProps {
   showThumbnails?: boolean;
   onOpenMedia: (filePath: string, options?: OpenMediaOptions) => void;
   onOpenFile: () => void;
+  onOpenUrl?: () => void;
   onNavigateTab: (tab: TabType) => void;
   onMediaContextMenu?: (e: React.MouseEvent, item: MediaItem) => void;
 }
@@ -35,6 +37,7 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(({
   showThumbnails = true,
   onOpenMedia,
   onOpenFile,
+  onOpenUrl,
   onNavigateTab,
   onMediaContextMenu,
 }) => {
@@ -213,7 +216,7 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(({
       {/* Quick Navigation Shortcuts Grid */}
       <div className="flex flex-col gap-3">
         <h3 className="text-base font-semibold text-foreground tracking-tight">Quick Actions & Shortcuts</h3>
-        <div className="grid grid-cols-4 max-xl:grid-cols-2 max-sm:grid-cols-1 gap-3.5">
+        <div className="grid grid-cols-5 max-2xl:grid-cols-3 max-xl:grid-cols-2 max-sm:grid-cols-1 gap-3.5">
           <div
             className="rounded-xl p-4 bg-surface border border-border hover:border-primary/50 hover:bg-surface-elevated transition-all duration-200 cursor-pointer flex items-center gap-3.5 group shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-primary"
             onClick={onOpenFile}
@@ -230,6 +233,25 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(({
             </div>
             <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-surface-muted border border-border text-muted-foreground">Instant Play</span>
           </div>
+
+          {onOpenUrl && (
+            <div
+              className="rounded-xl p-4 bg-surface border border-border hover:border-primary/50 hover:bg-surface-elevated transition-all duration-200 cursor-pointer flex items-center gap-3.5 group shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              onClick={onOpenUrl}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => e.key === 'Enter' && onOpenUrl()}
+            >
+              <div className="w-11 h-11 rounded-xl bg-primary-container text-primary flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                <Globe size={22} />
+              </div>
+              <div className="flex flex-col min-w-0 flex-1">
+                <span className="text-sm font-semibold text-foreground truncate">Open Network URL</span>
+                <span className="text-xs text-muted-foreground truncate">HLS, DASH, RTSP &amp; yt-dlp</span>
+              </div>
+              <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-surface-muted border border-border text-muted-foreground">Ctrl+U</span>
+            </div>
+          )}
 
           <div
             className="rounded-xl p-4 bg-surface border border-border hover:border-primary/50 hover:bg-surface-elevated transition-all duration-200 cursor-pointer flex items-center gap-3.5 group shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-primary"

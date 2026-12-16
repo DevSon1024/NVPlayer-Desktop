@@ -220,6 +220,10 @@ impl MetadataService {
             .get_media_by_id(media_id)?
             .ok_or_else(|| AppError::InvalidInput(format!("Media ID {media_id} not found")))?;
 
+        if crate::app::paths::is_network_url(&media.file_path) {
+            return Ok(Some(media));
+        }
+
         let file_path = PathBuf::from(&media.file_path);
         if !file_path.is_file() {
             return Ok(Some(media));
@@ -309,6 +313,9 @@ impl MetadataService {
 
         for item in library {
             if item.is_missing {
+                continue;
+            }
+            if crate::app::paths::is_network_url(&item.file_path) {
                 continue;
             }
             let path = PathBuf::from(&item.file_path);

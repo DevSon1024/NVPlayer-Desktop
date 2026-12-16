@@ -1277,9 +1277,20 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
             {/* Tier 1: Balanced Timestamps + M3 Expressive Gapped Scrubber */}
             <div className="flex items-center gap-4 w-full">
               {/* Left Timestamp Pill */}
-              <span className="font-mono text-xs text-foreground bg-surface-muted px-3 py-1 rounded-full border border-border shrink-0">
-                {formatTime(currentPos)} / {formatTime(currentDuration)}
-              </span>
+              {Number.isFinite(currentDuration) && currentDuration > 0 ? (
+                <span className="font-mono text-xs text-foreground bg-surface-muted px-3 py-1 rounded-full border border-border shrink-0">
+                  {formatTime(currentPos)} / {formatTime(currentDuration)}
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 font-mono text-xs text-foreground bg-surface-muted px-3 py-1 rounded-full border border-border shrink-0">
+                  <span className="inline-flex items-center gap-1 text-[10px] font-bold text-red-400">
+                    <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
+                    LIVE
+                  </span>
+                  <span className="opacity-40">|</span>
+                  <span>{formatTime(currentPos)}</span>
+                </span>
+              )}
 
               {/* M3 Expressive Gapped Scrubber */}
               <div className="flex-1 min-w-[200px]">
@@ -1290,14 +1301,16 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
                   onSeek={(targetSec) => {
                     onCommitSeek(targetSec);
                   }}
-                  disabled={!playbackStatus.currentFile || !currentDuration}
+                  disabled={!playbackStatus.currentFile || !Number.isFinite(currentDuration) || currentDuration <= 0}
                 />
               </div>
 
               {/* Right Timestamp & Speed Pill Group */}
               <div className="flex items-center gap-2 shrink-0">
                 <span className="font-mono text-xs text-foreground bg-surface-muted px-3 py-1 rounded-full border border-border">
-                  -{formatTime(remainingSec)}
+                  {Number.isFinite(currentDuration) && currentDuration > 0
+                    ? `-${formatTime(remainingSec)}`
+                    : 'STREAM'}
                 </span>
                 <button
                   type="button"

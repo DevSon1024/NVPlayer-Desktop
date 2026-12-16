@@ -21,6 +21,8 @@ import type {
   CaptureFrameResult,
   VideoBounds,
   OverlaySyncState,
+  NetworkStreamOptions,
+  YtdlpAvailability,
 } from './desktop-types';
 import {
   onPlaybackStatus,
@@ -92,6 +94,24 @@ export const tauriDesktopAPI: DesktopAPI = {
 
   loadFile: async (filePath: string): Promise<PlaybackStatus> => {
     return invoke<PlaybackStatus>('player_load_file', { filePath });
+  },
+
+  loadNetworkStream: async (
+    url: string,
+    options?: NetworkStreamOptions
+  ): Promise<PlaybackStatus> => {
+    return invoke<PlaybackStatus>('player_load_network_stream', {
+      url,
+      title: options?.title ?? null,
+      ytdlFormat: options?.ytdlFormat ?? null,
+      userAgent: options?.userAgent ?? null,
+      referrer: options?.referrer ?? null,
+      httpHeaderFields: options?.httpHeaderFields ?? null,
+    });
+  },
+
+  checkYtdlpAvailable: async (): Promise<YtdlpAvailability> => {
+    return invoke<YtdlpAvailability>('player_check_ytdlp_available');
   },
 
   play: async (): Promise<PlaybackStatus> => {

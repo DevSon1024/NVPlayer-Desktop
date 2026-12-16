@@ -448,7 +448,92 @@ impl PlayerEngine {
             self.emit_status(&snap);
         }
 
-        let cmd_res = self.with_handle(|h| h.command(&["loadfile", &path_str, "replace"]));
+        let cmd_res = self.with_handle(|h| {
+            // Reset stream-only properties so custom headers/titles never leak into local playback.
+            let _ = h.set_property_string("user-agent", "");
+            let _ = h.set_property_string("referrer", "");
+            let _ = h.set_property_string("http-header-fields", "");
+            let _ = h.set_property_string("force-media-title", "");
+            h.command(&["loadfile", &path_str, "replace"])
+        });
+        if let Err(err) = cmd_res {
+            let err_snapshot = {
+                let mut st = self
+                    .playback_status
+                    .lock()
+                    .map_err(|_| AppError::Internal("PlaybackStatus mutex poisoned".to_string()))?;
+                st.media_state = MediaPlaybackState::Error;
+                st.error = Some(err.to_string());
+                st.clone()
+            };
+            self.emit_status(&err_snapshot);
+            return Err(err);
+        }
+
+        self.get_playback_status()
+    }
+
+    pub fn load_network_stream(
+        &self,
+        url: &str,
+        title: Option<&str>,
+        ytdl_format: Option<&str>,
+        user_agent: Option<&str>,
+        referrer: Option<&str>,
+        http_header_fields: Option<&[String]>,
+    ) -> AppResult<PlaybackStatus> {
+        let validated_url = crate::app::paths::validate_stream_url(url)?;
+        self.ensure_initialized()?;
+
+        {
+            let mut st = self
+                .playback_status
+                .lock()
+                .map_err(|_| AppError::Internal("PlaybackStatus mutex poisoned".to_string()))?;
+            st.current_file = Some(validated_url.clone());
+            st.media_state = MediaPlaybackState::Loading;
+            st.position = None;
+            st.duration = None;
+            st.error = None;
+        }
+        if let Ok(snap) = self.get_playback_status() {
+            self.emit_status(&snap);
+        }
+
+        let clean_title = title.map(str::trim).filter(|s| !s.is_empty()).unwrap_or("");
+        let clean_ytdl_fmt = ytdl_format
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("bestvideo+bestaudio/best");
+        let clean_ua = user_agent
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("");
+        let clean_ref = referrer
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("");
+        let clean_headers = http_header_fields
+            .map(|fields| {
+                fields
+                    .iter()
+                    .map(|f| f.trim())
+                    .filter(|f| !f.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(",")
+            })
+            .unwrap_or_default();
+
+        let cmd_res = self.with_handle(|h| {
+            let _ = h.set_property_string("ytdl", "yes");
+            let _ = h.set_property_string("ytdl-format", clean_ytdl_fmt);
+            let _ = h.set_property_string("force-media-title", clean_title);
+            let _ = h.set_property_string("user-agent", clean_ua);
+            let _ = h.set_property_string("referrer", clean_ref);
+            let _ = h.set_property_string("http-header-fields", &clean_headers);
+            h.command(&["loadfile", &validated_url, "replace"])
+        });
+
         if let Err(err) = cmd_res {
             let err_snapshot = {
                 let mut st = self

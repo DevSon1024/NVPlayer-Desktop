@@ -9,6 +9,7 @@ interface UseFullscreenProps {
   playbackStatus: PlaybackStatus;
   isScrubbing: boolean;
   isTrackModalOpen: boolean;
+  isExternalModalOpen?: boolean;
   modalDock?: 'right' | 'left';
   resumePrompt: ResumePromptState | null;
   hideControlsTimeoutMs?: number;
@@ -20,6 +21,7 @@ export function useFullscreen({
   playbackStatus,
   isScrubbing,
   isTrackModalOpen,
+  isExternalModalOpen = false,
   modalDock,
   resumePrompt,
   hideControlsTimeoutMs = 3000,
@@ -74,7 +76,8 @@ export function useFullscreen({
       playbackStatus.mediaState !== 'idle' &&
       playbackStatus.mediaState !== 'error' &&
       (activeTab === 'player' || isPlayerFullscreen) &&
-      (!isPlayerFullscreen || !resumePrompt)
+      (!isPlayerFullscreen || !resumePrompt) &&
+      !isExternalModalOpen
     );
 
     if (!shouldBeVisible || !videoViewportEl) {
@@ -108,6 +111,7 @@ export function useFullscreen({
     isPlayerFullscreen,
     videoViewportEl,
     isTrackModalOpen,
+    isExternalModalOpen,
     modalDock,
     resumePrompt,
   ]);
@@ -122,7 +126,7 @@ export function useFullscreen({
       return () => cancelAnimationFrame(raf2);
     });
     return () => cancelAnimationFrame(raf1);
-  }, [updateVideoBounds, isPlayerFullscreen, isAppFullscreen, showOverlay, activeTab, resumePrompt, isTrackModalOpen, modalDock]);
+  }, [updateVideoBounds, isPlayerFullscreen, isAppFullscreen, showOverlay, activeTab, resumePrompt, isTrackModalOpen, isExternalModalOpen, modalDock]);
 
   useEffect(() => {
     if (!videoViewportEl) {
