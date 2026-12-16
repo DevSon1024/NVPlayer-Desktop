@@ -13,8 +13,8 @@ Based on your **NVPlayer-Desktop** repository structure (Tauri v2 + Rust + React
 * [x] **Settings View:** Preferences panel (`SettingsView.tsx`) persisted via `useAppSettings.ts`.
 * [x] **Diagnostics / Debug View:** Diagnostics backend (`commands/diagnostics.rs`, `tauriDiagnostics.ts`).
 * [x] **Open Network Stream / URL Modal:** Input dialog for direct URLs (HLS, DASH, RTSP, HTTP) or `yt-dlp` streams.
-* [ ] **Media Info / Properties Modal:** Detailed codec, bitrate, HDR/color space, frame rate, and stream inspector.
-* [ ] **Global Search & Filter Overlay:** Instant search across library, folders, and playlists (`Ctrl+F` / `Cmd+F`).
+* [x] **Media Info / Properties Modal:** Detailed codec, bitrate, HDR/color space, frame rate, and stream inspector.
+* [x] **Global Search & Filter Overlay:** Instant search across library, folders, and playlists (`Ctrl+F` / `Cmd+F`).
 * [ ] **Keyboard Shortcuts Cheatsheet / Remapper:** View and customize desktop hotkeys inside Settings.
 
 

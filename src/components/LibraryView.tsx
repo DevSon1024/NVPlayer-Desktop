@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Library,
   FolderPlus,
@@ -7,6 +7,8 @@ import {
   LayoutGrid,
   List,
   Play,
+  Folder,
+  X,
 } from 'lucide-react';
 import type { MediaItem } from '../types/electron';
 import { formatTime, formatBytes, formatDate } from '../utils/formatters';
@@ -17,6 +19,8 @@ interface LibraryViewProps {
   libraryItems: MediaItem[];
   showThumbnails?: boolean;
   selectedMediaId?: string | null;
+  folderFilter?: string | null;
+  onClearFolderFilter?: () => void;
   onSelectMedia?: (item: MediaItem | null) => void;
   onImportFiles: () => void;
   onOpenMedia: (filePath: string) => void;
@@ -29,6 +33,8 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo(({
   libraryItems,
   showThumbnails = true,
   selectedMediaId = null,
+  folderFilter = null,
+  onClearFolderFilter,
   onSelectMedia,
   onImportFiles,
   onOpenMedia,
@@ -46,14 +52,24 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo(({
 
   const [visibleCount, setVisibleCount] = useState(48);
 
+  const filteredItems = useMemo(() => {
+    if (!folderFilter) return libraryItems;
+    const target = folderFilter.toLowerCase();
+    return libraryItems.filter((item) => {
+      const idx = Math.max(item.filePath.lastIndexOf('\\'), item.filePath.lastIndexOf('/'));
+      const dir = idx > 0 ? item.filePath.slice(0, idx).toLowerCase() : '';
+      return dir === target;
+    });
+  }, [libraryItems, folderFilter]);
+
   const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
     const el = e.currentTarget;
     if (el.scrollHeight - el.scrollTop - el.clientHeight < 400) {
-      setVisibleCount((prev) => Math.min(prev + 36, libraryItems.length));
+      setVisibleCount((prev) => Math.min(prev + 36, filteredItems.length));
     }
   };
 
-  const displayedItems = libraryItems.slice(0, visibleCount);
+  const displayedItems = filteredItems.slice(0, visibleCount);
 
   const handleSetViewMode = (mode: 'grid' | 'list') => {
     setViewMode(mode);
@@ -68,12 +84,34 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo(({
       className="flex-1 min-h-0 h-full overflow-y-auto p-7 flex flex-col gap-6 max-w-[1400px] mx-auto w-full select-none"
     >
       <div className="flex items-center justify-between pb-4 border-b border-border">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 flex-wrap">
           <Library size={22} className="text-primary" />
           <h2 className="text-xl font-bold text-foreground">Media Library</h2>
           <span className="text-xs px-2.5 py-0.5 rounded-full bg-primary-container text-on-primary-container font-medium">
-            {libraryItems.length} videos
+            {filteredItems.length} videos
           </span>
+          {folderFilter && (
+            <span
+              className="inline-flex items-center gap-1.5 text-xs px-2.5 py-0.5 rounded-full bg-surface-elevated border border-primary/40 text-foreground font-medium"
+              title={folderFilter}
+            >
+              <Folder size={12} className="text-primary shrink-0" />
+              <span className="max-w-[220px] truncate">
+                {folderFilter.slice(Math.max(folderFilter.lastIndexOf('\\'), folderFilter.lastIndexOf('/')) + 1) || folderFilter}
+              </span>
+              {onClearFolderFilter && (
+                <button
+                  type="button"
+                  onClick={onClearFolderFilter}
+                  className="p-0.5 rounded-full hover:bg-surface-muted text-muted-foreground hover:text-foreground border-none bg-transparent cursor-pointer"
+                  title="Clear folder filter"
+                  aria-label="Clear folder filter"
+                >
+                  <X size={12} />
+                </button>
+              )}
+            </span>
+          )}
         </div>
         <div className="flex items-center gap-3">
           {/* View Mode Toggle */}
@@ -118,7 +156,7 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo(({
         </div>
       </div>
 
-      {libraryItems.length === 0 ? (
+      {filteredItems.length === 0 ? (
         <div className="flex-1 flex flex-col items-center justify-center gap-4 text-center p-12 text-muted-foreground my-auto">
           <div className="w-16 h-16 rounded-2xl bg-surface-muted border border-border flex items-center justify-center text-primary/60">
             <Library size={36} />

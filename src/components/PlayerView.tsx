@@ -83,6 +83,7 @@ export interface PlayerViewProps {
   onUpdateSetting?: <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => Promise<void> | void;
   onPageContextMenu?: (e: React.MouseEvent) => void;
   onOpenMediaInfo?: () => void;
+  isExternalModalOpen?: boolean;
 }
 
 const SPEED_STEPS = [0.5, 1.0, 1.25, 1.5, 2.0];
@@ -130,6 +131,7 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
   onUpdateSetting,
   onPageContextMenu,
   onOpenMediaInfo,
+  isExternalModalOpen = false,
 }) => {
   const [tracks, setTracks] = useState<PlayerTracksSnapshot | null>(null);
   const [internalModalOpen, setInternalModalOpen] = useState(false);
@@ -436,14 +438,17 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
   // Keyboard navigation & playback shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (isExternalModalOpen) {
+        return;
+      }
       if (['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement)?.tagName)) {
         return;
       }
 
-      const isCtrlF = (e.ctrlKey || e.metaKey) && e.code === 'KeyF';
+      const isCtrlShiftF = (e.ctrlKey || e.metaKey) && e.shiftKey && e.code === 'KeyF';
 
-      // Toggle Frame Capture mode via Ctrl+F (or Cmd+F)
-      if (isCtrlF) {
+      // Toggle Frame Capture mode via Ctrl+Shift+F (or Cmd+Shift+F)
+      if (isCtrlShiftF) {
         e.preventDefault();
         e.stopPropagation();
         handleToggleFrameCapture();
@@ -634,6 +639,7 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
     playbackStatus.fps,
     isFullscreen,
     isTrackModalOpen,
+    isExternalModalOpen,
     activeTab,
     activePlaylist,
     onOpenFile,

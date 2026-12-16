@@ -23,6 +23,7 @@ import {
 } from './components/modals/PlaylistModals';
 import { OpenUrlModal, detectStreamProtocol } from './components/modals/OpenUrlModal';
 import { MediaInfoModal } from './components/modals/MediaInfoModal';
+import { GlobalSearchOverlay } from './components/modals/GlobalSearchOverlay';
 import type { MediaItem, NetworkStreamOptions, RecentStreamEntry } from './services/desktop-types';
 
 import { useAppSettings } from './hooks/useAppSettings';
@@ -105,6 +106,8 @@ const MainApp: React.FC = () => {
   const [modalDock, setModalDock] = useState<'right' | 'left'>('right');
   const [isOpenUrlModalOpen, setIsOpenUrlModalOpen] = useState(false);
   const [isMediaInfoModalOpen, setIsMediaInfoModalOpen] = useState(false);
+  const [isGlobalSearchOpen, setIsGlobalSearchOpen] = useState(false);
+  const [libraryFolderFilter, setLibraryFolderFilter] = useState<string | null>(null);
   const [selectedMediaItem, setSelectedMediaItem] = useState<MediaItem | null>(null);
   const [mediaInfoTarget, setMediaInfoTarget] = useState<MediaItem | null>(null);
 
@@ -179,7 +182,7 @@ const MainApp: React.FC = () => {
     playbackStatus,
     isScrubbing,
     isTrackModalOpen,
-    isExternalModalOpen: isOpenUrlModalOpen || isMediaInfoModalOpen,
+    isExternalModalOpen: isOpenUrlModalOpen || isMediaInfoModalOpen || isGlobalSearchOpen,
     modalDock,
     resumePrompt,
     hideControlsTimeoutMs: settings.hideControlsTimeoutMs,
@@ -384,6 +387,20 @@ const MainApp: React.FC = () => {
   // Global Keyboard Navigation
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyF') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (isPlayerFullscreen) {
+          handleExitPlayerFullscreen();
+        }
+        setIsGlobalSearchOpen(true);
+        return;
+      }
+
+      if (isGlobalSearchOpen) {
+        return;
+      }
+
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
         return;
       }
@@ -580,6 +597,7 @@ const MainApp: React.FC = () => {
     settings.seekStepSeconds,
     handleRefreshAll,
     selectedMediaItem,
+    isGlobalSearchOpen,
   ]);
 
   const isDesktopBridge = typeof window !== 'undefined' && typeof window.nosvedAPI !== 'undefined';
@@ -693,6 +711,7 @@ const MainApp: React.FC = () => {
           activeTab={activeTab}
           onSelectTab={handleNavigateTab}
           onOpenUrlModal={() => setIsOpenUrlModalOpen(true)}
+          onOpenGlobalSearch={() => setIsGlobalSearchOpen(true)}
           isIsolated={isIsolated}
           isElectron={isDesktopBridge}
         />
@@ -815,6 +834,7 @@ const MainApp: React.FC = () => {
                 setMediaInfoTarget(null);
                 setIsMediaInfoModalOpen(true);
               }}
+              isExternalModalOpen={isOpenUrlModalOpen || isMediaInfoModalOpen || isGlobalSearchOpen}
             />
           )}
 
@@ -824,6 +844,8 @@ const MainApp: React.FC = () => {
               libraryItems={libraryItems}
               showThumbnails={settings.showThumbnails}
               selectedMediaId={selectedMediaItem?.id ?? null}
+              folderFilter={libraryFolderFilter}
+              onClearFolderFilter={() => setLibraryFolderFilter(null)}
               onSelectMedia={setSelectedMediaItem}
               onImportFiles={handleImportFiles}
               onOpenMedia={openMediaWithResumeCheck}
@@ -982,6 +1004,23 @@ const MainApp: React.FC = () => {
             }}
             mediaItem={mediaInfoTarget}
             currentPlayingPath={playbackStatus.currentFile}
+          />
+
+          <GlobalSearchOverlay
+            isOpen={isGlobalSearchOpen}
+            onClose={() => setIsGlobalSearchOpen(false)}
+            libraryItems={libraryItems}
+            recentItems={recentItems}
+            playlists={playlists}
+            onPlayMedia={(item) => openMediaWithResumeCheck(item.filePath)}
+            onOpenFolder={(folderPath) => {
+              setLibraryFolderFilter(folderPath);
+              handleNavigateTab('library');
+            }}
+            onOpenPlaylist={(playlistId) => {
+              setSelectedPlaylistId(playlistId);
+              handleNavigateTab('playlists');
+            }}
           />
         </section>
 

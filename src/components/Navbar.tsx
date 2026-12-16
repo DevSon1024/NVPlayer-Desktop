@@ -9,6 +9,7 @@ import {
   ShieldCheck,
   AlertCircle,
   Globe,
+  Search,
 } from 'lucide-react';
 
 export type TabType = 'home' | 'player' | 'library' | 'playlists' | 'recent' | 'settings';
@@ -17,6 +18,7 @@ interface NavbarProps {
   activeTab: TabType;
   onSelectTab: (tab: TabType) => void;
   onOpenUrlModal?: () => void;
+  onOpenGlobalSearch?: () => void;
   isIsolated: boolean;
   isElectron: boolean;
 }
@@ -25,6 +27,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
   activeTab,
   onSelectTab,
   onOpenUrlModal,
+  onOpenGlobalSearch,
   isIsolated,
   isElectron,
 }) => {
@@ -56,6 +59,23 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
       </div>
 
       <nav className="flex flex-col gap-1 flex-1">
+        {onOpenGlobalSearch && (
+          <button
+            type="button"
+            onClick={onOpenGlobalSearch}
+            className="w-full flex items-center justify-between px-3 py-2 mb-2 rounded-xl text-xs bg-surface-muted/70 hover:bg-surface-elevated text-muted-foreground hover:text-foreground border border-border transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            title="Global Search (Ctrl+F)"
+          >
+            <span className="flex items-center gap-2.5 truncate">
+              <Search size={15} className="shrink-0 text-primary" />
+              <span>Search...</span>
+            </span>
+            <kbd className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface border border-border text-muted-foreground shrink-0">
+              Ctrl+F
+            </kbd>
+          </button>
+        )}
+
         <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground px-3 pt-2 pb-1">
           Media Workspaces
         </span>
