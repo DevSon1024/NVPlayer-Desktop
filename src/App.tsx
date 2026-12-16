@@ -13,7 +13,7 @@ import { FloatingIsland } from './components/FloatingIsland';
 import { LibraryView } from './components/LibraryView';
 import { PlaylistsView } from './components/PlaylistsView';
 import { RecentView } from './components/RecentView';
-import { SettingsView } from './components/SettingsView';
+import { SettingsView, SettingsSection } from './components/SettingsView';
 import {
   NewPlaylistModal,
   RenamePlaylistModal,
@@ -24,7 +24,13 @@ import {
 import { OpenUrlModal, detectStreamProtocol } from './components/modals/OpenUrlModal';
 import { MediaInfoModal } from './components/modals/MediaInfoModal';
 import { GlobalSearchOverlay } from './components/modals/GlobalSearchOverlay';
+import { ShortcutsCheatsheetModal } from './components/modals/ShortcutsCheatsheetModal';
 import type { MediaItem, NetworkStreamOptions, RecentStreamEntry } from './services/desktop-types';
+import {
+  isEditableTarget,
+  matchesShortcut,
+  resolveShortcuts,
+} from './utils/shortcuts';
 
 import { useAppSettings } from './hooks/useAppSettings';
 import { useMediaLibrary } from './hooks/useMediaLibrary';
@@ -32,8 +38,6 @@ import { usePlayerState } from './hooks/usePlayerState';
 import { useFullscreen } from './hooks/useFullscreen';
 import { usePlaylists } from './hooks/usePlaylists';
 import { useContextMenu } from './hooks/useContextMenu';
-
-const FULLSCREEN_SHORTCUT_KEY = 'KeyF';
 
 const MainApp: React.FC = () => {
   const [activeTab, setActiveTab] = useState<TabType>('home');
@@ -107,6 +111,9 @@ const MainApp: React.FC = () => {
   const [isOpenUrlModalOpen, setIsOpenUrlModalOpen] = useState(false);
   const [isMediaInfoModalOpen, setIsMediaInfoModalOpen] = useState(false);
   const [isGlobalSearchOpen, setIsGlobalSearchOpen] = useState(false);
+  const [isShortcutsModalOpen, setIsShortcutsModalOpen] = useState(false);
+  const [isRecordingShortcut, setIsRecordingShortcut] = useState(false);
+  const [settingsInitialSection, setSettingsInitialSection] = useState<SettingsSection | undefined>(undefined);
   const [libraryFolderFilter, setLibraryFolderFilter] = useState<string | null>(null);
   const [selectedMediaItem, setSelectedMediaItem] = useState<MediaItem | null>(null);
   const [mediaInfoTarget, setMediaInfoTarget] = useState<MediaItem | null>(null);
@@ -182,7 +189,8 @@ const MainApp: React.FC = () => {
     playbackStatus,
     isScrubbing,
     isTrackModalOpen,
-    isExternalModalOpen: isOpenUrlModalOpen || isMediaInfoModalOpen || isGlobalSearchOpen,
+    isExternalModalOpen:
+      isOpenUrlModalOpen || isMediaInfoModalOpen || isGlobalSearchOpen || isShortcutsModalOpen,
     modalDock,
     resumePrompt,
     hideControlsTimeoutMs: settings.hideControlsTimeoutMs,
@@ -386,8 +394,14 @@ const MainApp: React.FC = () => {
 
   // Global Keyboard Navigation
   useEffect(() => {
+    const shortcuts = resolveShortcuts(settings.shortcuts);
+
     const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyF') {
+      if (isRecordingShortcut) {
+        return;
+      }
+
+      if (matchesShortcut(e, shortcuts.globalSearch)) {
         e.preventDefault();
         e.stopPropagation();
         if (isPlayerFullscreen) {
@@ -397,11 +411,11 @@ const MainApp: React.FC = () => {
         return;
       }
 
-      if (isGlobalSearchOpen) {
+      if (isGlobalSearchOpen || isShortcutsModalOpen) {
         return;
       }
 
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
+      if (isEditableTarget(e.target)) {
         return;
       }
 
@@ -438,13 +452,26 @@ const MainApp: React.FC = () => {
         return;
       }
 
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyU') {
+      if (
+        matchesShortcut(e, shortcuts.shortcutsCheatsheet) ||
+        matchesShortcut(e, 'Ctrl+/')
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (isPlayerFullscreen) {
+          handleExitPlayerFullscreen();
+        }
+        setIsShortcutsModalOpen(true);
+        return;
+      }
+
+      if (matchesShortcut(e, shortcuts.openUrl)) {
         e.preventDefault();
         setIsOpenUrlModalOpen(true);
         return;
       }
 
-      if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.key === 'Enter') {
+      if (matchesShortcut(e, shortcuts.mediaInfoAlt)) {
         if (activeTab !== 'player' && selectedMediaItem) {
           e.preventDefault();
           e.stopPropagation();
@@ -464,7 +491,7 @@ const MainApp: React.FC = () => {
         }
       }
 
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyI') {
+      if (matchesShortcut(e, shortcuts.mediaInfo)) {
         if (activeTab === 'player' || Boolean(playbackStatus.currentFile && playbackStatus.mediaState !== 'idle')) {
           e.preventDefault();
           if (isPlayerFullscreen) {
@@ -476,19 +503,19 @@ const MainApp: React.FC = () => {
         }
       }
 
-      if (e.key === 'F11') {
+      if (matchesShortcut(e, shortcuts.appFullscreen)) {
         e.preventDefault();
         if (activeTab === 'player' || isPlayerFullscreen) {
           triggerPlayerFullscreenToggle();
         } else {
           handleToggleAppFullscreen();
         }
-      } else if (e.code === FULLSCREEN_SHORTCUT_KEY && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {
-        if (activeTab === 'player' || isPlayerFullscreen || Boolean(playbackStatus.currentFile && playbackStatus.mediaState !== 'idle')) {
+      } else if (matchesShortcut(e, shortcuts.playerFullscreen)) {
+        if (activeTab !== 'player' && !isPlayerFullscreen && Boolean(playbackStatus.currentFile && playbackStatus.mediaState !== 'idle')) {
           e.preventDefault();
           triggerPlayerFullscreenToggle();
         }
-      } else if (e.key === 'Backspace') {
+      } else if (matchesShortcut(e, shortcuts.navigateBack)) {
         if (activeTab === 'player') {
           e.preventDefault();
           if (resumePrompt) {
@@ -516,19 +543,22 @@ const MainApp: React.FC = () => {
           e.preventDefault();
           setSelectedMediaItem(null);
         }
-      } else if (e.code === 'Space' || e.code === 'KeyK') {
+      } else if (
+        matchesShortcut(e, shortcuts.playPause) ||
+        matchesShortcut(e, shortcuts.playPauseAlt)
+      ) {
         if (activeTab !== 'player' && !isPlayerFullscreen && playbackStatus.currentFile) {
           e.preventDefault();
           handleTogglePlayPause();
         }
-      } else if (e.code === 'KeyJ') {
+      } else if (matchesShortcut(e, shortcuts.seekBackwardLong)) {
         if (activeTab !== 'player' && !isPlayerFullscreen && playbackStatus.currentFile && playbackStatus.position !== null) {
           e.preventDefault();
           const step = settings.seekStepSeconds || 10;
           const newPos = Math.max(0, playbackStatus.position - step);
           window.nosvedAPI?.seek(newPos).then(setPlaybackStatus).catch(console.error);
         }
-      } else if (e.code === 'KeyL') {
+      } else if (matchesShortcut(e, shortcuts.seekForwardLong)) {
         if (activeTab !== 'player' && !isPlayerFullscreen && playbackStatus.currentFile && playbackStatus.position !== null) {
           e.preventDefault();
           const step = settings.seekStepSeconds || 10;
@@ -536,7 +566,7 @@ const MainApp: React.FC = () => {
           const newPos = Math.min(max, playbackStatus.position + step);
           window.nosvedAPI?.seek(newPos).then(setPlaybackStatus).catch(console.error);
         }
-      } else if (e.code === 'ArrowLeft') {
+      } else if (matchesShortcut(e, shortcuts.seekBackward)) {
         const inMediaNav = e.target instanceof Element && Boolean(e.target.closest('[data-media-nav-item]'));
         if (!inMediaNav && activeTab !== 'player' && !isPlayerFullscreen && playbackStatus.currentFile && playbackStatus.position !== null) {
           e.preventDefault();
@@ -544,7 +574,7 @@ const MainApp: React.FC = () => {
           const newPos = Math.max(0, playbackStatus.position - step);
           window.nosvedAPI?.seek(newPos).then(setPlaybackStatus).catch(console.error);
         }
-      } else if (e.code === 'ArrowRight') {
+      } else if (matchesShortcut(e, shortcuts.seekForward)) {
         const inMediaNav = e.target instanceof Element && Boolean(e.target.closest('[data-media-nav-item]'));
         if (!inMediaNav && activeTab !== 'player' && !isPlayerFullscreen && playbackStatus.currentFile && playbackStatus.position !== null) {
           e.preventDefault();
@@ -553,21 +583,21 @@ const MainApp: React.FC = () => {
           const newPos = Math.min(max, playbackStatus.position + step);
           window.nosvedAPI?.seek(newPos).then(setPlaybackStatus).catch(console.error);
         }
-      } else if (e.code === 'ArrowUp') {
+      } else if (matchesShortcut(e, shortcuts.volumeUp)) {
         const inMediaNav = e.target instanceof Element && Boolean(e.target.closest('[data-media-nav-item]'));
         if (!inMediaNav && activeTab !== 'player' && !isPlayerFullscreen) {
           e.preventDefault();
           const newVol = Math.min(100, Math.round(playbackStatus.volume + 5));
           window.nosvedAPI?.setVolume(newVol).then(setPlaybackStatus).catch(console.error);
         }
-      } else if (e.code === 'ArrowDown') {
+      } else if (matchesShortcut(e, shortcuts.volumeDown)) {
         const inMediaNav = e.target instanceof Element && Boolean(e.target.closest('[data-media-nav-item]'));
         if (!inMediaNav && activeTab !== 'player' && !isPlayerFullscreen) {
           e.preventDefault();
           const newVol = Math.max(0, Math.round(playbackStatus.volume - 5));
           window.nosvedAPI?.setVolume(newVol).then(setPlaybackStatus).catch(console.error);
         }
-      } else if (e.key === 'm' || e.key === 'M') {
+      } else if (matchesShortcut(e, shortcuts.mute)) {
         if (activeTab !== 'player' && !isPlayerFullscreen) {
           e.preventDefault();
           handleToggleMute();
@@ -595,9 +625,12 @@ const MainApp: React.FC = () => {
     setPlaybackStatus,
     resetInactivityTimer,
     settings.seekStepSeconds,
+    settings.shortcuts,
     handleRefreshAll,
     selectedMediaItem,
     isGlobalSearchOpen,
+    isShortcutsModalOpen,
+    isRecordingShortcut,
   ]);
 
   const isDesktopBridge = typeof window !== 'undefined' && typeof window.nosvedAPI !== 'undefined';
@@ -834,7 +867,12 @@ const MainApp: React.FC = () => {
                 setMediaInfoTarget(null);
                 setIsMediaInfoModalOpen(true);
               }}
-              isExternalModalOpen={isOpenUrlModalOpen || isMediaInfoModalOpen || isGlobalSearchOpen}
+              isExternalModalOpen={
+                isOpenUrlModalOpen ||
+                isMediaInfoModalOpen ||
+                isGlobalSearchOpen ||
+                isShortcutsModalOpen
+              }
             />
           )}
 
@@ -933,6 +971,8 @@ const MainApp: React.FC = () => {
               systemAccentColor={systemAccentColor}
               onClearThumbnailCache={handleClearThumbnailCache}
               tauriDiagnostics={tauriDiagnostics}
+              initialSection={settingsInitialSection}
+              onShortcutRecordingChange={setIsRecordingShortcut}
               tauriPing={tauriPing}
               onTestTauriPing={handleTauriPingTest}
             />
@@ -1020,6 +1060,16 @@ const MainApp: React.FC = () => {
             onOpenPlaylist={(playlistId) => {
               setSelectedPlaylistId(playlistId);
               handleNavigateTab('playlists');
+            }}
+          />
+
+          <ShortcutsCheatsheetModal
+            isOpen={isShortcutsModalOpen}
+            onClose={() => setIsShortcutsModalOpen(false)}
+            shortcuts={settings.shortcuts}
+            onOpenSettingsShortcuts={() => {
+              setSettingsInitialSection('shortcuts');
+              handleNavigateTab('settings');
             }}
           />
         </section>

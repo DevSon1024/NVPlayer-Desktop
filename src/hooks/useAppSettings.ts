@@ -163,7 +163,9 @@ export function useAppSettings() {
       ) {
         syncNativeTitleBar(next.themeMode, next.isAmoledTheme);
       }
-      await desktopAPI.setSetting(String(key), String(value)).catch(console.error);
+      const serialized =
+        typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value);
+      await desktopAPI.setSetting(String(key), serialized).catch(console.error);
     },
     [settings, systemAccentColor, syncNativeTitleBar]
   );

@@ -22,7 +22,9 @@ import {
   AlertTriangle,
   RefreshCw,
   Loader2,
+  Keyboard,
 } from 'lucide-react';
+import { ShortcutsSettingsPanel } from './settings/ShortcutsSettingsPanel';
 import type { PlaybackStatus } from '../types/electron';
 import type { TauriPingResponse, TauriRuntimeDiagnostics } from '../utils/tauriDiagnostics';
 import {
@@ -47,9 +49,18 @@ interface SettingsViewProps {
   tauriDiagnostics?: TauriRuntimeDiagnostics | null;
   tauriPing?: TauriPingResponse | null;
   onTestTauriPing?: () => Promise<TauriPingResponse | null>;
+  initialSection?: SettingsSection;
+  onShortcutRecordingChange?: (recording: boolean) => void;
 }
 
-type SettingsSection = 'appearance' | 'player' | 'engine' | 'subtitles' | 'backup' | 'diagnostics';
+export type SettingsSection =
+  | 'appearance'
+  | 'player'
+  | 'shortcuts'
+  | 'engine'
+  | 'subtitles'
+  | 'backup'
+  | 'diagnostics';
 
 interface ToggleRowProps {
   label: string;
@@ -102,8 +113,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   tauriDiagnostics,
   tauriPing,
   onTestTauriPing,
+  initialSection,
+  onShortcutRecordingChange,
 }) => {
-  const [activeSection, setActiveSection] = useState<SettingsSection>('appearance');
+  const [activeSection, setActiveSection] = useState<SettingsSection>(initialSection || 'appearance');
+
+  useEffect(() => {
+    if (initialSection) {
+      setActiveSection(initialSection);
+    }
+  }, [initialSection]);
   const [feedbackMessage, setFeedbackMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [isResetConfirmOpen, setIsResetConfirmOpen] = useState(false);
   const [isClearingCache, setIsClearingCache] = useState(false);
@@ -204,6 +223,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           >
             <PlaySquare size={18} />
             <span>Player & Controls</span>
+          </button>
+
+          <button
+            type="button"
+            className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition cursor-pointer border-none text-left w-full ${
+              activeSection === 'shortcuts'
+                ? 'bg-primary-container text-on-primary-container font-semibold shadow-sm'
+                : 'bg-transparent text-muted-foreground hover:bg-surface-elevated hover:text-foreground'
+            }`}
+            onClick={() => setActiveSection('shortcuts')}
+          >
+            <Keyboard size={18} />
+            <span>Keyboard Shortcuts</span>
           </button>
 
           <button
@@ -1166,6 +1198,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
           </div>
         )}
+        {activeSection === 'shortcuts' && (
+          <ShortcutsSettingsPanel
+            shortcuts={settings.shortcuts}
+            onUpdateShortcuts={(next) => onUpdateSetting('shortcuts', next)}
+            onRecordingChange={onShortcutRecordingChange}
+          />
+        )}
+
       </main>
     </div>
   );

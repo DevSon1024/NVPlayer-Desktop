@@ -1,3 +1,5 @@
+import type { ShortcutActionId } from '../utils/shortcuts';
+
 export type ThemeMode = 'dark' | 'light' | 'system';
 
 export type AccentPalette =
@@ -197,6 +199,9 @@ export interface AppSettings {
   // Library & Storage
   autoExtractThumbnails: boolean;
   historyLimit: number;
+
+  // Keyboard Shortcuts
+  shortcuts: Partial<Record<ShortcutActionId, string>>;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -232,7 +237,26 @@ export const DEFAULT_SETTINGS: AppSettings = {
 
   autoExtractThumbnails: true,
   historyLimit: 50,
+
+  shortcuts: {},
 };
+
+function parseShortcutsFromRaw(rawVal: string | undefined): Partial<Record<ShortcutActionId, string>> {
+  if (!rawVal) return {};
+  try {
+    const parsed = JSON.parse(rawVal) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const clean: Partial<Record<ShortcutActionId, string>> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (typeof v === 'string') {
+        clean[k as ShortcutActionId] = v;
+      }
+    }
+    return clean;
+  } catch {
+    return {};
+  }
+}
 
 export function parseSettingsFromRaw(raw: Record<string, string>): AppSettings {
   return {
@@ -273,13 +297,14 @@ export function parseSettingsFromRaw(raw: Record<string, string>): AppSettings {
     autoExtractThumbnails:
       raw.autoExtractThumbnails !== undefined ? raw.autoExtractThumbnails === 'true' : DEFAULT_SETTINGS.autoExtractThumbnails,
     historyLimit: raw.historyLimit ? Number(raw.historyLimit) : DEFAULT_SETTINGS.historyLimit,
+    shortcuts: parseShortcutsFromRaw(raw.shortcuts),
   };
 }
 
 export function serializeSettingsToRaw(settings: AppSettings): Record<string, string> {
   const result: Record<string, string> = {};
   for (const [key, value] of Object.entries(settings)) {
-    result[key] = String(value);
+    result[key] = typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value);
   }
   return result;
 }

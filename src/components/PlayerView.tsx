@@ -22,6 +22,11 @@ import {
 import type { PlaybackStatus, PlaylistItem, PlayerTracksSnapshot } from '../types/electron';
 import type { AppSettings } from '../types/settings';
 import { formatTime } from '../utils/formatters';
+import {
+  isEditableTarget,
+  matchesShortcut,
+  resolveShortcuts,
+} from '../utils/shortcuts';
 import { M3GappedScrubber } from './M3GappedScrubber';
 import { FrameCaptureModal } from './FrameCaptureModal';
 import { AudioSubtitleModal, TrackModalTab } from './modals/AudioSubtitleModal';
@@ -437,26 +442,24 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
 
   // Keyboard navigation & playback shortcuts
   useEffect(() => {
+    const shortcuts = resolveShortcuts(settings?.shortcuts);
+
     const handleKeyDown = (e: KeyboardEvent) => {
       if (isExternalModalOpen) {
         return;
       }
-      if (['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement)?.tagName)) {
+      if (isEditableTarget(e.target)) {
         return;
       }
 
-      const isCtrlShiftF = (e.ctrlKey || e.metaKey) && e.shiftKey && e.code === 'KeyF';
-
-      // Toggle Frame Capture mode via Ctrl+Shift+F (or Cmd+Shift+F)
-      if (isCtrlShiftF) {
+      if (matchesShortcut(e, shortcuts.frameCapture)) {
         e.preventDefault();
         e.stopPropagation();
         handleToggleFrameCapture();
         return;
       }
 
-      // Standard Cinema Fullscreen Toggle via 'F' (without Ctrl/Meta/Shift/Alt)
-      if (e.code === 'KeyF' && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {
+      if (matchesShortcut(e, shortcuts.playerFullscreen)) {
         e.preventDefault();
         e.stopPropagation();
         onTriggerFullscreenToggle();
@@ -488,7 +491,10 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
         return;
       }
 
-      if (e.code === 'Space' || e.code === 'KeyK') {
+      if (
+        matchesShortcut(e, shortcuts.playPause) ||
+        matchesShortcut(e, shortcuts.playPauseAlt)
+      ) {
         e.preventDefault();
         e.stopPropagation();
         onTogglePlayPause();
@@ -498,7 +504,7 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
         return;
       }
 
-      if (e.code === 'KeyJ') {
+      if (matchesShortcut(e, shortcuts.seekBackwardLong)) {
         e.preventDefault();
         e.stopPropagation();
         if (playbackStatus.position !== null) {
@@ -509,7 +515,7 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
         return;
       }
 
-      if (e.code === 'KeyL') {
+      if (matchesShortcut(e, shortcuts.seekForwardLong)) {
         e.preventDefault();
         e.stopPropagation();
         if (playbackStatus.position !== null) {
@@ -521,7 +527,7 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
         return;
       }
 
-      if (e.code === 'ArrowLeft') {
+      if (matchesShortcut(e, shortcuts.seekBackward)) {
         e.preventDefault();
         e.stopPropagation();
         if (playbackStatus.position !== null) {
@@ -532,7 +538,7 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
         return;
       }
 
-      if (e.code === 'ArrowRight') {
+      if (matchesShortcut(e, shortcuts.seekForward)) {
         e.preventDefault();
         e.stopPropagation();
         if (playbackStatus.position !== null) {
@@ -544,7 +550,7 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
         return;
       }
 
-      if (e.code === 'ArrowUp') {
+      if (matchesShortcut(e, shortcuts.volumeUp)) {
         e.preventDefault();
         e.stopPropagation();
         const newVol = Math.min(100, Math.round(playbackStatus.volume + 5));
@@ -555,7 +561,7 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
         return;
       }
 
-      if (e.code === 'ArrowDown') {
+      if (matchesShortcut(e, shortcuts.volumeDown)) {
         e.preventDefault();
         e.stopPropagation();
         const newVol = Math.max(0, Math.round(playbackStatus.volume - 5));
@@ -566,7 +572,7 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
         return;
       }
 
-      if (e.code === 'KeyM') {
+      if (matchesShortcut(e, shortcuts.mute)) {
         e.preventDefault();
         e.stopPropagation();
         onToggleMute();
@@ -577,7 +583,7 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
         return;
       }
 
-      if (e.code === 'KeyA') {
+      if (matchesShortcut(e, shortcuts.audioTracks)) {
         e.preventDefault();
         e.stopPropagation();
         if (isTrackModalOpen && activeTab === 'audio') {
@@ -590,7 +596,7 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
         return;
       }
 
-      if (e.code === 'KeyS') {
+      if (matchesShortcut(e, shortcuts.subtitleTracks)) {
         e.preventDefault();
         e.stopPropagation();
         if (isTrackModalOpen && activeTab === 'subtitles') {
@@ -603,21 +609,21 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
         return;
       }
 
-      if (e.code === 'KeyO') {
+      if (matchesShortcut(e, shortcuts.openFile)) {
         e.preventDefault();
         e.stopPropagation();
         onOpenFile();
         return;
       }
 
-      if (e.code === 'KeyN' && activePlaylist) {
+      if (matchesShortcut(e, shortcuts.nextTrack) && activePlaylist) {
         e.preventDefault();
         e.stopPropagation();
         onPlayNextPlaylistItem();
         return;
       }
 
-      if (e.code === 'KeyP' && activePlaylist) {
+      if (matchesShortcut(e, shortcuts.prevTrack) && activePlaylist) {
         e.preventDefault();
         e.stopPropagation();
         onPlayPrevPlaylistItem();
@@ -626,8 +632,9 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
     };
 
     window.addEventListener('keydown', handleKeyDown);
-  return () => window.removeEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
   }, [
+    settings?.shortcuts,
     isFrameCaptureOpen,
     handleToggleFrameCapture,
     playbackStatus.paused,
