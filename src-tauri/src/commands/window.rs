@@ -30,6 +30,10 @@ pub fn apply_fullscreen_state(
 
     win.set_fullscreen(fullscreen)
         .map_err(|err| AppError::Internal(format!("Failed to set fullscreen: {err}")))?;
+    crate::windows::overlay_window::set_main_fullscreen_zorder(app, fullscreen);
+    if fullscreen {
+        let _ = win.set_focus();
+    }
 
     let updated = state.windows().set_fullscreen(fullscreen)?;
     state.diagnostics().record(
@@ -273,6 +277,22 @@ pub fn overlay_sync_state(
                     let _ = crate::windows::overlay_window::hide_overlay(&app);
                 }
             }
+        }
+        if is_player_fs {
+            let show_overlay = state
+                .get("showOverlay")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(true);
+            let _ =
+                crate::windows::overlay_window::set_overlay_ignore_mouse(&app, !show_overlay, None);
+        }
+        if is_player_fs {
+            let show_overlay = state
+                .get("showOverlay")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(true);
+            let _ =
+                crate::windows::overlay_window::set_overlay_ignore_mouse(&app, !show_overlay, None);
         }
     }
     let _ = app.emit("overlay:state-update", state);

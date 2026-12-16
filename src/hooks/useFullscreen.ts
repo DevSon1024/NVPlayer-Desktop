@@ -221,6 +221,8 @@ export function useFullscreen({
         clearTimeout(inactivityTimerRef.current);
         inactivityTimerRef.current = null;
       }
+      isInteractingWithControlsRef.current = false;
+      isControlsFocusedRef.current = false;
       setShowOverlay(true);
     }
     return () => {

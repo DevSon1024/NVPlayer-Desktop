@@ -118,23 +118,19 @@ export const FullscreenIslandOverlay: React.FC = () => {
 
   const handleControlsMouseLeave = useCallback(() => {
     if (window.nosvedAPI) {
-      window.nosvedAPI.setOverlayIgnoreMouse(true, true).catch(console.error);
       window.nosvedAPI.notifyOverlayInteraction(false).catch(console.error);
     }
   }, []);
 
   const handleControlsFocus = useCallback(() => {
-    if (window.nosvedAPI) {
-      window.nosvedAPI.setOverlayIgnoreMouse(false).catch(console.error);
-      window.nosvedAPI.notifyOverlayInteraction(true).catch(console.error);
+    if (window.nosvedAPI?.sendOverlayActivity) {
+      window.nosvedAPI.sendOverlayActivity().catch(console.error);
     }
   }, []);
 
   const handleControlsBlur = useCallback(() => {
-    if (window.nosvedAPI) {
-      window.nosvedAPI.setOverlayIgnoreMouse(true, true).catch(console.error);
-      window.nosvedAPI.notifyOverlayInteraction(false).catch(console.error);
-    }
+    // Focus inside a WS_EX_NOACTIVATE overlay does not blur when clicking outside;
+    // keep interaction lock strictly tied to pointer hover (onMouseEnter / onMouseLeave).
   }, []);
 
   const handleCycleSpeed = useCallback(() => {
