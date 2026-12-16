@@ -10,11 +10,14 @@ pub const OVERLAY_LOGICAL_HEIGHT: f64 = 310.0;
 mod win32 {
     use super::*;
     use windows_sys::Win32::Foundation::HWND;
+    use windows_sys::Win32::Graphics::Gdi::{
+        GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST,
+    };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, ShowWindow, GWLP_HWNDPARENT,
-        GWL_EXSTYLE, HWND_NOTOPMOST, HWND_TOPMOST, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
-        SWP_NOSIZE, SW_HIDE, SW_SHOWNOACTIVATE, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
-        WS_EX_TRANSPARENT,
+        GetWindowLongPtrW, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow,
+        GWLP_HWNDPARENT, GWL_EXSTYLE, HWND_NOTOPMOST, HWND_TOPMOST, SWP_FRAMECHANGED,
+        SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SW_HIDE, SW_SHOWNOACTIVATE,
+        WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT,
     };
 
     #[repr(C)]
@@ -106,22 +109,45 @@ mod win32 {
     pub fn set_main_fullscreen_zorder(window: &WebviewWindow, fullscreen: bool) {
         if let Ok(hwnd_val) = window.hwnd() {
             let hwnd = hwnd_val.0 as HWND;
-            // SAFETY: Updates main window topmost band and ITaskbarList2 fullscreen state.
+            // SAFETY: Updates main window monitor bounds, topmost band, and ITaskbarList2 fullscreen state.
             unsafe {
-                let insert_after = if fullscreen {
-                    HWND_TOPMOST
+                if fullscreen {
+                    let hmon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+                    let mut mi: MONITORINFO = std::mem::zeroed();
+                    mi.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
+                    if !hmon.is_null() && GetMonitorInfoW(hmon, &mut mi) != 0 {
+                        SetWindowPos(
+                            hwnd,
+                            HWND_TOPMOST,
+                            mi.rcMonitor.left,
+                            mi.rcMonitor.top,
+                            mi.rcMonitor.right - mi.rcMonitor.left,
+                            mi.rcMonitor.bottom - mi.rcMonitor.top,
+                            SWP_FRAMECHANGED | SWP_SHOWWINDOW,
+                        );
+                    } else {
+                        SetWindowPos(
+                            hwnd,
+                            HWND_TOPMOST,
+                            0,
+                            0,
+                            0,
+                            0,
+                            SWP_NOMOVE | SWP_NOSIZE | SWP_FRAMECHANGED,
+                        );
+                    }
+                    let _ = SetForegroundWindow(hwnd);
                 } else {
-                    HWND_NOTOPMOST
-                };
-                SetWindowPos(
-                    hwnd,
-                    insert_after,
-                    0,
-                    0,
-                    0,
-                    0,
-                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
-                );
+                    SetWindowPos(
+                        hwnd,
+                        HWND_NOTOPMOST,
+                        0,
+                        0,
+                        0,
+                        0,
+                        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+                    );
+                }
             }
             mark_fullscreen_window(hwnd, fullscreen);
         }

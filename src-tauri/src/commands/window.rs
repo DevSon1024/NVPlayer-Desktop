@@ -106,7 +106,10 @@ pub fn window_set_fullscreen(
 #[tauri::command]
 pub fn window_toggle_fullscreen(app: AppHandle, state: State<'_, AppState>) -> AppResult<bool> {
     state.require_active()?;
-    let current = state.windows().is_fullscreen()?;
+    let current = app
+        .get_webview_window("main")
+        .and_then(|w| w.is_fullscreen().ok())
+        .unwrap_or_else(|| state.windows().is_fullscreen().unwrap_or(false));
     apply_fullscreen_state(&app, &state, !current)
 }
 

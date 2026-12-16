@@ -202,6 +202,12 @@ export interface AppSettings {
 
   // Keyboard Shortcuts
   shortcuts: Partial<Record<ShortcutActionId, string>>;
+
+  // Layout Preferences
+  sidebarWidth: number;
+  sidebarCollapsed: boolean;
+  settingsSidebarWidth: number;
+  settingsSidebarCollapsed: boolean;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -239,7 +245,19 @@ export const DEFAULT_SETTINGS: AppSettings = {
   historyLimit: 50,
 
   shortcuts: {},
+
+  sidebarWidth: 260,
+  sidebarCollapsed: false,
+  settingsSidebarWidth: 250,
+  settingsSidebarCollapsed: false,
 };
+
+function parseClampedWidth(rawVal: string | undefined, fallback: number, min: number, max: number): number {
+  if (!rawVal) return fallback;
+  const n = Number(rawVal);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.round(Math.min(max, Math.max(min, n)));
+}
 
 function parseShortcutsFromRaw(rawVal: string | undefined): Partial<Record<ShortcutActionId, string>> {
   if (!rawVal) return {};
@@ -298,6 +316,10 @@ export function parseSettingsFromRaw(raw: Record<string, string>): AppSettings {
       raw.autoExtractThumbnails !== undefined ? raw.autoExtractThumbnails === 'true' : DEFAULT_SETTINGS.autoExtractThumbnails,
     historyLimit: raw.historyLimit ? Number(raw.historyLimit) : DEFAULT_SETTINGS.historyLimit,
     shortcuts: parseShortcutsFromRaw(raw.shortcuts),
+    sidebarWidth: parseClampedWidth(raw.sidebarWidth, DEFAULT_SETTINGS.sidebarWidth, 72, 360),
+    sidebarCollapsed: raw.sidebarCollapsed === 'true',
+    settingsSidebarWidth: parseClampedWidth(raw.settingsSidebarWidth, DEFAULT_SETTINGS.settingsSidebarWidth, 68, 360),
+    settingsSidebarCollapsed: raw.settingsSidebarCollapsed === 'true',
   };
 }
 

@@ -25,6 +25,7 @@ export type ShortcutActionId =
   | 'subtitleTracks'
   | 'playerFullscreen'
   | 'appFullscreen'
+  | 'toggleSidebar'
   | 'navigateBack'
   | 'globalSearch'
   | 'openUrl'
@@ -192,6 +193,14 @@ export const SHORTCUT_METADATA: ShortcutMetadata[] = [
     description: 'Toggle application window fullscreen',
     category: 'Window & View',
     defaultCombo: 'F11',
+    scope: 'global',
+  },
+  {
+    id: 'toggleSidebar',
+    label: 'Toggle Sidebar',
+    description: 'Collapse or expand the navigation sidebar',
+    category: 'Window & View',
+    defaultCombo: 'Ctrl+B',
     scope: 'global',
   },
   {

@@ -143,31 +143,44 @@ export function useAppSettings() {
 
   const handleUpdateSetting = useCallback(
     async <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => {
-      const next = { ...settings, [key]: value };
-      setSettings(next);
-      applyThemeToDom(
-        next.themeMode,
-        next.accentPalette,
-        next.highContrast,
-        next.compactUi,
-        next.dynamicColor,
-        systemAccentColor,
-        next.isAmoledTheme
-      );
-      if (
-        key === 'themeMode' ||
-        key === 'isAmoledTheme' ||
-        key === 'accentPalette' ||
-        key === 'highContrast' ||
-        key === 'dynamicColor'
-      ) {
-        syncNativeTitleBar(next.themeMode, next.isAmoledTheme);
-      }
+      setSettings((prev) => {
+        const next = { ...prev, [key]: value };
+        applyThemeToDom(
+          next.themeMode,
+          next.accentPalette,
+          next.highContrast,
+          next.compactUi,
+          next.dynamicColor,
+          systemAccentColor,
+          next.isAmoledTheme
+        );
+        if (
+          key === 'themeMode' ||
+          key === 'isAmoledTheme' ||
+          key === 'accentPalette' ||
+          key === 'highContrast' ||
+          key === 'dynamicColor'
+        ) {
+          syncNativeTitleBar(next.themeMode, next.isAmoledTheme);
+        }
+        return next;
+      });
       const serialized =
         typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value);
       await desktopAPI.setSetting(String(key), serialized).catch(console.error);
     },
-    [settings, systemAccentColor, syncNativeTitleBar]
+    [systemAccentColor, syncNativeTitleBar]
+  );
+
+  const handleUpdateSettingsBatch = useCallback(
+    async (patch: Partial<AppSettings>) => {
+      setSettings((prev) => ({ ...prev, ...patch }));
+      for (const [k, v] of Object.entries(patch)) {
+        const serialized = typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v);
+        await desktopAPI.setSetting(k, serialized).catch(console.error);
+      }
+    },
+    []
   );
 
   const handleResetSettings = useCallback(async () => {
@@ -247,6 +260,7 @@ export function useAppSettings() {
     tauriPing,
     handleTauriPingTest,
     handleUpdateSetting,
+    handleUpdateSettingsBatch,
     handleResetSettings,
     handleClearThumbnailCache,
     handleExportSettings,

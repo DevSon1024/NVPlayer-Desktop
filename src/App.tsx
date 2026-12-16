@@ -27,6 +27,7 @@ import { GlobalSearchOverlay } from './components/modals/GlobalSearchOverlay';
 import { ShortcutsCheatsheetModal } from './components/modals/ShortcutsCheatsheetModal';
 import type { MediaItem, NetworkStreamOptions, RecentStreamEntry } from './services/desktop-types';
 import {
+  formatShortcutForDisplay,
   isEditableTarget,
   matchesShortcut,
   resolveShortcuts,
@@ -59,6 +60,7 @@ const MainApp: React.FC = () => {
     tauriPing,
     handleTauriPingTest,
     handleUpdateSetting,
+    handleUpdateSettingsBatch,
     handleResetSettings,
     handleClearThumbnailCache,
     handleExportSettings,
@@ -510,6 +512,12 @@ const MainApp: React.FC = () => {
         } else {
           handleToggleAppFullscreen();
         }
+      } else if (matchesShortcut(e, shortcuts.toggleSidebar)) {
+        if (!isPlayerFullscreen && activeTab !== 'player') {
+          e.preventDefault();
+          e.stopPropagation();
+          handleUpdateSetting('sidebarCollapsed', !settings.sidebarCollapsed);
+        }
       } else if (matchesShortcut(e, shortcuts.playerFullscreen)) {
         if (activeTab !== 'player' && !isPlayerFullscreen && Boolean(playbackStatus.currentFile && playbackStatus.mediaState !== 'idle')) {
           e.preventDefault();
@@ -626,6 +634,8 @@ const MainApp: React.FC = () => {
     resetInactivityTimer,
     settings.seekStepSeconds,
     settings.shortcuts,
+    settings.sidebarCollapsed,
+    handleUpdateSetting,
     handleRefreshAll,
     selectedMediaItem,
     isGlobalSearchOpen,
@@ -747,11 +757,20 @@ const MainApp: React.FC = () => {
           onOpenGlobalSearch={() => setIsGlobalSearchOpen(true)}
           isIsolated={isIsolated}
           isElectron={isDesktopBridge}
+          sidebarWidth={settings.sidebarWidth}
+          sidebarCollapsed={settings.sidebarCollapsed}
+          toggleShortcutDisplay={formatShortcutForDisplay(
+            resolveShortcuts(settings.shortcuts).toggleSidebar
+          )}
+          onToggleCollapse={() =>
+            handleUpdateSetting('sidebarCollapsed', !settings.sidebarCollapsed)
+          }
+          onCommitSidebarLayout={(patch) => handleUpdateSettingsBatch(patch)}
         />
       )}
 
       {/* Main Viewport Content */}
-      <main className={`flex-1 flex flex-col h-full overflow-hidden bg-background main-viewport ${isFullscreenMode ? 'player-fullscreen-mode bg-black border-none' : ''}`}>
+      <main className={`flex-1 min-w-0 flex flex-col h-full overflow-hidden bg-background main-viewport ${isFullscreenMode ? 'player-fullscreen-mode bg-black border-none' : ''}`}>
         {/* Viewport Top Header: Only shown on Now Playing screen; hidden on all dashboard workspaces */}
         {!isFullscreenMode && activeTab === 'player' && (
           <header className="flex items-center justify-between border-b border-border bg-surface/85 backdrop-blur-xl sticky top-0 z-10 viewport-header h-12 min-h-12 px-5 transition-all text-foreground">
@@ -961,6 +980,7 @@ const MainApp: React.FC = () => {
             <SettingsView
               settings={settings}
               onUpdateSetting={handleUpdateSetting}
+              onUpdateSettingsBatch={handleUpdateSettingsBatch}
               onResetSettings={handleResetSettings}
               onExportSettings={handleExportSettings}
               onImportSettings={handleImportSettings}

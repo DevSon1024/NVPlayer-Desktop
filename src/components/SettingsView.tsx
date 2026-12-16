@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Palette,
   PlaySquare,
@@ -23,8 +23,12 @@ import {
   RefreshCw,
   Loader2,
   Keyboard,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from 'lucide-react';
 import { ShortcutsSettingsPanel } from './settings/ShortcutsSettingsPanel';
+import { useResizablePane } from '../hooks/useResizablePane';
+import { ResizeHandle } from './ResizeHandle';
 import type { PlaybackStatus } from '../types/electron';
 import type { TauriPingResponse, TauriRuntimeDiagnostics } from '../utils/tauriDiagnostics';
 import {
@@ -37,6 +41,7 @@ import {
 interface SettingsViewProps {
   settings: AppSettings;
   onUpdateSetting: <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => void;
+  onUpdateSettingsBatch?: (patch: Partial<AppSettings>) => void;
   onResetSettings: () => void;
   onExportSettings: () => Promise<void>;
   onImportSettings: () => Promise<void>;
@@ -101,6 +106,7 @@ const SettingToggleRow: React.FC<ToggleRowProps> = ({ label, desc, checked, onCh
 export const SettingsView: React.FC<SettingsViewProps> = ({
   settings,
   onUpdateSetting,
+  onUpdateSettingsBatch,
   onResetSettings,
   onExportSettings,
   onImportSettings,
@@ -128,6 +134,74 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [isClearingCache, setIsClearingCache] = useState(false);
   const [isGeneratingThumbnails, setIsGeneratingThumbnails] = useState(false);
   const [thumbnailPendingCount, setThumbnailPendingCount] = useState(0);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  const SETTINGS_MINI_RAIL_WIDTH = 68;
+  const SETTINGS_DEFAULT_WIDTH = 250;
+  const SETTINGS_COMPACT_THRESHOLD = 124;
+  const SETTINGS_SNAP_COLLAPSE = 96;
+
+  const isSubCollapsed = Boolean(settings.settingsSidebarCollapsed);
+  const effectiveSubPersisted = isSubCollapsed
+    ? SETTINGS_MINI_RAIL_WIDTH
+    : Math.max(SETTINGS_COMPACT_THRESHOLD, settings.settingsSidebarWidth || SETTINGS_DEFAULT_WIDTH);
+
+  const commitSubSidebarLayout = (patch: Partial<AppSettings>) => {
+    if (onUpdateSettingsBatch) {
+      onUpdateSettingsBatch(patch);
+    } else {
+      for (const [k, v] of Object.entries(patch)) {
+        onUpdateSetting(k as keyof AppSettings, v as AppSettings[keyof AppSettings]);
+      }
+    }
+  };
+
+  const {
+    width: subSidebarWidth,
+    minWidth: subSidebarMinWidth,
+    maxWidth: subSidebarMaxWidth,
+    isDragging: isSubSidebarDragging,
+    handlePointerDown: handleSubSidebarPointerDown,
+    stepWidth: stepSubSidebarWidth,
+  } = useResizablePane({
+    persistedWidth: effectiveSubPersisted,
+    defaultWidth: SETTINGS_DEFAULT_WIDTH,
+    minWidth: SETTINGS_MINI_RAIL_WIDTH,
+    maxWidth: 360,
+    minRemainingWidth: 360,
+    getContainerWidth: () => containerRef.current?.clientWidth ?? window.innerWidth - 260,
+    onCommitWidth: (finalWidth) => {
+      if (
+        finalWidth <= SETTINGS_SNAP_COLLAPSE ||
+        (isSubCollapsed && finalWidth < SETTINGS_COMPACT_THRESHOLD)
+      ) {
+        commitSubSidebarLayout({ settingsSidebarCollapsed: true });
+      } else {
+        commitSubSidebarLayout({
+          settingsSidebarCollapsed: false,
+          settingsSidebarWidth: Math.max(SETTINGS_COMPACT_THRESHOLD, finalWidth),
+        });
+      }
+    },
+  });
+
+  const isSubCompact = subSidebarWidth < SETTINGS_COMPACT_THRESHOLD;
+
+  const handleResetSubSidebar = () => {
+    commitSubSidebarLayout({
+      settingsSidebarCollapsed: false,
+      settingsSidebarWidth: SETTINGS_DEFAULT_WIDTH,
+    });
+  };
+
+  const getSubNavBtnClass = (isActive: boolean) =>
+    `flex items-center ${
+      isSubCompact ? 'justify-center px-2' : 'gap-3 px-3.5'
+    } py-2.5 rounded-xl text-sm font-medium transition cursor-pointer border-none text-left w-full overflow-hidden ${
+      isActive
+        ? 'bg-primary-container text-on-primary-container font-semibold shadow-sm'
+        : 'bg-transparent text-muted-foreground hover:bg-surface-elevated hover:text-foreground'
+    }`;
 
   useEffect(() => {
     if (!window.nosvedAPI?.onThumbnailStatus) return;
@@ -188,112 +262,136 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   };
 
   return (
-    <div className="flex-1 min-h-0 flex h-full w-full overflow-hidden bg-background select-none">
+    <div ref={containerRef} className="flex-1 min-h-0 min-w-0 flex h-full w-full overflow-hidden bg-background select-none">
       {/* Settings Navigation Sidebar */}
-      <aside className="w-[250px] min-w-[250px] bg-surface border-r border-border flex flex-col p-6 gap-5 overflow-y-auto shrink-0">
-        <div className="flex flex-col gap-1 px-2">
-          <h2 className="text-xl font-bold text-foreground tracking-tight">Preferences</h2>
-          <span className="text-[11px] font-semibold text-primary tracking-wider uppercase">
-            Persistent Configuration
-          </span>
+      <aside
+        style={{ width: `${subSidebarWidth}px`, minWidth: `${subSidebarWidth}px` }}
+        data-resizing={isSubSidebarDragging ? 'true' : undefined}
+        className={`relative bg-surface border-r border-border flex flex-col ${
+          isSubCompact ? 'px-2.5 py-6 items-center' : 'p-6'
+        } gap-5 overflow-y-auto overflow-x-hidden shrink-0 sidebar-width-transition`}
+      >
+        <div
+          className={`flex items-center ${
+            isSubCompact ? 'justify-center px-0' : 'justify-between gap-2 px-1'
+          } w-full min-w-0`}
+        >
+          {!isSubCompact && (
+            <div className="flex flex-col gap-1 min-w-0">
+              <h2 className="text-xl font-bold text-foreground tracking-tight truncate whitespace-nowrap">Preferences</h2>
+              <span className="text-[11px] font-semibold text-primary tracking-wider uppercase truncate whitespace-nowrap">
+                Persistent Configuration
+              </span>
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={() =>
+              commitSubSidebarLayout({ settingsSidebarCollapsed: !isSubCollapsed })
+            }
+            aria-expanded={!isSubCollapsed}
+            aria-controls="settings-sub-nav"
+            aria-label={isSubCollapsed ? 'Expand preferences sidebar' : 'Collapse preferences sidebar'}
+            title={isSubCollapsed ? 'Expand preferences sidebar' : 'Collapse preferences sidebar'}
+            className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-surface-elevated border border-transparent hover:border-border transition-colors cursor-pointer bg-transparent shrink-0 outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            {isSubCollapsed || isSubCompact ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+          </button>
         </div>
 
-        <nav className="flex flex-col gap-1.5">
+        <nav id="settings-sub-nav" className="flex flex-col gap-1.5 w-full min-w-0">
           <button
             type="button"
-            className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition cursor-pointer border-none text-left w-full ${
-              activeSection === 'appearance'
-                ? 'bg-primary-container text-on-primary-container font-semibold shadow-sm'
-                : 'bg-transparent text-muted-foreground hover:bg-surface-elevated hover:text-foreground'
-            }`}
+            className={getSubNavBtnClass(activeSection === 'appearance')}
             onClick={() => setActiveSection('appearance')}
+            title="Appearance & Themes"
+            aria-label="Appearance & Themes"
           >
-            <Palette size={18} />
-            <span>Appearance & Themes</span>
+            <Palette size={18} className="shrink-0" />
+            {!isSubCompact && <span className="truncate whitespace-nowrap">Appearance &amp; Themes</span>}
           </button>
 
           <button
             type="button"
-            className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition cursor-pointer border-none text-left w-full ${
-              activeSection === 'player'
-                ? 'bg-primary-container text-on-primary-container font-semibold shadow-sm'
-                : 'bg-transparent text-muted-foreground hover:bg-surface-elevated hover:text-foreground'
-            }`}
+            className={getSubNavBtnClass(activeSection === 'player')}
             onClick={() => setActiveSection('player')}
+            title="Player & Controls"
+            aria-label="Player & Controls"
           >
-            <PlaySquare size={18} />
-            <span>Player & Controls</span>
+            <PlaySquare size={18} className="shrink-0" />
+            {!isSubCompact && <span className="truncate whitespace-nowrap">Player &amp; Controls</span>}
           </button>
 
           <button
             type="button"
-            className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition cursor-pointer border-none text-left w-full ${
-              activeSection === 'shortcuts'
-                ? 'bg-primary-container text-on-primary-container font-semibold shadow-sm'
-                : 'bg-transparent text-muted-foreground hover:bg-surface-elevated hover:text-foreground'
-            }`}
+            className={getSubNavBtnClass(activeSection === 'shortcuts')}
             onClick={() => setActiveSection('shortcuts')}
+            title="Keyboard Shortcuts"
+            aria-label="Keyboard Shortcuts"
           >
-            <Keyboard size={18} />
-            <span>Keyboard Shortcuts</span>
+            <Keyboard size={18} className="shrink-0" />
+            {!isSubCompact && <span className="truncate whitespace-nowrap">Keyboard Shortcuts</span>}
           </button>
 
           <button
             type="button"
-            className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition cursor-pointer border-none text-left w-full ${
-              activeSection === 'engine'
-                ? 'bg-primary-container text-on-primary-container font-semibold shadow-sm'
-                : 'bg-transparent text-muted-foreground hover:bg-surface-elevated hover:text-foreground'
-            }`}
+            className={getSubNavBtnClass(activeSection === 'engine')}
             onClick={() => setActiveSection('engine')}
+            title="libmpv Engine & HWDEC"
+            aria-label="libmpv Engine & HWDEC"
           >
-            <Cpu size={18} />
-            <span>libmpv Engine & HWDEC</span>
+            <Cpu size={18} className="shrink-0" />
+            {!isSubCompact && <span className="truncate whitespace-nowrap">libmpv Engine &amp; HWDEC</span>}
           </button>
 
           <button
             type="button"
-            className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition cursor-pointer border-none text-left w-full ${
-              activeSection === 'subtitles'
-                ? 'bg-primary-container text-on-primary-container font-semibold shadow-sm'
-                : 'bg-transparent text-muted-foreground hover:bg-surface-elevated hover:text-foreground'
-            }`}
+            className={getSubNavBtnClass(activeSection === 'subtitles')}
             onClick={() => setActiveSection('subtitles')}
+            title="Subtitles & Audio"
+            aria-label="Subtitles & Audio"
           >
-            <Subtitles size={18} />
-            <span>Subtitles & Audio</span>
+            <Subtitles size={18} className="shrink-0" />
+            {!isSubCompact && <span className="truncate whitespace-nowrap">Subtitles &amp; Audio</span>}
           </button>
 
           <button
             type="button"
-            className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition cursor-pointer border-none text-left w-full ${
-              activeSection === 'backup'
-                ? 'bg-primary-container text-on-primary-container font-semibold shadow-sm'
-                : 'bg-transparent text-muted-foreground hover:bg-surface-elevated hover:text-foreground'
-            }`}
+            className={getSubNavBtnClass(activeSection === 'backup')}
             onClick={() => setActiveSection('backup')}
+            title="Backup & Sync"
+            aria-label="Backup & Sync"
           >
-            <Download size={18} />
-            <span>Backup & Sync</span>
+            <Download size={18} className="shrink-0" />
+            {!isSubCompact && <span className="truncate whitespace-nowrap">Backup &amp; Sync</span>}
           </button>
 
           <button
             type="button"
-            className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition cursor-pointer border-none text-left w-full ${
-              activeSection === 'diagnostics'
-                ? 'bg-primary-container text-on-primary-container font-semibold shadow-sm'
-                : 'bg-transparent text-muted-foreground hover:bg-surface-elevated hover:text-foreground'
-            }`}
+            className={getSubNavBtnClass(activeSection === 'diagnostics')}
             onClick={() => setActiveSection('diagnostics')}
+            title="System Diagnostics"
+            aria-label="System Diagnostics"
           >
-            <ShieldCheck size={18} />
-            <span>System Diagnostics</span>
+            <ShieldCheck size={18} className="shrink-0" />
+            {!isSubCompact && <span className="truncate whitespace-nowrap">System Diagnostics</span>}
           </button>
         </nav>
+
+        <ResizeHandle
+          width={subSidebarWidth}
+          minWidth={subSidebarMinWidth}
+          maxWidth={subSidebarMaxWidth}
+          isDragging={isSubSidebarDragging}
+          ariaLabel="Resize settings sidebar"
+          onPointerDown={handleSubSidebarPointerDown}
+          onReset={handleResetSubSidebar}
+          onStep={stepSubSidebarWidth}
+        />
       </aside>
 
       {/* Settings Content Area */}
-      <main className="flex-1 min-h-0 overflow-y-auto px-10 py-8 pb-24 flex flex-col gap-6 relative">
+      <main className="flex-1 min-w-0 min-h-0 overflow-y-auto px-10 py-8 pb-24 flex flex-col gap-6 relative">
         {feedbackMessage && (
           <div
             className={`flex items-center gap-2.5 px-4 py-3 rounded-xl text-sm font-medium max-w-[860px] animate-fadeIn ${
