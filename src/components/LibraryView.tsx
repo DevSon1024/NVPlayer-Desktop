@@ -11,10 +11,13 @@ import {
 import type { MediaItem } from '../types/electron';
 import { formatTime, formatBytes, formatDate } from '../utils/formatters';
 import { VideoThumbnail } from './VideoThumbnail';
+import { handleMediaGridKeyDown } from '../utils/mediaNavigation';
 
 interface LibraryViewProps {
   libraryItems: MediaItem[];
   showThumbnails?: boolean;
+  selectedMediaId?: string | null;
+  onSelectMedia?: (item: MediaItem | null) => void;
   onImportFiles: () => void;
   onOpenMedia: (filePath: string) => void;
   onRemoveMedia: (id: string, e: React.MouseEvent) => void;
@@ -25,6 +28,8 @@ interface LibraryViewProps {
 export const LibraryView: React.FC<LibraryViewProps> = React.memo(({
   libraryItems,
   showThumbnails = true,
+  selectedMediaId = null,
+  onSelectMedia,
   onImportFiles,
   onOpenMedia,
   onRemoveMedia,
@@ -130,15 +135,37 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo(({
           </button>
         </div>
       ) : viewMode === 'grid' ? (
-        <div className="grid grid-cols-4 max-2xl:grid-cols-3 max-lg:grid-cols-2 max-sm:grid-cols-1 gap-4">
-          {displayedItems.map((item) => (
+        <div
+          data-media-nav-container
+          className="grid grid-cols-4 max-2xl:grid-cols-3 max-lg:grid-cols-2 max-sm:grid-cols-1 gap-4"
+        >
+          {displayedItems.map((item, idx) => {
+            const isSelected = selectedMediaId === item.id;
+            return (
             <div
               key={item.id}
-              className={`rounded-xl overflow-hidden bg-surface border border-border hover:border-primary/50 hover:shadow-md transition-all duration-200 cursor-pointer group flex flex-col ${
-                item.isMissing ? 'opacity-50' : ''
-              }`}
-              onClick={() => !item.isMissing && onOpenMedia(item.filePath)}
-              onContextMenu={(e) => onMediaContextMenu?.(e, item)}
+              data-media-nav-item
+              tabIndex={0}
+              className={`rounded-xl overflow-hidden bg-surface border hover:border-primary/50 hover:shadow-md transition-all duration-200 cursor-pointer group flex flex-col outline-none ${
+                isSelected
+                  ? 'border-primary ring-2 ring-primary bg-primary-container/15 shadow-md'
+                  : 'border-border'
+              } ${item.isMissing ? 'opacity-50' : ''}`}
+              onClick={() => onSelectMedia?.(item)}
+              onDoubleClick={() => !item.isMissing && onOpenMedia(item.filePath)}
+              onKeyDown={(e) =>
+                handleMediaGridKeyDown(
+                  e,
+                  displayedItems,
+                  idx,
+                  (next) => onSelectMedia?.(next),
+                  (target) => onOpenMedia(target.filePath)
+                )
+              }
+              onContextMenu={(e) => {
+                onSelectMedia?.(item);
+                onMediaContextMenu?.(e, item);
+              }}
             >
               <div className="aspect-video w-full relative bg-surface-dim overflow-hidden flex items-center justify-center">
                 <VideoThumbnail
@@ -227,19 +254,39 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo(({
                 </button>
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       ) : (
         /* List Mode View */
-        <div className="flex flex-col gap-2.5">
-          {displayedItems.map((item) => (
+        <div data-media-nav-container className="flex flex-col gap-2.5">
+          {displayedItems.map((item, idx) => {
+            const isSelected = selectedMediaId === item.id;
+            return (
             <div
               key={item.id}
-              className={`rounded-xl p-3 bg-surface border border-border hover:border-primary/50 hover:bg-surface-elevated transition-all duration-200 cursor-pointer flex items-center gap-4 group ${
-                item.isMissing ? 'opacity-50' : ''
-              }`}
-              onClick={() => !item.isMissing && onOpenMedia(item.filePath)}
-              onContextMenu={(e) => onMediaContextMenu?.(e, item)}
+              data-media-nav-item
+              tabIndex={0}
+              className={`rounded-xl p-3 bg-surface border hover:border-primary/50 hover:bg-surface-elevated transition-all duration-200 cursor-pointer flex items-center gap-4 group outline-none ${
+                isSelected
+                  ? 'border-primary ring-2 ring-primary bg-primary-container/15'
+                  : 'border-border'
+              } ${item.isMissing ? 'opacity-50' : ''}`}
+              onClick={() => onSelectMedia?.(item)}
+              onDoubleClick={() => !item.isMissing && onOpenMedia(item.filePath)}
+              onKeyDown={(e) =>
+                handleMediaGridKeyDown(
+                  e,
+                  displayedItems,
+                  idx,
+                  (next) => onSelectMedia?.(next),
+                  (target) => onOpenMedia(target.filePath)
+                )
+              }
+              onContextMenu={(e) => {
+                onSelectMedia?.(item);
+                onMediaContextMenu?.(e, item);
+              }}
             >
               <div className="w-24 sm:w-28 aspect-video rounded-lg overflow-hidden shrink-0 group-hover:scale-105 transition-transform relative bg-surface-dim flex items-center justify-center">
                 <VideoThumbnail
@@ -319,7 +366,8 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo(({
                 </button>
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

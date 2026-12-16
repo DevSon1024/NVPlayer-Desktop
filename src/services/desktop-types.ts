@@ -34,6 +34,80 @@ export interface PlayerTracksSnapshot {
   subtitlesVisible: boolean;
 }
 
+export interface MediaTrackDetail {
+  id: number;
+  type: string;
+  title: string | null;
+  lang: string | null;
+  codec: string | null;
+  selected: boolean;
+  isDefault: boolean;
+  forced: boolean;
+  external: boolean;
+  demuxW: number | null;
+  demuxH: number | null;
+  demuxFps: number | null;
+  demuxChannels: string | null;
+  demuxSamplerate: number | null;
+}
+
+export interface MediaInfoGeneral {
+  filename: string | null;
+  path: string | null;
+  fileFormat: string | null;
+  fileSize: number | null;
+  duration: number | null;
+  isNetworkStream: boolean;
+  demuxerCacheDuration: number | null;
+}
+
+export interface MediaInfoVideo {
+  codec: string | null;
+  codecName: string | null;
+  width: number | null;
+  height: number | null;
+  displayWidth: number | null;
+  displayHeight: number | null;
+  aspect: number | null;
+  containerFps: number | null;
+  estimatedFps: number | null;
+  bitrate: number | null;
+  hwdecCurrent: string | null;
+  droppedFrames: number | null;
+  decoderDroppedFrames: number | null;
+}
+
+export interface MediaInfoColor {
+  pixelFormat: string | null;
+  hwPixelFormat: string | null;
+  primaries: string | null;
+  gamma: string | null;
+  colormatrix: string | null;
+  colorlevels: string | null;
+  sigPeak: number | null;
+  light: string | null;
+  hdrFormat: string | null;
+}
+
+export interface MediaInfoAudio {
+  codec: string | null;
+  codecName: string | null;
+  bitrate: number | null;
+  sampleRate: number | null;
+  channels: string | null;
+  channelCount: number | null;
+  sampleFormat: string | null;
+}
+
+export interface MediaInfo {
+  loaded: boolean;
+  general: MediaInfoGeneral;
+  video: MediaInfoVideo;
+  color: MediaInfoColor;
+  audio: MediaInfoAudio;
+  tracks: MediaTrackDetail[];
+}
+
 export interface MediaItem {
   id: string;
   filePath: string;
@@ -235,8 +309,9 @@ export interface DesktopAPI {
   setSpeed: (speed: number) => Promise<PlaybackStatus>;
   showItemInFolder: (filePath: string) => Promise<void>;
 
-  // Tracks
+  // Tracks & Media Info
   getTracks: () => Promise<PlayerTracksSnapshot>;
+  getMediaInfo: () => Promise<MediaInfo>;
   setAudioTrack: (trackId: number | string) => Promise<PlayerTracksSnapshot>;
   setSubtitleTrack: (trackId: number | string) => Promise<PlayerTracksSnapshot>;
   setSubtitlesVisible: (visible: boolean) => Promise<PlayerTracksSnapshot>;

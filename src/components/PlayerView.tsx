@@ -17,6 +17,7 @@ import {
   Headphones,
   Subtitles,
   Camera,
+  Info,
 } from 'lucide-react';
 import type { PlaybackStatus, PlaylistItem, PlayerTracksSnapshot } from '../types/electron';
 import type { AppSettings } from '../types/settings';
@@ -81,6 +82,7 @@ export interface PlayerViewProps {
   settings?: AppSettings;
   onUpdateSetting?: <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => Promise<void> | void;
   onPageContextMenu?: (e: React.MouseEvent) => void;
+  onOpenMediaInfo?: () => void;
 }
 
 const SPEED_STEPS = [0.5, 1.0, 1.25, 1.5, 2.0];
@@ -127,6 +129,7 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
   settings,
   onUpdateSetting,
   onPageContextMenu,
+  onOpenMediaInfo,
 }) => {
   const [tracks, setTracks] = useState<PlayerTracksSnapshot | null>(null);
   const [internalModalOpen, setInternalModalOpen] = useState(false);
@@ -847,6 +850,10 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
             id: 'capture',
             label: 'Capture Frame...',
           },
+          {
+            id: 'media-info',
+            label: 'Media Info / Properties...\tCtrl+I',
+          },
           { id: 'sep-2', label: '', separator: true },
           {
             id: 'fullscreen',
@@ -888,6 +895,8 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
           onTriggerFullscreenToggle();
         }
         setIsFrameCaptureOpen(true);
+      } else if (selected === 'media-info') {
+        onOpenMediaInfo?.();
       } else if (selected === 'fullscreen') {
         onTriggerFullscreenToggle();
       } else if (selected === 'open-file') {
@@ -916,6 +925,7 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
       onTriggerFullscreenToggle,
       fetchTracks,
       setModalOpen,
+      onOpenMediaInfo,
       onOpenFile,
       onNavigateBack,
     ]
@@ -1514,6 +1524,21 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
                     <span className="text-[10px]">SUB</span>
                   )}
                 </button>
+
+                {onOpenMediaInfo && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onOpenMediaInfo();
+                    }}
+                    className="p-1.5 rounded-full text-xs font-semibold flex items-center justify-center transition cursor-pointer border bg-surface-muted hover:bg-surface text-foreground border-border"
+                    title="Media Info / Properties (Ctrl+I)"
+                    aria-label="Media Info"
+                  >
+                    <Info size={14} />
+                  </button>
+                )}
 
                 {/* Fullscreen Toggle */}
                 <button

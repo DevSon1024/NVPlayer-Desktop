@@ -17,12 +17,15 @@ import { formatTime, formatBytes, formatDate } from '../utils/formatters';
 import type { TabType } from './Navbar';
 import type { OpenMediaOptions } from '../hooks/usePlayerState';
 import { VideoThumbnail } from './VideoThumbnail';
+import { handleMediaGridKeyDown } from '../utils/mediaNavigation';
 
 interface HomeViewProps {
   recentItems: MediaItem[];
   libraryItems: MediaItem[];
   playlists: Playlist[];
   showThumbnails?: boolean;
+  selectedMediaId?: string | null;
+  onSelectMedia?: (item: MediaItem | null) => void;
   onOpenMedia: (filePath: string, options?: OpenMediaOptions) => void;
   onOpenFile: () => void;
   onOpenUrl?: () => void;
@@ -35,6 +38,8 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(({
   libraryItems,
   playlists,
   showThumbnails = true,
+  selectedMediaId = null,
+  onSelectMedia,
   onOpenMedia,
   onOpenFile,
   onOpenUrl,
@@ -145,15 +150,33 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(({
 
             {/* Hero Thumbnail Preview */}
             <div
-              className="w-[340px] max-lg:w-full h-[190px] rounded-xl overflow-hidden relative cursor-pointer group bg-surface-dim border border-border shrink-0 shadow-md flex items-center justify-center"
-              onClick={() =>
+              tabIndex={0}
+              className={`w-[340px] max-lg:w-full h-[190px] rounded-xl overflow-hidden relative cursor-pointer group bg-surface-dim border shrink-0 shadow-md flex items-center justify-center outline-none transition-all ${
+                selectedMediaId === lastPlayed.id
+                  ? 'border-primary ring-2 ring-primary'
+                  : 'border-border'
+              }`}
+              onClick={() => onSelectMedia?.(lastPlayed)}
+              onDoubleClick={() =>
                 onOpenMedia(lastPlayed.filePath, {
                   startPosition: lastPlayed.lastPosition && lastPlayed.lastPosition > 5 ? lastPlayed.lastPosition : 0,
                   skipPrompt: true,
                 })
               }
-              onContextMenu={(e) => onMediaContextMenu?.(e, lastPlayed)}
-              title={`Play ${lastPlayed.fileName}`}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+                  e.preventDefault();
+                  onOpenMedia(lastPlayed.filePath, {
+                    startPosition: lastPlayed.lastPosition && lastPlayed.lastPosition > 5 ? lastPlayed.lastPosition : 0,
+                    skipPrompt: true,
+                  });
+                }
+              }}
+              onContextMenu={(e) => {
+                onSelectMedia?.(lastPlayed);
+                onMediaContextMenu?.(e, lastPlayed);
+              }}
+              title={`Double-click to play ${lastPlayed.fileName}`}
             >
               <VideoThumbnail
                 thumbnailKey={lastPlayed.thumbnailKey}
@@ -324,22 +347,43 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(({
             </button>
           </div>
 
-          <div className="grid grid-cols-6 max-2xl:grid-cols-4 max-xl:grid-cols-3 max-md:grid-cols-2 max-sm:grid-cols-1 gap-4">
-            {remainingRecentItems.map((item) => {
+          <div
+            data-media-nav-container
+            className="grid grid-cols-6 max-2xl:grid-cols-4 max-xl:grid-cols-3 max-md:grid-cols-2 max-sm:grid-cols-1 gap-4"
+          >
+            {remainingRecentItems.map((item, idx) => {
               const progress =
                 item.duration && item.lastPosition
                   ? Math.min(100, Math.round((item.lastPosition / item.duration) * 100))
                   : 0;
+              const isSelected = selectedMediaId === item.id;
 
               return (
                 <div
                   key={item.id}
-                  className={`rounded-xl overflow-hidden bg-surface border border-border hover:border-primary/50 hover:shadow-md transition-all duration-200 cursor-pointer group flex flex-col ${
-                    item.isMissing ? 'opacity-50' : ''
-                  }`}
-                  onClick={() => !item.isMissing && onOpenMedia(item.filePath)}
-                  onContextMenu={(e) => onMediaContextMenu?.(e, item)}
-                  title={item.filePath}
+                  data-media-nav-item
+                  tabIndex={0}
+                  className={`rounded-xl overflow-hidden bg-surface border hover:border-primary/50 hover:shadow-md transition-all duration-200 cursor-pointer group flex flex-col outline-none ${
+                    isSelected
+                      ? 'border-primary ring-2 ring-primary bg-primary-container/15 shadow-md'
+                      : 'border-border'
+                  } ${item.isMissing ? 'opacity-50' : ''}`}
+                  onClick={() => onSelectMedia?.(item)}
+                  onDoubleClick={() => !item.isMissing && onOpenMedia(item.filePath)}
+                  onKeyDown={(e) =>
+                    handleMediaGridKeyDown(
+                      e,
+                      remainingRecentItems,
+                      idx,
+                      (next) => onSelectMedia?.(next),
+                      (target) => onOpenMedia(target.filePath)
+                    )
+                  }
+                  onContextMenu={(e) => {
+                    onSelectMedia?.(item);
+                    onMediaContextMenu?.(e, item);
+                  }}
+                  title={`${item.filePath} (Double-click to play)`}
                 >
                   <div className="aspect-video w-full relative bg-surface-dim overflow-hidden flex items-center justify-center">
                     <VideoThumbnail
@@ -408,16 +452,38 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(({
             </button>
           </div>
 
-          <div className="grid grid-cols-6 max-2xl:grid-cols-4 max-xl:grid-cols-3 max-md:grid-cols-2 max-sm:grid-cols-1 gap-4">
-            {displayLibraryItems.map((item) => (
+          <div
+            data-media-nav-container
+            className="grid grid-cols-6 max-2xl:grid-cols-4 max-xl:grid-cols-3 max-md:grid-cols-2 max-sm:grid-cols-1 gap-4"
+          >
+            {displayLibraryItems.map((item, idx) => {
+              const isSelected = selectedMediaId === item.id;
+              return (
               <div
                 key={item.id}
-                className={`rounded-xl overflow-hidden bg-surface border border-border hover:border-primary/50 hover:shadow-md transition-all duration-200 cursor-pointer group flex flex-col ${
-                  item.isMissing ? 'opacity-50' : ''
-                }`}
-                onClick={() => !item.isMissing && onOpenMedia(item.filePath)}
-                onContextMenu={(e) => onMediaContextMenu?.(e, item)}
-                title={item.filePath}
+                data-media-nav-item
+                tabIndex={0}
+                className={`rounded-xl overflow-hidden bg-surface border hover:border-primary/50 hover:shadow-md transition-all duration-200 cursor-pointer group flex flex-col outline-none ${
+                  isSelected
+                    ? 'border-primary ring-2 ring-primary bg-primary-container/15 shadow-md'
+                    : 'border-border'
+                } ${item.isMissing ? 'opacity-50' : ''}`}
+                onClick={() => onSelectMedia?.(item)}
+                onDoubleClick={() => !item.isMissing && onOpenMedia(item.filePath)}
+                onKeyDown={(e) =>
+                  handleMediaGridKeyDown(
+                    e,
+                    displayLibraryItems,
+                    idx,
+                    (next) => onSelectMedia?.(next),
+                    (target) => onOpenMedia(target.filePath)
+                  )
+                }
+                onContextMenu={(e) => {
+                  onSelectMedia?.(item);
+                  onMediaContextMenu?.(e, item);
+                }}
+                title={`${item.filePath} (Double-click to play)`}
               >
                 <div className="aspect-video w-full relative bg-surface-dim overflow-hidden flex items-center justify-center">
                   <VideoThumbnail
@@ -454,7 +520,8 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(({
                   </div>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}

@@ -23,6 +23,7 @@ import type {
   OverlaySyncState,
   NetworkStreamOptions,
   YtdlpAvailability,
+  MediaInfo,
 } from './desktop-types';
 import {
   onPlaybackStatus,
@@ -173,6 +174,10 @@ export const tauriDesktopAPI: DesktopAPI = {
   // Tracks
   getTracks: async (): Promise<PlayerTracksSnapshot> => {
     return invoke<PlayerTracksSnapshot>('player_get_tracks');
+  },
+
+  getMediaInfo: async (): Promise<MediaInfo> => {
+    return invoke<MediaInfo>('player_get_media_info');
   },
 
   setAudioTrack: async (trackId: number | string): Promise<PlayerTracksSnapshot> => {

@@ -39,7 +39,7 @@ use commands::metadata::{
 };
 use commands::player::{
     app_test_native_mpv, player_add_subtitle_file, player_capture_frame,
-    player_check_ytdlp_available, player_frame_back_step, player_frame_step,
+    player_check_ytdlp_available, player_frame_back_step, player_frame_step, player_get_media_info,
     player_get_playback_status, player_get_property, player_get_status, player_get_tracks,
     player_initialize, player_load_file, player_load_network_stream, player_pause, player_play,
     player_seek, player_set_audio_delay, player_set_audio_track, player_set_muted,
@@ -288,6 +288,7 @@ pub fn run() {
             player_frame_back_step,
             player_capture_frame,
             player_get_tracks,
+            player_get_media_info,
             player_set_audio_track,
             player_set_subtitle_track,
             player_set_subtitles_visible,

@@ -5,7 +5,7 @@ use tauri::{AppHandle, Manager, State};
 use crate::app::state::AppState;
 use crate::errors::{AppError, AppResult};
 use crate::player::state::{
-    CaptureFrameResult, MpvProofOfConceptResult, PlaybackStatus, PlayerServiceStatus,
+    CaptureFrameResult, MediaInfo, MpvProofOfConceptResult, PlaybackStatus, PlayerServiceStatus,
     PlayerTracksSnapshot,
 };
 
@@ -216,6 +216,12 @@ pub fn player_capture_frame(
 pub fn player_get_tracks(state: State<'_, AppState>) -> AppResult<PlayerTracksSnapshot> {
     state.require_active()?;
     state.player().get_tracks()
+}
+
+#[tauri::command]
+pub fn player_get_media_info(state: State<'_, AppState>) -> AppResult<MediaInfo> {
+    state.require_active()?;
+    state.player().get_media_info()
 }
 
 #[tauri::command]

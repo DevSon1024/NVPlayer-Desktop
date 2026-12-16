@@ -476,6 +476,25 @@ impl MpvHandle {
         }
     }
 
+    pub fn get_property_i64(&self, name: &str) -> Option<i64> {
+        let c_name = CString::new(name).ok()?;
+        let mut out: i64 = 0;
+        // Safety: `MPV_FORMAT_INT64` writes `i64` into `out`.
+        let code = unsafe {
+            (self.lib.mpv_get_property)(
+                self.ptr.as_ptr(),
+                c_name.as_ptr(),
+                mpv_format::MPV_FORMAT_INT64,
+                (&mut out as *mut i64).cast::<c_void>(),
+            )
+        };
+        if code >= 0 {
+            Some(out)
+        } else {
+            None
+        }
+    }
+
     pub fn command(&self, args: &[&str]) -> AppResult<()> {
         let (c_args, ptrs) = build_command_argv(args)?;
         let _keep_alive = &c_args;

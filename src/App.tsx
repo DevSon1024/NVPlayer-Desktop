@@ -22,7 +22,8 @@ import {
   AddFromLibraryModal,
 } from './components/modals/PlaylistModals';
 import { OpenUrlModal, detectStreamProtocol } from './components/modals/OpenUrlModal';
-import type { NetworkStreamOptions, RecentStreamEntry } from './services/desktop-types';
+import { MediaInfoModal } from './components/modals/MediaInfoModal';
+import type { MediaItem, NetworkStreamOptions, RecentStreamEntry } from './services/desktop-types';
 
 import { useAppSettings } from './hooks/useAppSettings';
 import { useMediaLibrary } from './hooks/useMediaLibrary';
@@ -103,6 +104,13 @@ const MainApp: React.FC = () => {
 
   const [modalDock, setModalDock] = useState<'right' | 'left'>('right');
   const [isOpenUrlModalOpen, setIsOpenUrlModalOpen] = useState(false);
+  const [isMediaInfoModalOpen, setIsMediaInfoModalOpen] = useState(false);
+  const [selectedMediaItem, setSelectedMediaItem] = useState<MediaItem | null>(null);
+  const [mediaInfoTarget, setMediaInfoTarget] = useState<MediaItem | null>(null);
+
+  useEffect(() => {
+    setSelectedMediaItem(null);
+  }, [activeTab]);
   const [recentStreams, setRecentStreams] = useState<RecentStreamEntry[]>(() => {
     try {
       const saved = localStorage.getItem('nosved_recent_streams');
@@ -171,7 +179,7 @@ const MainApp: React.FC = () => {
     playbackStatus,
     isScrubbing,
     isTrackModalOpen,
-    isExternalModalOpen: isOpenUrlModalOpen,
+    isExternalModalOpen: isOpenUrlModalOpen || isMediaInfoModalOpen,
     modalDock,
     resumePrompt,
     hideControlsTimeoutMs: settings.hideControlsTimeoutMs,
@@ -419,6 +427,38 @@ const MainApp: React.FC = () => {
         return;
       }
 
+      if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.key === 'Enter') {
+        if (activeTab !== 'player' && selectedMediaItem) {
+          e.preventDefault();
+          e.stopPropagation();
+          setMediaInfoTarget(selectedMediaItem);
+          setIsMediaInfoModalOpen(true);
+          return;
+        }
+        if (activeTab === 'player' || Boolean(playbackStatus.currentFile && playbackStatus.mediaState !== 'idle')) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (isPlayerFullscreen) {
+            handleExitPlayerFullscreen();
+          }
+          setMediaInfoTarget(null);
+          setIsMediaInfoModalOpen(true);
+          return;
+        }
+      }
+
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyI') {
+        if (activeTab === 'player' || Boolean(playbackStatus.currentFile && playbackStatus.mediaState !== 'idle')) {
+          e.preventDefault();
+          if (isPlayerFullscreen) {
+            handleExitPlayerFullscreen();
+          }
+          setMediaInfoTarget(null);
+          setIsMediaInfoModalOpen(true);
+          return;
+        }
+      }
+
       if (e.key === 'F11') {
         e.preventDefault();
         if (activeTab === 'player' || isPlayerFullscreen) {
@@ -455,6 +495,9 @@ const MainApp: React.FC = () => {
         } else if (isAppFullscreen) {
           e.preventDefault();
           window.nosvedAPI?.setFullscreen?.(false);
+        } else if (selectedMediaItem && activeTab !== 'player') {
+          e.preventDefault();
+          setSelectedMediaItem(null);
         }
       } else if (e.code === 'Space' || e.code === 'KeyK') {
         if (activeTab !== 'player' && !isPlayerFullscreen && playbackStatus.currentFile) {
@@ -477,14 +520,16 @@ const MainApp: React.FC = () => {
           window.nosvedAPI?.seek(newPos).then(setPlaybackStatus).catch(console.error);
         }
       } else if (e.code === 'ArrowLeft') {
-        if (activeTab !== 'player' && !isPlayerFullscreen && playbackStatus.currentFile && playbackStatus.position !== null) {
+        const inMediaNav = e.target instanceof Element && Boolean(e.target.closest('[data-media-nav-item]'));
+        if (!inMediaNav && activeTab !== 'player' && !isPlayerFullscreen && playbackStatus.currentFile && playbackStatus.position !== null) {
           e.preventDefault();
           const step = settings.seekStepSeconds || 10;
           const newPos = Math.max(0, playbackStatus.position - step);
           window.nosvedAPI?.seek(newPos).then(setPlaybackStatus).catch(console.error);
         }
       } else if (e.code === 'ArrowRight') {
-        if (activeTab !== 'player' && !isPlayerFullscreen && playbackStatus.currentFile && playbackStatus.position !== null) {
+        const inMediaNav = e.target instanceof Element && Boolean(e.target.closest('[data-media-nav-item]'));
+        if (!inMediaNav && activeTab !== 'player' && !isPlayerFullscreen && playbackStatus.currentFile && playbackStatus.position !== null) {
           e.preventDefault();
           const step = settings.seekStepSeconds || 10;
           const max = playbackStatus.duration ?? playbackStatus.position + step;
@@ -492,13 +537,15 @@ const MainApp: React.FC = () => {
           window.nosvedAPI?.seek(newPos).then(setPlaybackStatus).catch(console.error);
         }
       } else if (e.code === 'ArrowUp') {
-        if (activeTab !== 'player' && !isPlayerFullscreen) {
+        const inMediaNav = e.target instanceof Element && Boolean(e.target.closest('[data-media-nav-item]'));
+        if (!inMediaNav && activeTab !== 'player' && !isPlayerFullscreen) {
           e.preventDefault();
           const newVol = Math.min(100, Math.round(playbackStatus.volume + 5));
           window.nosvedAPI?.setVolume(newVol).then(setPlaybackStatus).catch(console.error);
         }
       } else if (e.code === 'ArrowDown') {
-        if (activeTab !== 'player' && !isPlayerFullscreen) {
+        const inMediaNav = e.target instanceof Element && Boolean(e.target.closest('[data-media-nav-item]'));
+        if (!inMediaNav && activeTab !== 'player' && !isPlayerFullscreen) {
           e.preventDefault();
           const newVol = Math.max(0, Math.round(playbackStatus.volume - 5));
           window.nosvedAPI?.setVolume(newVol).then(setPlaybackStatus).catch(console.error);
@@ -532,6 +579,7 @@ const MainApp: React.FC = () => {
     resetInactivityTimer,
     settings.seekStepSeconds,
     handleRefreshAll,
+    selectedMediaItem,
   ]);
 
   const isDesktopBridge = typeof window !== 'undefined' && typeof window.nosvedAPI !== 'undefined';
@@ -627,6 +675,10 @@ const MainApp: React.FC = () => {
     onToggleThemeMode: () => {
       handleUpdateSetting('themeMode', settings.themeMode === 'light' ? 'dark' : 'light');
     },
+    onOpenMediaInfo: (item) => {
+      setMediaInfoTarget(item);
+      setIsMediaInfoModalOpen(true);
+    },
   });
 
   return (
@@ -697,6 +749,8 @@ const MainApp: React.FC = () => {
               libraryItems={libraryItems}
               playlists={playlists}
               showThumbnails={settings.showThumbnails}
+              selectedMediaId={selectedMediaItem?.id ?? null}
+              onSelectMedia={setSelectedMediaItem}
               onOpenMedia={openMediaWithResumeCheck}
               onOpenFile={handleOpenFile}
               onOpenUrl={() => setIsOpenUrlModalOpen(true)}
@@ -754,6 +808,13 @@ const MainApp: React.FC = () => {
               settings={settings}
               onUpdateSetting={handleUpdateSetting}
               onPageContextMenu={handlePageContextMenu}
+              onOpenMediaInfo={() => {
+                if (isFullscreenMode) {
+                  handleExitPlayerFullscreen();
+                }
+                setMediaInfoTarget(null);
+                setIsMediaInfoModalOpen(true);
+              }}
             />
           )}
 
@@ -762,6 +823,8 @@ const MainApp: React.FC = () => {
             <LibraryView
               libraryItems={libraryItems}
               showThumbnails={settings.showThumbnails}
+              selectedMediaId={selectedMediaItem?.id ?? null}
+              onSelectMedia={setSelectedMediaItem}
               onImportFiles={handleImportFiles}
               onOpenMedia={openMediaWithResumeCheck}
               onRemoveMedia={handleRemoveMedia}
@@ -783,6 +846,8 @@ const MainApp: React.FC = () => {
               selectedPlaylistDetails={selectedPlaylistDetails}
               activePlaylist={activePlaylist}
               showThumbnails={settings.showThumbnails}
+              selectedMediaId={selectedMediaItem?.id ?? null}
+              onSelectMedia={setSelectedMediaItem}
               onSelectPlaylist={setSelectedPlaylistId}
               onOpenNewPlaylistModal={() => {
                 setNewPlaylistName('');
@@ -823,6 +888,8 @@ const MainApp: React.FC = () => {
             <RecentView
               recentItems={recentItems}
               showThumbnails={settings.showThumbnails}
+              selectedMediaId={selectedMediaItem?.id ?? null}
+              onSelectMedia={setSelectedMediaItem}
               onOpenMedia={openMediaWithResumeCheck}
               onOpenFile={handleOpenFile}
               onMediaContextMenu={(e, item) => handleMediaContextMenu(e, item)}
@@ -905,6 +972,16 @@ const MainApp: React.FC = () => {
               persistRecentStreams(recentStreams.filter((r) => r.url !== targetUrl))
             }
             onClearRecentStreams={() => persistRecentStreams([])}
+          />
+
+          <MediaInfoModal
+            isOpen={isMediaInfoModalOpen}
+            onClose={() => {
+              setIsMediaInfoModalOpen(false);
+              setMediaInfoTarget(null);
+            }}
+            mediaItem={mediaInfoTarget}
+            currentPlayingPath={playbackStatus.currentFile}
           />
         </section>
 

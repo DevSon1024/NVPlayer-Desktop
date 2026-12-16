@@ -17,6 +17,7 @@ import type { Playlist, PlaylistItem } from '../types/electron';
 import type { ActivePlaylistState } from './PlayerView';
 import { formatTime } from '../utils/formatters';
 import { VideoThumbnail } from './VideoThumbnail';
+import { handleMediaGridKeyDown } from '../utils/mediaNavigation';
 
 interface PlaylistsViewProps {
   playlists: Playlist[];
@@ -34,6 +35,8 @@ interface PlaylistsViewProps {
   onReorderItem: (playlistId: string, fromIndex: number, toIndex: number) => void;
   onRemovePlaylistItem: (playlistId: string, mediaId: string) => void;
   showThumbnails?: boolean;
+  selectedMediaId?: string | null;
+  onSelectMedia?: (item: NonNullable<PlaylistItem['media']> | null) => void;
   onPlaylistContextMenu?: (e: React.MouseEvent, pl: Playlist) => void;
   onMediaContextMenu?: (
     e: React.MouseEvent,
@@ -85,6 +88,8 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = React.memo(({
   selectedPlaylistDetails,
   activePlaylist,
   showThumbnails = true,
+  selectedMediaId = null,
+  onSelectMedia,
   onSelectPlaylist,
   onOpenNewPlaylistModal,
   onOpenRenamePlaylistModal,
@@ -418,19 +423,60 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = React.memo(({
                 </div>
               </div>
             ) : itemsViewMode === 'list' ? (
-              <div className="flex flex-col gap-2">
+              <div data-media-nav-container className="flex flex-col gap-2">
                 {selectedPlaylistDetails.items.map((item, idx) => {
                   const isCurrentlyPlaying =
                     activePlaylist?.playlistId === selectedPlaylistDetails.playlist.id &&
                     activePlaylist?.currentIndex === idx;
+                  const isSelected = Boolean(item.media && selectedMediaId === item.media.id);
+                  const navMediaList = selectedPlaylistDetails.items
+                    .map((p) => p.media)
+                    .filter((m): m is NonNullable<PlaylistItem['media']> => Boolean(m));
                   return (
                     <div
                       key={item.id}
-                      className={`rounded-xl p-3 bg-surface border border-border hover:border-primary/50 transition-all flex items-center gap-3.5 group ${
-                        isCurrentlyPlaying ? 'border-primary ring-1 ring-primary/40 bg-primary-container/20' : ''
+                      data-media-nav-item
+                      tabIndex={0}
+                      className={`rounded-xl p-3 bg-surface border hover:border-primary/50 transition-all flex items-center gap-3.5 group cursor-pointer outline-none ${
+                        isSelected
+                          ? 'border-primary ring-2 ring-primary bg-primary-container/15'
+                          : isCurrentlyPlaying
+                          ? 'border-primary ring-1 ring-primary/40 bg-primary-container/20'
+                          : 'border-border'
                       } ${item.media?.isMissing ? 'opacity-50' : ''}`}
+                      onClick={() => item.media && onSelectMedia?.(item.media)}
+                      onDoubleClick={() => {
+                        if (!item.media?.isMissing) {
+                          onPlayPlaylistItem(
+                            selectedPlaylistDetails.playlist,
+                            selectedPlaylistDetails.items,
+                            idx
+                          );
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        if (!item.media) return;
+                        const mediaIdx = navMediaList.findIndex((m) => m.id === item.media?.id);
+                        if (mediaIdx === -1) return;
+                        handleMediaGridKeyDown(
+                          e,
+                          navMediaList,
+                          mediaIdx,
+                          (next) => onSelectMedia?.(next),
+                          () => {
+                            if (!item.media?.isMissing) {
+                              onPlayPlaylistItem(
+                                selectedPlaylistDetails.playlist,
+                                selectedPlaylistDetails.items,
+                                idx
+                              );
+                            }
+                          }
+                        );
+                      }}
                       onContextMenu={(e) => {
                         if (item.media) {
+                          onSelectMedia?.(item.media);
                           onMediaContextMenu?.(e, item.media, () =>
                             onRemovePlaylistItem(selectedPlaylistDetails.playlist.id, item.mediaId)
                           );
@@ -542,19 +588,63 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = React.memo(({
               </div>
             ) : (
               /* Grid Mode View */
-              <div className="grid grid-cols-4 max-2xl:grid-cols-3 max-lg:grid-cols-2 max-sm:grid-cols-1 gap-4">
+              <div
+                data-media-nav-container
+                className="grid grid-cols-4 max-2xl:grid-cols-3 max-lg:grid-cols-2 max-sm:grid-cols-1 gap-4"
+              >
                 {selectedPlaylistDetails.items.map((item, idx) => {
                   const isCurrentlyPlaying =
                     activePlaylist?.playlistId === selectedPlaylistDetails.playlist.id &&
                     activePlaylist?.currentIndex === idx;
+                  const isSelected = Boolean(item.media && selectedMediaId === item.media.id);
+                  const navMediaList = selectedPlaylistDetails.items
+                    .map((p) => p.media)
+                    .filter((m): m is NonNullable<PlaylistItem['media']> => Boolean(m));
                   return (
                     <div
                       key={item.id}
-                      className={`rounded-xl overflow-hidden bg-surface border border-border hover:border-primary/50 hover:shadow-md transition-all duration-200 group flex flex-col relative ${
-                        isCurrentlyPlaying ? 'border-primary ring-2 ring-primary/60 bg-primary-container/10' : ''
+                      data-media-nav-item
+                      tabIndex={0}
+                      className={`rounded-xl overflow-hidden bg-surface border hover:border-primary/50 hover:shadow-md transition-all duration-200 group flex flex-col relative cursor-pointer outline-none ${
+                        isSelected
+                          ? 'border-primary ring-2 ring-primary bg-primary-container/15 shadow-md'
+                          : isCurrentlyPlaying
+                          ? 'border-primary ring-2 ring-primary/60 bg-primary-container/10'
+                          : 'border-border'
                       } ${item.media?.isMissing ? 'opacity-50' : ''}`}
+                      onClick={() => item.media && onSelectMedia?.(item.media)}
+                      onDoubleClick={() => {
+                        if (!item.media?.isMissing) {
+                          onPlayPlaylistItem(
+                            selectedPlaylistDetails.playlist,
+                            selectedPlaylistDetails.items,
+                            idx
+                          );
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        if (!item.media) return;
+                        const mediaIdx = navMediaList.findIndex((m) => m.id === item.media?.id);
+                        if (mediaIdx === -1) return;
+                        handleMediaGridKeyDown(
+                          e,
+                          navMediaList,
+                          mediaIdx,
+                          (next) => onSelectMedia?.(next),
+                          () => {
+                            if (!item.media?.isMissing) {
+                              onPlayPlaylistItem(
+                                selectedPlaylistDetails.playlist,
+                                selectedPlaylistDetails.items,
+                                idx
+                              );
+                            }
+                          }
+                        );
+                      }}
                       onContextMenu={(e) => {
                         if (item.media) {
+                          onSelectMedia?.(item.media);
                           onMediaContextMenu?.(e, item.media, () =>
                             onRemovePlaylistItem(selectedPlaylistDetails.playlist.id, item.mediaId)
                           );
