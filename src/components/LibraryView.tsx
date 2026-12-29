@@ -81,9 +81,9 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo(({
   return (
     <div
       onScroll={handleScroll}
-      className="flex-1 min-h-0 h-full overflow-y-auto p-7 flex flex-col gap-6 max-w-[1400px] mx-auto w-full select-none"
+      className="flex-1 min-h-0 min-w-0 h-full overflow-y-auto overflow-x-hidden px-[var(--page-pad-x)] py-[var(--page-pad-y)] flex flex-col gap-6 max-w-[1400px] mx-auto w-full select-none"
     >
-      <div className="flex items-center justify-between pb-4 border-b border-border">
+      <div className="flex items-center justify-between gap-3 flex-wrap pb-4 border-b border-border">
         <div className="flex items-center gap-3 flex-wrap">
           <Library size={22} className="text-primary" />
           <h2 className="text-xl font-bold text-foreground">Media Library</h2>
@@ -175,7 +175,7 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo(({
       ) : viewMode === 'grid' ? (
         <div
           data-media-nav-container
-          className="grid grid-cols-4 max-2xl:grid-cols-3 max-lg:grid-cols-2 max-sm:grid-cols-1 gap-4"
+          className="fluid-media-grid"
         >
           {displayedItems.map((item, idx) => {
             const isSelected = selectedMediaId === item.id;
@@ -356,8 +356,8 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo(({
                   <span>Added {formatDate(item.firstAdded)}</span>
                   {item.videoHeight && (
                     <>
-                      <span className="opacity-50">&bull;</span>
-                      <span className="text-[10px] px-1.5 py-0.2 rounded bg-primary-container text-on-primary-container font-mono font-semibold">
+                      <span className="opacity-50 max-[520px]:hidden">&bull;</span>
+                      <span className="text-[10px] px-1.5 py-0.2 rounded bg-primary-container text-on-primary-container font-mono font-semibold max-[520px]:hidden">
                         {item.videoHeight >= 2160
                           ? '4K'
                           : item.videoHeight >= 1080
@@ -369,12 +369,12 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo(({
                     </>
                   )}
                   {item.videoCodec && (
-                    <span className="text-[10px] px-1.5 py-0.2 rounded bg-surface-muted text-muted-foreground font-mono">
+                    <span className="text-[10px] px-1.5 py-0.2 rounded bg-surface-muted text-muted-foreground font-mono max-[600px]:hidden">
                       {item.videoCodec.split(' ')[0]}
                     </span>
                   )}
                   {item.fps && (
-                    <span className="text-[10px] px-1.5 py-0.2 rounded bg-surface-muted text-muted-foreground font-mono">
+                    <span className="text-[10px] px-1.5 py-0.2 rounded bg-surface-muted text-muted-foreground font-mono max-[600px]:hidden">
                       {Math.round(item.fps)} fps
                     </span>
                   )}

@@ -147,6 +147,25 @@ body {
   overflow-x: hidden;
 }
 
+.fluid-media-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--card-min, 210px)), 1fr));
+  gap: 1rem;
+}
+
+@container workspace (max-width: 639px) {
+  .fluid-media-grid {
+    --card-min: 156px;
+    gap: 0.75rem;
+  }
+}
+
+@container workspace (max-width: 359px) {
+  .fluid-media-grid {
+    --card-min: 220px;
+  }
+}
+
 .sidebar-width-transition {
   transition: width 180ms cubic-bezier(0.2, 0, 0, 1), min-width 180ms cubic-bezier(0.2, 0, 0, 1);
 }

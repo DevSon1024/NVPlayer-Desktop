@@ -58,11 +58,11 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(({
   const displayLibraryItems = libraryItems.slice(0, 6);
 
   return (
-    <div className="flex-1 min-h-0 h-full overflow-y-auto p-7 flex flex-col gap-7 max-w-[1400px] mx-auto w-full select-none">
+    <div className="flex-1 min-h-0 min-w-0 h-full overflow-y-auto overflow-x-hidden px-[var(--page-pad-x)] py-[var(--page-pad-y)] flex flex-col gap-6 max-w-[1400px] mx-auto w-full select-none">
       {/* Top Welcome & Hero Section */}
       <div>
         {lastPlayed ? (
-          <div className="rounded-2xl p-6 bg-surface-container border border-border flex max-lg:flex-col-reverse items-center justify-between gap-6 relative overflow-hidden shadow-lg">
+          <div className="rounded-2xl p-5 max-sm:p-4 bg-surface-container border border-border flex max-lg:flex-col-reverse items-center justify-between gap-5 relative overflow-hidden shadow-lg">
             <div className="flex flex-col gap-3.5 z-10 flex-1 min-w-0">
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-primary-container text-on-primary-container tracking-wider uppercase w-fit">
                 <Clock size={13} />
@@ -238,8 +238,8 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(({
 
       {/* Quick Navigation Shortcuts Grid */}
       <div className="flex flex-col gap-3">
-        <h3 className="text-base font-semibold text-foreground tracking-tight">Quick Actions & Shortcuts</h3>
-        <div className="grid grid-cols-5 max-2xl:grid-cols-3 max-xl:grid-cols-2 max-sm:grid-cols-1 gap-3.5">
+        <h3 className="text-base font-semibold text-foreground tracking-tight">Quick Actions &amp; Shortcuts</h3>
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,215px),1fr))] gap-3">
           <div
             className="rounded-xl p-4 bg-surface border border-border hover:border-primary/50 hover:bg-surface-elevated transition-all duration-200 cursor-pointer flex items-center gap-3.5 group shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-primary"
             onClick={onOpenFile}
@@ -349,7 +349,7 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(({
 
           <div
             data-media-nav-container
-            className="grid grid-cols-6 max-2xl:grid-cols-4 max-xl:grid-cols-3 max-md:grid-cols-2 max-sm:grid-cols-1 gap-4"
+            className="fluid-media-grid"
           >
             {remainingRecentItems.map((item, idx) => {
               const progress =
@@ -454,7 +454,7 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(({
 
           <div
             data-media-nav-container
-            className="grid grid-cols-6 max-2xl:grid-cols-4 max-xl:grid-cols-3 max-md:grid-cols-2 max-sm:grid-cols-1 gap-4"
+            className="fluid-media-grid"
           >
             {displayLibraryItems.map((item, idx) => {
               const isSelected = selectedMediaId === item.id;

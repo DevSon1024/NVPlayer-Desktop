@@ -183,7 +183,7 @@ export const FrameCaptureModal: React.FC<FrameCaptureModalProps> = ({
       onClick={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}
     >
-      <div className="bg-surface-elevated/95 backdrop-blur-2xl border border-border rounded-3xl mx-auto max-w-3xl w-full p-4 shadow-2xl flex flex-col gap-3 relative text-foreground">
+      <div className="bg-surface-elevated/95 backdrop-blur-2xl border border-border rounded-3xl mx-auto max-w-[min(calc(100vw-24px),48rem)] w-full p-4 max-sm:p-3 shadow-2xl flex flex-col gap-3 relative text-foreground">
         {/* Top Header & Integrated Notification Slot (Fixed height prevents any UI jumping or slugginess) */}
         <div className="relative w-full h-9 flex items-center gap-2.5">
           <button

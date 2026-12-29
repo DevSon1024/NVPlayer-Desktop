@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { ShortcutsSettingsPanel } from './settings/ShortcutsSettingsPanel';
 import { useResizablePane } from '../hooks/useResizablePane';
+import { useContainerWidth } from '../hooks/useResponsiveLayout';
 import { ResizeHandle } from './ResizeHandle';
 import { NosvedLogo } from './NosvedLogo';
 import type { PlaybackStatus } from '../types/electron';
@@ -144,6 +145,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     desktopAPI.getDefaultPlayerStatus?.().then(setDefaultPlayerStatus).catch(() => {});
   }, []);
   const containerRef = useRef<HTMLDivElement>(null);
+  const containerWidth = useContainerWidth(containerRef);
+  const isNarrowSettings = containerWidth > 0 && containerWidth < 720;
 
   const SETTINGS_MINI_RAIL_WIDTH = 68;
   const SETTINGS_DEFAULT_WIDTH = 250;
@@ -271,8 +274,45 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   };
 
   return (
-    <div ref={containerRef} className="flex-1 min-h-0 min-w-0 flex h-full w-full overflow-hidden bg-background select-none">
-      {/* Settings Navigation Sidebar */}
+    <div
+      ref={containerRef}
+      className={`flex-1 min-h-0 min-w-0 flex ${
+        isNarrowSettings ? 'flex-col' : 'flex-row'
+      } h-full w-full overflow-hidden bg-background select-none`}
+    >
+      {/* Settings Navigation: Horizontal scrollable pill bar on narrow panes (< 720px), resizable sub-sidebar on wide panes */}
+      {isNarrowSettings ? (
+        <div className="bg-surface border-b border-border px-3 py-2.5 flex items-center gap-1.5 overflow-x-auto shrink-0">
+          {(
+            [
+              { id: 'appearance', label: 'Appearance', icon: Palette },
+              { id: 'player', label: 'Player', icon: PlaySquare },
+              { id: 'shortcuts', label: 'Shortcuts', icon: Keyboard },
+              { id: 'engine', label: 'Engine', icon: Cpu },
+              { id: 'subtitles', label: 'Subtitles', icon: Subtitles },
+              { id: 'backup', label: 'Backup', icon: Download },
+              { id: 'diagnostics', label: 'Diagnostics', icon: ShieldCheck },
+            ] as const
+          ).map(({ id, label, icon: Icon }) => {
+            const active = activeSection === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setActiveSection(id)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 cursor-pointer border transition-colors ${
+                  active
+                    ? 'bg-primary-container text-on-primary-container border-primary/30 shadow-sm'
+                    : 'bg-surface-muted/60 text-muted-foreground border-border hover:text-foreground'
+                }`}
+              >
+                <Icon size={14} />
+                <span>{label}</span>
+              </button>
+            );
+          })}
+        </div>
+      ) : (
       <aside
         style={{ width: `${subSidebarWidth}px`, minWidth: `${subSidebarWidth}px` }}
         data-resizing={isSubSidebarDragging ? 'true' : undefined}
@@ -398,9 +438,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           onStep={stepSubSidebarWidth}
         />
       </aside>
+      )}
 
       {/* Settings Content Area */}
-      <main className="flex-1 min-w-0 min-h-0 overflow-y-auto px-10 py-8 pb-24 flex flex-col gap-6 relative">
+      <main className="flex-1 min-w-0 min-h-0 overflow-y-auto overflow-x-hidden px-8 max-md:px-5 max-sm:px-3.5 py-7 max-sm:py-5 pb-24 flex flex-col gap-6 relative">
         {feedbackMessage && (
           <div
             className={`flex items-center gap-2.5 px-4 py-3 rounded-xl text-sm font-medium max-w-[860px] animate-fadeIn ${

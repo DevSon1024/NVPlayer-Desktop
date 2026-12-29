@@ -318,7 +318,7 @@ export const ShortcutsSettingsPanel: React.FC<ShortcutsSettingsPanelProps> = ({
                 return (
                   <div
                     key={meta.id}
-                    className="px-4 py-3 flex items-center justify-between gap-4 hover:bg-surface-elevated/40 transition-colors"
+                    className="px-4 py-3 flex items-center justify-between gap-3 flex-wrap hover:bg-surface-elevated/40 transition-colors"
                   >
                     <div className="flex flex-col gap-0.5 min-w-0">
                       <div className="flex items-center gap-2">

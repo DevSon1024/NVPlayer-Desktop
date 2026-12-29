@@ -40,14 +40,14 @@ export const ShortcutsCheatsheetModal: React.FC<ShortcutsCheatsheetModalProps> =
 
   return (
     <div
-      className="fixed inset-0 z-[130] bg-black/65 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-[130] bg-black/65 backdrop-blur-sm flex items-center justify-center p-3"
       onClick={onClose}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-label="Keyboard Shortcuts Cheatsheet"
-        className="w-full max-w-[820px] max-h-[82vh] rounded-2xl bg-surface-elevated border border-border shadow-2xl flex flex-col overflow-hidden"
+        className="w-[min(calc(100vw-24px),820px)] max-h-[calc(100vh-24px)] rounded-2xl bg-surface-elevated border border-border shadow-2xl flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

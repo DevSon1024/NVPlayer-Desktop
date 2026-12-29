@@ -176,10 +176,10 @@ export const AudioSubtitleModal: React.FC<AudioSubtitleModalProps> = ({
 
   return (
     <aside
-      style={{ width: `${effectiveWidth}px` }}
+      style={{ width: `${effectiveWidth}px`, maxWidth: 'calc(100vw - 24px)' }}
       className={`relative ${
         isFullscreen ? 'my-16 mx-3 h-[calc(100%-8.5rem)]' : 'h-full'
-      } shrink-0 flex flex-col z-30 select-none animate-fadeIn ${
+      } shrink-0 flex flex-col z-30 select-none animate-fadeIn max-sm:fixed max-sm:inset-x-3 max-sm:bottom-3 max-sm:top-14 max-sm:h-auto max-sm:!w-auto ${
         isGlassExtra
           ? 'bg-surface-elevated/75 backdrop-blur-3xl'
           : 'bg-surface-elevated/95 backdrop-blur-2xl'

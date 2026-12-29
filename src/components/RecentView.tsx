@@ -40,8 +40,8 @@ export const RecentView: React.FC<RecentViewProps> = React.memo(({
   };
 
   return (
-    <div className="flex-1 min-h-0 h-full overflow-y-auto p-7 flex flex-col gap-6 max-w-[1400px] mx-auto w-full select-none">
-      <div className="flex items-center justify-between pb-4 border-b border-border">
+    <div className="flex-1 min-h-0 min-w-0 h-full overflow-y-auto overflow-x-hidden px-[var(--page-pad-x)] py-[var(--page-pad-y)] flex flex-col gap-6 max-w-[1400px] mx-auto w-full select-none">
+      <div className="flex items-center justify-between gap-3 flex-wrap pb-4 border-b border-border">
         <div className="flex items-center gap-3">
           <History size={22} className="text-primary" />
           <h2 className="text-xl font-bold text-foreground">Recently Played</h2>
@@ -208,7 +208,7 @@ export const RecentView: React.FC<RecentViewProps> = React.memo(({
         /* Grid Mode View */
         <div
           data-media-nav-container
-          className="grid grid-cols-4 max-2xl:grid-cols-3 max-lg:grid-cols-2 max-sm:grid-cols-1 gap-4"
+          className="fluid-media-grid"
         >
           {recentItems.map((item, idx) => {
             const progressPercent =

@@ -383,7 +383,7 @@ export const GlobalSearchOverlay: React.FC<GlobalSearchOverlayProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[130] bg-black/65 backdrop-blur-sm flex items-start justify-center pt-[9vh] px-4"
+      className="fixed inset-0 z-[130] bg-black/65 backdrop-blur-sm flex items-start justify-center pt-[8vh] max-sm:pt-[3vh] px-3"
       onClick={onClose}
       onKeyDown={handleKeyDown}
     >
@@ -391,7 +391,7 @@ export const GlobalSearchOverlay: React.FC<GlobalSearchOverlayProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label="Global Search"
-        className="w-full max-w-[680px] rounded-2xl bg-surface-elevated border border-border shadow-2xl overflow-hidden flex flex-col max-h-[76vh]"
+        className="w-[min(calc(100vw-24px),680px)] rounded-2xl bg-surface-elevated border border-border shadow-2xl overflow-hidden flex flex-col max-h-[calc(100vh-32px)]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Search Input Bar */}
@@ -425,8 +425,8 @@ export const GlobalSearchOverlay: React.FC<GlobalSearchOverlayProps> = ({
         </div>
 
         {/* Category Tabs & Quick Filters */}
-        <div className="flex items-center justify-between gap-2 px-4 py-2 border-b border-border bg-surface-muted/40 flex-wrap">
-          <div className="flex items-center gap-1 flex-wrap">
+        <div className="flex items-center justify-between gap-2 px-4 max-sm:px-3 py-2 border-b border-border bg-surface-muted/40 flex-wrap">
+          <div className="flex items-center gap-1 overflow-x-auto max-w-full pb-0.5">
             {CATEGORIES.map((cat) => {
               const active = category === cat.id;
               return (

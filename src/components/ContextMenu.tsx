@@ -83,7 +83,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({ menu, onClose }) => {
         e.preventDefault();
         e.stopPropagation();
       }}
-      className="fixed z-[120] min-w-[216px] max-w-[280px] rounded-xl bg-surface-elevated/95 backdrop-blur-xl border border-border shadow-2xl py-1.5 px-1 text-foreground select-none animate-in fade-in zoom-in-95 duration-100"
+      className="fixed z-[120] min-w-[216px] max-w-[min(280px,calc(100vw-16px))] max-h-[calc(100vh-16px)] overflow-y-auto rounded-xl bg-surface-elevated/95 backdrop-blur-xl border border-border shadow-2xl py-1.5 px-1 text-foreground select-none animate-in fade-in zoom-in-95 duration-100"
     >
       {menu.items.map((item, idx) => {
         if (item.separator) {

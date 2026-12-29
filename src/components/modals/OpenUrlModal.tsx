@@ -205,14 +205,14 @@ export const OpenUrlModal: React.FC<OpenUrlModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 bg-black/65 backdrop-blur-sm flex items-center justify-center z-50 p-4 select-none"
+      className="fixed inset-0 bg-black/65 backdrop-blur-sm flex items-center justify-center z-50 p-3 select-none"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label="Open Network Stream"
     >
       <div
-        className="bg-surface border border-border rounded-2xl p-6 shadow-2xl flex flex-col gap-4 w-full max-w-[540px] max-h-[88vh] overflow-y-auto"
+        className="bg-surface border border-border rounded-2xl p-6 max-sm:p-4 shadow-2xl flex flex-col gap-4 w-[min(calc(100vw-24px),540px)] max-h-[calc(100vh-24px)] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

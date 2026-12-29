@@ -12,7 +12,9 @@ import {
   ArrowDown,
   LayoutGrid,
   List,
+  ArrowLeft,
 } from 'lucide-react';
+import { useContainerWidth } from '../hooks/useResponsiveLayout';
 import type { Playlist, PlaylistItem } from '../types/electron';
 import type { ActivePlaylistState } from './PlayerView';
 import { formatTime } from '../utils/formatters';
@@ -105,6 +107,10 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = React.memo(({
 }) => {
   const [isDraggingOverDetails, setIsDraggingOverDetails] = useState(false);
   const [dragOverPlaylistId, setDragOverPlaylistId] = useState<string | null>(null);
+  const [mobilePane, setMobilePane] = useState<'list' | 'detail'>('list');
+  const containerRef = useRef<HTMLDivElement>(null);
+  const containerWidth = useContainerWidth(containerRef);
+  const isSinglePane = containerWidth > 0 && containerWidth < 768;
   const dragCounterRef = useRef(0);
 
   const [itemsViewMode, setItemsViewMode] = useState<'grid' | 'list'>(() => {
@@ -161,9 +167,14 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = React.memo(({
   };
 
   return (
-    <div className="flex-1 min-h-0 overflow-hidden flex h-full w-full select-none">
+    <div ref={containerRef} className="flex-1 min-h-0 min-w-0 overflow-hidden flex h-full w-full select-none">
       {/* Playlists Sidebar */}
-      <div className="w-[280px] min-w-[280px] bg-surface-muted/50 border-r border-border flex flex-col p-4 gap-4 overflow-y-auto shrink-0 h-full">
+      {(!isSinglePane || mobilePane === 'list') && (
+      <div
+        className={`${
+          isSinglePane ? 'w-full' : 'w-[280px] min-w-[280px] border-r border-border'
+        } bg-surface-muted/50 flex flex-col p-4 gap-4 overflow-y-auto shrink-0 h-full`}
+      >
         <div className="flex items-center justify-between">
           <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
             Playlists ({playlists.length})
@@ -200,7 +211,10 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = React.memo(({
                       ? 'bg-primary-container text-on-primary-container border-primary/30 shadow-sm'
                       : 'bg-surface border-border hover:bg-surface-elevated text-foreground'
                   }`}
-                  onClick={() => onSelectPlaylist(pl.id)}
+                  onClick={() => {
+                    onSelectPlaylist(pl.id);
+                    if (isSinglePane) setMobilePane('detail');
+                  }}
                   onContextMenu={(e) => onPlaylistContextMenu?.(e, pl)}
                   onDragOver={(e) => {
                     e.preventDefault();
@@ -271,10 +285,12 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = React.memo(({
           </div>
         )}
       </div>
+      )}
 
       {/* Playlist Details Pane */}
+      {(!isSinglePane || mobilePane === 'detail') && (
       <div
-        className="flex-1 flex flex-col overflow-y-auto p-7 gap-6 max-w-[1200px] relative"
+        className="flex-1 min-w-0 min-h-0 flex flex-col overflow-y-auto overflow-x-hidden px-[var(--page-pad-x)] py-[var(--page-pad-y)] gap-6 max-w-[1200px] relative"
         onDragEnter={handleDetailsDragEnter}
         onDragOver={handleDetailsDragOver}
         onDragLeave={handleDetailsDragLeave}
@@ -307,10 +323,23 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = React.memo(({
           </div>
         ) : (
           <>
-            <div className="flex items-center justify-between pb-4 border-b border-border">
-              <div>
-                <h3 className="text-2xl font-bold text-foreground">{selectedPlaylistDetails.playlist.name}</h3>
-                <div className="flex items-center gap-2 text-xs text-muted-foreground mt-1">
+            <div className="flex items-center justify-between gap-3 flex-wrap pb-4 border-b border-border">
+              <div className="flex items-center gap-3 min-w-0">
+                {isSinglePane && (
+                  <button
+                    type="button"
+                    onClick={() => setMobilePane('list')}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface-elevated hover:bg-surface-muted text-foreground border border-border text-xs font-semibold cursor-pointer shrink-0"
+                  >
+                    <ArrowLeft size={14} />
+                    <span>Playlists</span>
+                  </button>
+                )}
+                <div className="min-w-0">
+                  <h3 className="text-2xl max-sm:text-lg font-bold text-foreground truncate">
+                    {selectedPlaylistDetails.playlist.name}
+                  </h3>
+                  <div className="flex items-center gap-2 text-xs text-muted-foreground mt-1 flex-wrap">
                   <span>{selectedPlaylistDetails.items.length} videos</span>
                   <span>&bull;</span>
                   <span>
@@ -324,7 +353,8 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = React.memo(({
                   </span>
                 </div>
               </div>
-              <div className="flex items-center gap-2.5">
+              </div>
+              <div className="flex items-center gap-2 flex-wrap">
                 <div className="flex items-center bg-surface-dim p-0.5 rounded-xl border border-border">
                   <button
                     type="button"
@@ -590,7 +620,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = React.memo(({
               /* Grid Mode View */
               <div
                 data-media-nav-container
-                className="grid grid-cols-4 max-2xl:grid-cols-3 max-lg:grid-cols-2 max-sm:grid-cols-1 gap-4"
+                className="fluid-media-grid"
               >
                 {selectedPlaylistDetails.items.map((item, idx) => {
                   const isCurrentlyPlaying =
@@ -766,6 +796,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = React.memo(({
           </>
         )}
       </div>
+      )}
     </div>
   );
 });
