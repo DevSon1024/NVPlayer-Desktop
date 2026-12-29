@@ -272,12 +272,21 @@ export interface VideoBounds {
   visible?: boolean;
 }
 
+export interface DefaultPlayerStatus {
+  registered: boolean;
+  isDefault: boolean;
+  defaultExtensions: string[];
+  totalExtensions: number;
+  executablePath?: string | null;
+}
+
 export interface DesktopAPI {
   // Application
   getAppInfo: () => Promise<AppInfo>;
   getSecurityState: () => Promise<SecurityState>;
   getDiagnostics: () => Promise<unknown>;
   ping: () => Promise<PingResult>;
+  takePendingOpenFile?: () => Promise<string | null>;
 
   // Player
   testNativeMpv?: () => Promise<{
@@ -331,6 +340,9 @@ export interface DesktopAPI {
     captionColor?: string,
     textColor?: string
   ) => Promise<boolean>;
+  getDefaultPlayerStatus?: () => Promise<DefaultPlayerStatus>;
+  registerDefaultPlayer?: () => Promise<DefaultPlayerStatus>;
+  openDefaultAppsSettings?: () => Promise<DefaultPlayerStatus>;
 
   showVideoContextMenu?: (
     items: Array<{

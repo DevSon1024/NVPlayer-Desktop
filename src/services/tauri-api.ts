@@ -24,6 +24,7 @@ import type {
   NetworkStreamOptions,
   YtdlpAvailability,
   MediaInfo,
+  DefaultPlayerStatus,
 } from './desktop-types';
 import {
   onPlaybackStatus,
@@ -55,6 +56,10 @@ export const tauriDesktopAPI: DesktopAPI = {
 
   ping: async (): Promise<PingResult> => {
     return invoke<PingResult>('app_ping');
+  },
+
+  takePendingOpenFile: async (): Promise<string | null> => {
+    return invoke<string | null>('app_take_pending_open_file');
   },
 
   // Player
@@ -283,6 +288,16 @@ export const tauriDesktopAPI: DesktopAPI = {
 
   isMaximized: async (): Promise<boolean> => {
     return invoke<boolean>('window_is_maximized');
+  },
+
+  getDefaultPlayerStatus: async (): Promise<DefaultPlayerStatus> => {
+    return invoke<DefaultPlayerStatus>('window_get_default_player_status');
+  },
+  registerDefaultPlayer: async (): Promise<DefaultPlayerStatus> => {
+    return invoke<DefaultPlayerStatus>('window_register_default_player');
+  },
+  openDefaultAppsSettings: async (): Promise<DefaultPlayerStatus> => {
+    return invoke<DefaultPlayerStatus>('window_open_default_apps_settings');
   },
 
   // Native Fullscreen Overlay

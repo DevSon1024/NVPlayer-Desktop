@@ -31,7 +31,8 @@ use commands::dialogs::{
     shell_show_item_in_folder,
 };
 use commands::lifecycle::{
-    app_get_lifecycle_status, app_initialize, app_shutdown, app_validate_path,
+    app_get_lifecycle_status, app_initialize, app_shutdown, app_take_pending_open_file,
+    app_validate_path,
 };
 use commands::metadata::{
     metadata_cleanup_cache, metadata_clear_cache, metadata_extract_media, metadata_get_status,
@@ -49,9 +50,10 @@ use commands::player::{
 };
 use commands::window::{
     overlay_notify_interaction, overlay_send_action, overlay_send_activity,
-    overlay_set_ignore_mouse, overlay_sync_state, window_close, window_get_state,
-    window_get_system_theme, window_get_video_surface_status, window_is_fullscreen,
-    window_is_maximized, window_is_minimized, window_maximize, window_minimize,
+    overlay_set_ignore_mouse, overlay_sync_state, window_close, window_get_default_player_status,
+    window_get_state, window_get_system_theme, window_get_video_surface_status,
+    window_is_fullscreen, window_is_maximized, window_is_minimized, window_maximize,
+    window_minimize, window_open_default_apps_settings, window_register_default_player,
     window_set_fullscreen, window_set_title_bar_theme, window_set_video_bounds,
     window_show_video_context_menu, window_toggle_fullscreen, window_unmaximize,
 };
@@ -125,7 +127,24 @@ pub fn run() {
             }
 
             #[cfg(windows)]
+            {
+                let _ = crate::windows::file_association::register_default_player();
+                for arg in std::env::args().skip(1) {
+                    if arg.starts_with('-') {
+                        continue;
+                    }
+                    if let Ok(valid_path) = crate::app::paths::validate_local_path_syntax(&arg, "cliFile") {
+                        if valid_path.is_file() {
+                            state.set_pending_open_file(Some(valid_path.to_string_lossy().into_owned()));
+                            break;
+                        }
+                    }
+                }
+            }
+
+            #[cfg(windows)]
             if let Some(main_win) = app.get_webview_window("main") {
+                let _ = main_win.set_icon(tauri::include_image!("icons/icon.png"));
                 match main_win.hwnd() {
                     Ok(raw_hwnd) => {
                         let parent_hwnd = raw_hwnd.0 as isize;
@@ -269,6 +288,7 @@ pub fn run() {
             app_shutdown,
             app_get_lifecycle_status,
             app_validate_path,
+            app_take_pending_open_file,
             player_initialize,
             player_get_status,
             player_shutdown,
@@ -319,6 +339,9 @@ pub fn run() {
             window_is_maximized,
             window_is_minimized,
             window_get_system_theme,
+            window_get_default_player_status,
+            window_register_default_player,
+            window_open_default_apps_settings,
             db_get_status,
             db_library_get_all,
             db_library_get_recent,

@@ -3,6 +3,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 pub mod cursor_tracker;
+pub mod file_association;
 pub mod media_keys;
 pub mod overlay_window;
 pub mod title_bar;

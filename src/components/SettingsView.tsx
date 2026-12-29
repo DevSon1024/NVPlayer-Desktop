@@ -29,7 +29,10 @@ import {
 import { ShortcutsSettingsPanel } from './settings/ShortcutsSettingsPanel';
 import { useResizablePane } from '../hooks/useResizablePane';
 import { ResizeHandle } from './ResizeHandle';
+import { NosvedLogo } from './NosvedLogo';
 import type { PlaybackStatus } from '../types/electron';
+import type { DefaultPlayerStatus } from '../services/desktop-types';
+import { desktopAPI } from '../services/desktop-api';
 import type { TauriPingResponse, TauriRuntimeDiagnostics } from '../utils/tauriDiagnostics';
 import {
   AppSettings,
@@ -134,6 +137,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [isClearingCache, setIsClearingCache] = useState(false);
   const [isGeneratingThumbnails, setIsGeneratingThumbnails] = useState(false);
   const [thumbnailPendingCount, setThumbnailPendingCount] = useState(0);
+  const [defaultPlayerStatus, setDefaultPlayerStatus] = useState<DefaultPlayerStatus | null>(null);
+  const [isUpdatingDefaultPlayer, setIsUpdatingDefaultPlayer] = useState(false);
+
+  useEffect(() => {
+    desktopAPI.getDefaultPlayerStatus?.().then(setDefaultPlayerStatus).catch(() => {});
+  }, []);
   const containerRef = useRef<HTMLDivElement>(null);
 
   const SETTINGS_MINI_RAIL_WIDTH = 68;
@@ -867,6 +876,95 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     </button>
                   ))}
                 </div>
+              </div>
+            </div>
+
+            {/* Windows Default Video Player & Thumbnail Badge */}
+            <div className="bg-surface border border-border rounded-2xl p-6 flex flex-col gap-4 shadow-sm">
+              <div className="flex items-start justify-between gap-4 flex-wrap">
+                <div className="flex items-center gap-3">
+                  <NosvedLogo size={40} title="Nosved Player" />
+                  <div className="flex flex-col gap-0.5">
+                    <div className="flex items-center gap-2">
+                      <h4 className="text-sm font-semibold text-foreground">Default Video Player</h4>
+                      {defaultPlayerStatus && (
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${
+                            defaultPlayerStatus.isDefault
+                              ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                              : defaultPlayerStatus.registered
+                              ? 'bg-primary/15 text-primary border-primary/30'
+                              : 'bg-surface-muted text-muted-foreground border-border'
+                          }`}
+                        >
+                          {defaultPlayerStatus.isDefault
+                            ? `Default (${defaultPlayerStatus.defaultExtensions.length}/${defaultPlayerStatus.totalExtensions})`
+                            : defaultPlayerStatus.registered
+                            ? 'Registered'
+                            : 'Not Registered'}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-muted-foreground leading-relaxed">
+                      Associate Nosved Player with MP4, MKV, AVI, MOV, and WebM files so Windows Explorer shows the app icon badge on video thumbnails and opens videos directly.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2.5 flex-wrap pt-1">
+                <button
+                  type="button"
+                  disabled={isUpdatingDefaultPlayer}
+                  onClick={async () => {
+                    setIsUpdatingDefaultPlayer(true);
+                    try {
+                      const status = await desktopAPI.openDefaultAppsSettings?.();
+                      if (status) setDefaultPlayerStatus(status);
+                      showFeedback(
+                        'success',
+                        'File associations registered. Select Nosved Player Desktop in Windows Default Apps.'
+                      );
+                    } catch (err) {
+                      showFeedback(
+                        'error',
+                        err instanceof Error ? err.message : 'Failed to open Windows Default Apps settings.'
+                      );
+                    } finally {
+                      setIsUpdatingDefaultPlayer(false);
+                    }
+                  }}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-semibold shadow-sm hover:opacity-95 transition cursor-pointer border-none disabled:opacity-50"
+                >
+                  <span>Set as Default Video Player</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={isUpdatingDefaultPlayer}
+                  onClick={async () => {
+                    setIsUpdatingDefaultPlayer(true);
+                    try {
+                      const status = await desktopAPI.registerDefaultPlayer?.();
+                      if (status) setDefaultPlayerStatus(status);
+                      showFeedback(
+                        'success',
+                        'Video file associations and Explorer thumbnail icon badges refreshed.'
+                      );
+                    } catch (err) {
+                      showFeedback(
+                        'error',
+                        err instanceof Error ? err.message : 'Failed to register file associations.'
+                      );
+                    } finally {
+                      setIsUpdatingDefaultPlayer(false);
+                    }
+                  }}
+                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-surface-elevated hover:bg-surface-muted text-foreground border border-border text-xs font-semibold transition cursor-pointer disabled:opacity-50"
+                >
+                  <RefreshCw size={13} className={isUpdatingDefaultPlayer ? 'animate-spin' : ''} />
+                  <span>Refresh File Associations</span>
+                </button>
               </div>
             </div>
           </div>

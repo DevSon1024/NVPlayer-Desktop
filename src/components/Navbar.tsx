@@ -1,6 +1,5 @@
 import React from 'react';
 import {
-  Film,
   Home,
   Library,
   ListMusic,
@@ -15,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useResizablePane } from '../hooks/useResizablePane';
 import { ResizeHandle } from './ResizeHandle';
+import { NosvedLogo } from './NosvedLogo';
 
 const MINI_RAIL_WIDTH = 72;
 const DEFAULT_SIDEBAR_WIDTH = 260;
@@ -120,12 +120,10 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
         } py-1 w-full min-w-0`}
       >
         <div className={`flex items-center gap-3 min-w-0 ${isCompact ? 'justify-center' : ''}`}>
-          <div
-            className="w-10 h-10 rounded-xl bg-primary-container text-primary flex items-center justify-center shadow-md border border-primary/20 shrink-0"
+          <NosvedLogo
+            size={40}
             title={isCompact ? 'Nosved Player' : undefined}
-          >
-            <Film size={22} />
-          </div>
+          />
           {!isCompact && (
             <div className="flex flex-col min-w-0">
               <span className="brand-title text-base font-semibold tracking-tight text-foreground truncate whitespace-nowrap">Nosved Player</span>

@@ -109,6 +109,17 @@ const MainApp: React.FC = () => {
     },
   });
 
+  useEffect(() => {
+    desktopAPI
+      .takePendingOpenFile?.()
+      .then((filePath) => {
+        if (filePath) {
+          openMediaWithResumeCheck(filePath);
+        }
+      })
+      .catch(() => {});
+  }, [openMediaWithResumeCheck]);
+
   const [modalDock, setModalDock] = useState<'right' | 'left'>('right');
   const [isOpenUrlModalOpen, setIsOpenUrlModalOpen] = useState(false);
   const [isMediaInfoModalOpen, setIsMediaInfoModalOpen] = useState(false);
