@@ -167,17 +167,6 @@ export function useMediaLibrary(activeTab: string) {
     [refreshRecent]
   );
 
-  const handleImportFiles = async () => {
-    try {
-      const res = await desktopAPI.importMediaFiles();
-      if (!res.canceled && res.importedCount > 0) {
-        await refreshLibrary();
-      }
-    } catch (err) {
-      console.error('Failed to import files:', err);
-    }
-  };
-
   const handleRemoveMedia = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
     try {
@@ -316,6 +305,32 @@ export function useMediaLibrary(activeTab: string) {
     return legacyLibraryItems;
   }, [liveVideos, legacyLibraryItems]);
 
+  const mergedRecentItems = useMemo(() => {
+    const byPath = new Map<string, MediaItem>();
+    for (const item of recentItems) {
+      if (!item.isMissing) {
+        byPath.set(item.filePath.toLowerCase(), item);
+      }
+    }
+    for (const v of liveVideos) {
+      if (v.lastPlayedAt && v.lastPlayedAt > 0) {
+        const key = v.path.toLowerCase();
+        const existing = byPath.get(key);
+        const liveItem = liveVideoToMediaItem(v);
+        if (!existing) {
+          byPath.set(key, liveItem);
+        } else if (v.lastPlayedAt >= existing.lastOpened) {
+          byPath.set(key, {
+            ...existing,
+            ...liveItem,
+            id: existing.id,
+          });
+        }
+      }
+    }
+    return Array.from(byPath.values()).sort((a, b) => b.lastOpened - a.lastOpened);
+  }, [recentItems, liveVideos]);
+
   return {
     roots,
     liveVideos,
@@ -323,13 +338,12 @@ export function useMediaLibrary(activeTab: string) {
     isScanning,
     lastScannedAt,
     libraryItems,
-    recentItems,
+    recentItems: mergedRecentItems,
     refreshVersion,
     setRecentItems,
     refreshLibrary,
     refreshRecent,
     handleRefreshAll,
-    handleImportFiles,
     handleRemoveMedia,
     selectFolder,
     addRootFolder,

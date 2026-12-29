@@ -32,6 +32,8 @@ export const RecentView: React.FC<RecentViewProps> = React.memo(({
     }
   });
 
+  const visibleRecentItems = recentItems.filter((it) => !it.isMissing);
+
   const handleSetViewMode = (mode: 'grid' | 'list') => {
     setViewMode(mode);
     try {
@@ -46,7 +48,7 @@ export const RecentView: React.FC<RecentViewProps> = React.memo(({
           <History size={22} className="text-primary" />
           <h2 className="text-xl font-bold text-foreground">Recently Played</h2>
           <span className="text-xs px-2.5 py-0.5 rounded-full bg-primary-container text-on-primary-container font-medium">
-            {recentItems.length} videos
+            {visibleRecentItems.length} videos
           </span>
         </div>
         <div className="flex items-center gap-3">
@@ -92,7 +94,7 @@ export const RecentView: React.FC<RecentViewProps> = React.memo(({
         </div>
       </div>
 
-      {recentItems.length === 0 ? (
+      {visibleRecentItems.length === 0 ? (
         <div className="flex-1 flex flex-col items-center justify-center gap-4 text-center p-12 text-muted-foreground my-auto">
           <div className="w-16 h-16 rounded-2xl bg-surface-muted border border-border flex items-center justify-center text-primary/60">
             <History size={36} />
@@ -110,7 +112,7 @@ export const RecentView: React.FC<RecentViewProps> = React.memo(({
         </div>
       ) : viewMode === 'list' ? (
         <div data-media-nav-container className="flex flex-col gap-2.5">
-          {recentItems.map((item, idx) => {
+          {visibleRecentItems.map((item, idx) => {
             const progressPercent =
               item.duration && item.lastPosition
                 ? Math.min(100, Math.round((item.lastPosition / item.duration) * 100))
@@ -131,7 +133,7 @@ export const RecentView: React.FC<RecentViewProps> = React.memo(({
                 onKeyDown={(e) =>
                   handleMediaGridKeyDown(
                     e,
-                    recentItems,
+                    visibleRecentItems,
                     idx,
                     (next) => onSelectMedia?.(next),
                     (target) => onOpenMedia(target.filePath)
@@ -210,7 +212,7 @@ export const RecentView: React.FC<RecentViewProps> = React.memo(({
           data-media-nav-container
           className="fluid-media-grid"
         >
-          {recentItems.map((item, idx) => {
+          {visibleRecentItems.map((item, idx) => {
             const progressPercent =
               item.duration && item.lastPosition
                 ? Math.min(100, Math.round((item.lastPosition / item.duration) * 100))
@@ -231,7 +233,7 @@ export const RecentView: React.FC<RecentViewProps> = React.memo(({
                 onKeyDown={(e) =>
                   handleMediaGridKeyDown(
                     e,
-                    recentItems,
+                    visibleRecentItems,
                     idx,
                     (next) => onSelectMedia?.(next),
                     (target) => onOpenMedia(target.filePath)

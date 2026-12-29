@@ -1,5 +1,5 @@
-import React from 'react';
-import { X } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { X, Search } from 'lucide-react';
 import type { Playlist, MediaItem } from '../../types/electron';
 import { formatTime, formatBytes } from '../../utils/formatters';
 
@@ -264,11 +264,42 @@ export const AddFromLibraryModal: React.FC<AddFromLibraryModalProps> = ({
   onClose,
   onSubmit,
 }) => {
+  const [searchQuery, setSearchQuery] = useState('');
+  const [folderFilter, setFolderFilter] = useState<string>('all');
+
+  const folders = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const item of libraryItems) {
+      const idx = Math.max(item.filePath.lastIndexOf('\\'), item.filePath.lastIndexOf('/'));
+      if (idx > 0) {
+        const dir = item.filePath.slice(0, idx);
+        const name = dir.split(/[\\/]/).filter(Boolean).pop() || dir;
+        map.set(dir, name);
+      }
+    }
+    return Array.from(map.entries()).sort((a, b) => a[1].localeCompare(b[1]));
+  }, [libraryItems]);
+
+  const filteredItems = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return libraryItems.filter((item) => {
+      if (folderFilter !== 'all') {
+        const idx = Math.max(item.filePath.lastIndexOf('\\'), item.filePath.lastIndexOf('/'));
+        const dir = idx > 0 ? item.filePath.slice(0, idx) : '';
+        if (dir !== folderFilter) return false;
+      }
+      if (q && !item.fileName.toLowerCase().includes(q) && !item.filePath.toLowerCase().includes(q)) {
+        return false;
+      }
+      return true;
+    });
+  }, [libraryItems, searchQuery, folderFilter]);
+
   if (!isOpen) return null;
   return (
     <div className="fixed inset-0 bg-black/65 backdrop-blur-sm flex items-center justify-center z-50 p-3 select-none" onClick={onClose}>
       <div
-        className="bg-surface border border-border rounded-2xl p-6 max-sm:p-4 shadow-2xl flex flex-col gap-4 w-[min(calc(100vw-24px),560px)] max-h-[calc(100vh-24px)]"
+        className="bg-surface border border-border rounded-2xl p-6 max-sm:p-4 shadow-2xl flex flex-col gap-4 w-[min(calc(100vw-24px),580px)] max-h-[calc(100vh-24px)]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between pb-2 border-b border-border">
@@ -279,13 +310,46 @@ export const AddFromLibraryModal: React.FC<AddFromLibraryModalProps> = ({
             <X size={16} />
           </button>
         </div>
+        {libraryItems.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative flex-1 min-w-[160px]">
+              <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search videos in folders..."
+                className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-surface-muted border border-border text-xs text-foreground placeholder:text-muted-foreground outline-none focus:border-primary"
+              />
+            </div>
+            {folders.length > 1 && (
+              <select
+                value={folderFilter}
+                onChange={(e) => setFolderFilter(e.target.value)}
+                aria-label="Filter by folder"
+                className="px-2.5 py-1.5 rounded-xl bg-surface-muted border border-border text-xs text-foreground outline-none focus:border-primary max-w-[190px]"
+              >
+                <option value="all">All Folders ({libraryItems.length})</option>
+                {folders.map(([dir, name]) => (
+                  <option key={dir} value={dir}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+        )}
         <div className="flex-1 overflow-y-auto max-h-[50vh] flex flex-col gap-2 pr-1">
           {libraryItems.length === 0 ? (
             <p className="text-xs text-muted-foreground py-4 text-center">
-              No media available in Library. Import media files first.
+              No videos found. Select a video folder in Library first.
+            </p>
+          ) : filteredItems.length === 0 ? (
+            <p className="text-xs text-muted-foreground py-4 text-center">
+              No videos match your filter.
             </p>
           ) : (
-            libraryItems.map((libItem) => {
+            filteredItems.map((libItem) => {
               const isAlreadyInPlaylist = existingMediaIds.includes(libItem.id);
               const isSelected = selectedLibraryIds.includes(libItem.id);
               return (

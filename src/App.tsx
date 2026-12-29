@@ -154,7 +154,6 @@ const MainApp: React.FC = () => {
     refreshVersion,
     refreshLibrary,
     handleRefreshAll,
-    handleImportFiles,
     handleRemoveMedia,
     selectFolder,
     removeRootFolder,
@@ -1088,7 +1087,9 @@ const MainApp: React.FC = () => {
     onNavigateTab: handleNavigateTab,
     onOpenMedia: openMediaWithResumeCheck,
     onOpenFile: handleOpenFile,
-    onImportFiles: handleImportFiles,
+    onSelectFolder: () => {
+      selectFolder().catch(console.error);
+    },
     onRefreshAll: handleRefreshAll,
     onOpenNewPlaylistModal: () => {
       setNewPlaylistName('');
@@ -1303,12 +1304,25 @@ const MainApp: React.FC = () => {
                 <HomeView
                   recentItems={recentItems}
                   libraryItems={libraryItems}
+                  allFolders={allFolders}
                   playlists={playlists}
                   showThumbnails={settings.showThumbnails}
                   selectedMediaId={selectedMediaItem?.id ?? null}
                   onSelectMedia={setSelectedMediaItem}
                   onOpenMedia={openMediaWithResumeCheck}
                   onOpenFile={handleOpenFile}
+                  onSelectFolder={() => {
+                    selectFolder().catch(console.error);
+                  }}
+                  onOpenFolder={(folderPath) => {
+                    setActiveLibraryTab('explorer');
+                    handleUpdateSetting('libraryViewTab', 'explorer');
+                    setLibraryFolderFilter(folderPath);
+                    handleNavigateTab('library', {
+                      libraryTab: 'explorer',
+                      libraryFolder: folderPath,
+                    });
+                  }}
                   onOpenUrl={() => setIsOpenUrlModalOpen(true)}
                   onNavigateTab={handleNavigateTab}
                   onMediaContextMenu={(e, item) => handleMediaContextMenu(e, item)}
@@ -1473,6 +1487,10 @@ const MainApp: React.FC = () => {
                     handleNavigateTab('settings', { settingsTab: section });
                   }}
                   onShortcutRecordingChange={setIsRecordingShortcut}
+                  libraryRoots={roots}
+                  onSelectLibraryFolder={selectFolder}
+                  onRemoveLibraryRoot={removeRootFolder}
+                  onRefreshLibrary={() => refreshLibrary(true)}
                   tauriPing={tauriPing}
                   onTestTauriPing={handleTauriPingTest}
                 />
@@ -1619,6 +1637,7 @@ const MainApp: React.FC = () => {
             isOpen={isGlobalSearchOpen}
             onClose={() => setIsGlobalSearchOpen(false)}
             libraryItems={libraryItems}
+            allFolders={allFolders}
             recentItems={recentItems}
             playlists={playlists}
             onPlayMedia={(item) => openMediaWithResumeCheck(item.filePath)}

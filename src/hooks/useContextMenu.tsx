@@ -39,7 +39,7 @@ interface UseContextMenuProps {
   onNavigateTab: (tab: TabType) => void;
   onOpenMedia: (filePath: string, options?: OpenMediaOptions) => void;
   onOpenFile: () => void;
-  onImportFiles: () => void;
+  onSelectFolder?: () => void;
   onRefreshAll: () => void;
   onOpenNewPlaylistModal: () => void;
   onOpenAddToPlaylist: (item: MediaItem) => void;
@@ -63,7 +63,7 @@ export function useContextMenu({
   onNavigateTab,
   onOpenMedia,
   onOpenFile,
-  onImportFiles,
+  onSelectFolder,
   onRefreshAll,
   onOpenNewPlaylistModal,
   onOpenAddToPlaylist,
@@ -407,12 +407,12 @@ export function useContextMenu({
         },
       ];
 
-      if (activeTab === 'library' || activeTab === 'home') {
+      if ((activeTab === 'library' || activeTab === 'home') && onSelectFolder) {
         items.push({
-          id: 'import-media',
-          label: 'Import Media Files...',
+          id: 'select-folder',
+          label: 'Select Library Folder...',
           icon: <FolderPlus size={14} />,
-          onClick: onImportFiles,
+          onClick: onSelectFolder,
         });
       }
 
@@ -510,7 +510,7 @@ export function useContextMenu({
       themeMode,
       contextMenu,
       onOpenFile,
-      onImportFiles,
+      onSelectFolder,
       onOpenNewPlaylistModal,
       onRefreshAll,
       onNavigateTab,
