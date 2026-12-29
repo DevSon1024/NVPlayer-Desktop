@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import type { TabType } from '../components/Navbar';
-import type { LibraryViewTab } from '../types/settings';
 
 export interface NavEntry {
   view: TabType;
-  libraryTab?: LibraryViewTab;
   libraryFolder?: string | null;
   playlistId?: string | null;
   settingsTab?: string;
@@ -24,7 +22,6 @@ const MAX_HISTORY_ENTRIES = 50;
 function isSameNavEntry(a: NavEntry, b: NavEntry): boolean {
   return (
     a.view === b.view &&
-    (a.libraryTab ?? undefined) === (b.libraryTab ?? undefined) &&
     (a.libraryFolder ?? null) === (b.libraryFolder ?? null) &&
     (a.playlistId ?? null) === (b.playlistId ?? null) &&
     (a.settingsTab ?? undefined) === (b.settingsTab ?? undefined)
@@ -34,7 +31,6 @@ function isSameNavEntry(a: NavEntry, b: NavEntry): boolean {
 export function buildNavLabel(
   view: TabType,
   options?: {
-    libraryTab?: LibraryViewTab;
     libraryFolder?: string | null;
     playlistName?: string | null;
     settingsTab?: string;
@@ -48,8 +44,6 @@ export function buildNavLabel(
         const folderName = options.libraryFolder.split(/[\\/]/).filter(Boolean).pop() || options.libraryFolder;
         return `Library • ${folderName}`;
       }
-      if (options?.libraryTab === 'explorer') return 'Library • Explorer';
-      if (options?.libraryTab === 'all-folders') return 'Library • All Folders';
       return 'Library';
     case 'recent':
       return 'Recent';

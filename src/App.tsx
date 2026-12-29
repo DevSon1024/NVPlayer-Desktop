@@ -36,7 +36,6 @@ import type {
   NetworkStreamOptions,
   RecentStreamEntry,
 } from './services/desktop-types';
-import type { LibraryViewTab } from './types/settings';
 import {
   formatShortcutForDisplay,
   isEditableTarget,
@@ -59,7 +58,6 @@ const MainApp: React.FC = () => {
 
   const [settingsInitialSection, setSettingsInitialSection] = useState<SettingsSection | undefined>(undefined);
   const [libraryFolderFilter, setLibraryFolderFilter] = useState<string | null>(null);
-  const [activeLibraryTab, setActiveLibraryTab] = useState<LibraryViewTab | null>(null);
 
   const {
     currentEntry,
@@ -90,17 +88,12 @@ const MainApp: React.FC = () => {
     (
       tab: TabType,
       overrides?: {
-        libraryTab?: LibraryViewTab;
         libraryFolder?: string | null;
         playlistId?: string | null;
         playlistName?: string | null;
         settingsTab?: SettingsSection;
       }
     ) => {
-      const nextLibraryTab =
-        tab === 'library'
-          ? overrides?.libraryTab ?? activeLibraryTab ?? undefined
-          : undefined;
       const nextLibraryFolder =
         tab === 'library'
           ? overrides?.libraryFolder !== undefined
@@ -111,19 +104,17 @@ const MainApp: React.FC = () => {
         tab === 'settings' ? overrides?.settingsTab ?? settingsInitialSection ?? 'appearance' : undefined;
       navigate({
         view: tab,
-        libraryTab: nextLibraryTab,
         libraryFolder: nextLibraryFolder,
         playlistId: tab === 'playlists' ? overrides?.playlistId ?? null : null,
         settingsTab: nextSettingsTab,
         label: buildNavLabel(tab, {
-          libraryTab: nextLibraryTab,
           libraryFolder: nextLibraryFolder,
           playlistName: overrides?.playlistName,
           settingsTab: nextSettingsTab,
         }),
       });
     },
-    [activeLibraryTab, libraryFolderFilter, settingsInitialSection, navigate]
+    [libraryFolderFilter, settingsInitialSection, navigate]
   );
 
   const {
@@ -498,9 +489,6 @@ const MainApp: React.FC = () => {
   const applyNavEntryContext = useCallback(
     (entry: NavEntry) => {
       if (entry.view === 'library') {
-        if (entry.libraryTab) {
-          setActiveLibraryTab(entry.libraryTab);
-        }
         setLibraryFolderFilter(entry.libraryFolder ?? null);
       }
       if (entry.view === 'playlists') {
@@ -538,9 +526,6 @@ const MainApp: React.FC = () => {
     hasHydratedRouteRef.current = true;
     if (settings.rememberLastPage && settings.lastVisitedRoute) {
       const saved = settings.lastVisitedRoute;
-      if (saved.libraryTab) {
-        setActiveLibraryTab(saved.libraryTab);
-      }
       if (saved.libraryFolder !== undefined) {
         setLibraryFolderFilter(saved.libraryFolder ?? null);
       }
@@ -552,12 +537,10 @@ const MainApp: React.FC = () => {
       }
       hydrateInitialEntry({
         view: saved.view,
-        libraryTab: saved.libraryTab,
         libraryFolder: saved.libraryFolder ?? null,
         playlistId: saved.playlistId ?? null,
         settingsTab: saved.settingsTab,
         label: buildNavLabel(saved.view, {
-          libraryTab: saved.libraryTab,
           libraryFolder: saved.libraryFolder,
           settingsTab: saved.settingsTab,
         }),
@@ -594,7 +577,6 @@ const MainApp: React.FC = () => {
     if (currentEntry.view === 'player') return;
     const nextRoute = {
       view: currentEntry.view,
-      libraryTab: currentEntry.libraryTab,
       libraryFolder: currentEntry.libraryFolder ?? null,
       playlistId: currentEntry.playlistId ?? null,
       settingsTab: currentEntry.settingsTab,
@@ -603,7 +585,6 @@ const MainApp: React.FC = () => {
     const unchanged =
       prev &&
       prev.view === nextRoute.view &&
-      (prev.libraryTab ?? undefined) === (nextRoute.libraryTab ?? undefined) &&
       (prev.libraryFolder ?? null) === (nextRoute.libraryFolder ?? null) &&
       (prev.playlistId ?? null) === (nextRoute.playlistId ?? null) &&
       (prev.settingsTab ?? undefined) === (nextRoute.settingsTab ?? undefined);
@@ -1009,8 +990,6 @@ const MainApp: React.FC = () => {
       : undefined);
   const currentThumbnailKey = currentPlayingItem?.thumbnailKey;
 
-  const effectiveLibraryTab: LibraryViewTab = activeLibraryTab ?? settings.libraryViewTab ?? 'all-videos';
-
   const handleOpenLiveVideo = useCallback(
     (video: LiveVideoEntry, queue: LiveVideoEntry[]) => {
       if (queue.length > 0) {
@@ -1060,15 +1039,12 @@ const MainApp: React.FC = () => {
     (filePath: string) => {
       const idx = Math.max(filePath.lastIndexOf('\\'), filePath.lastIndexOf('/'));
       const parentDir = idx > 0 ? filePath.slice(0, idx) : null;
-      setActiveLibraryTab('explorer');
-      handleUpdateSetting('libraryViewTab', 'explorer');
       setLibraryFolderFilter(parentDir);
       handleNavigateTab('library', {
-        libraryTab: 'explorer',
         libraryFolder: parentDir,
       });
     },
-    [handleUpdateSetting, handleNavigateTab]
+    [handleNavigateTab]
   );
 
   const {
@@ -1315,11 +1291,8 @@ const MainApp: React.FC = () => {
                     selectFolder().catch(console.error);
                   }}
                   onOpenFolder={(folderPath) => {
-                    setActiveLibraryTab('explorer');
-                    handleUpdateSetting('libraryViewTab', 'explorer');
                     setLibraryFolderFilter(folderPath);
                     handleNavigateTab('library', {
-                      libraryTab: 'explorer',
                       libraryFolder: folderPath,
                     });
                   }}
@@ -1337,26 +1310,28 @@ const MainApp: React.FC = () => {
                   allFolders={allFolders}
                   isScanning={isScanning}
                   lastScannedAt={lastScannedAt}
-                  libraryTab={effectiveLibraryTab}
+                  libraryViewMode={settings.libraryViewMode}
                   layoutMode={settings.libraryLayoutMode}
                   sortBy={settings.librarySortBy}
+                  sortOrder={settings.librarySortOrder}
                   currentFolder={libraryFolderFilter}
                   showThumbnails={settings.showThumbnails}
                   selectedMediaId={selectedMediaItem?.id ?? null}
                   currentPlayingFile={playbackStatus.currentFile}
                   refreshVersion={refreshVersion}
-                  onChangeLibraryTab={(tab) => {
-                    setActiveLibraryTab(tab);
-                    handleUpdateSetting('libraryViewTab', tab);
-                    setLibraryFolderFilter(null);
-                    handleNavigateTab('library', { libraryTab: tab, libraryFolder: null });
+                  onChangeLibraryViewMode={(mode) => {
+                    handleUpdateSetting('libraryViewMode', mode);
+                    if (libraryFolderFilter !== null) {
+                      setLibraryFolderFilter(null);
+                      replaceCurrent({ view: 'library', libraryFolder: null, label: 'Library' });
+                    }
                   }}
                   onChangeLayoutMode={(mode) => handleUpdateSetting('libraryLayoutMode', mode)}
                   onChangeSortBy={(sort) => handleUpdateSetting('librarySortBy', sort)}
+                  onChangeSortOrder={(order) => handleUpdateSetting('librarySortOrder', order)}
                   onNavigateFolder={(folderPath) => {
                     setLibraryFolderFilter(folderPath);
                     handleNavigateTab('library', {
-                      libraryTab: effectiveLibraryTab,
                       libraryFolder: folderPath,
                     });
                   }}
@@ -1385,7 +1360,6 @@ const MainApp: React.FC = () => {
                       onOpen: () => {
                         setLibraryFolderFilter(folderPath);
                         handleNavigateTab('library', {
-                          libraryTab: effectiveLibraryTab,
                           libraryFolder: folderPath,
                         });
                       },
@@ -1642,10 +1616,8 @@ const MainApp: React.FC = () => {
             playlists={playlists}
             onPlayMedia={(item) => openMediaWithResumeCheck(item.filePath)}
             onOpenFolder={(folderPath) => {
-              setActiveLibraryTab('explorer');
-              handleUpdateSetting('libraryViewTab', 'explorer');
               setLibraryFolderFilter(folderPath);
-              handleNavigateTab('library', { libraryTab: 'explorer', libraryFolder: folderPath });
+              handleNavigateTab('library', { libraryFolder: folderPath });
             }}
             onOpenPlaylist={(playlistId) => {
               setSelectedPlaylistId(playlistId);

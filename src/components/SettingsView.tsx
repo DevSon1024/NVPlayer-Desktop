@@ -51,7 +51,7 @@ import {
   AppSettings,
   AVAILABLE_PALETTES,
   AccentPalette,
-  LibraryViewTab,
+  LibraryViewMode,
   THUMBNAIL_STRATEGIES,
 } from '../types/settings';
 import { formatBytes } from '../utils/formatters';
@@ -1733,8 +1733,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   Choose which panel opens by default when visiting the Media Library.
                 </span>
                 <select
-                  value={settings.libraryViewTab}
-                  onChange={(e) => onUpdateSetting('libraryViewTab', e.target.value as LibraryViewTab)}
+                  value={settings.libraryViewMode}
+                  onChange={(e) => onUpdateSetting('libraryViewMode', e.target.value as LibraryViewMode)}
                   className="w-full max-w-xs px-3 py-2 rounded-xl bg-surface-elevated border border-border text-xs font-medium text-foreground cursor-pointer outline-none focus:border-primary"
                 >
                   <option value="all-videos">All Videos</option>

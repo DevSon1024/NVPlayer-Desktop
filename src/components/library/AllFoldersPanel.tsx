@@ -6,7 +6,7 @@ import type {
   LiveVideoEntry,
   MediaItem,
 } from '../../services/desktop-types';
-import type { LibrarySortOption } from '../../types/settings';
+import type { LibrarySortBy, LibrarySortOrder } from '../../types/settings';
 import { liveVideoToMediaItem } from '../../hooks/useMediaLibrary';
 import { handleMediaGridKeyDown } from '../../utils/mediaNavigation';
 import { formatBytes, formatTime } from '../../utils/formatters';
@@ -20,7 +20,8 @@ interface AllFoldersPanelProps {
   roots: LibraryRootFolder[];
   openedFolderPath: string | null;
   searchQuery: string;
-  sortBy: LibrarySortOption;
+  sortBy: LibrarySortBy;
+  sortOrder: LibrarySortOrder;
   layoutMode: 'grid' | 'list';
   showThumbnails: boolean;
   selectedMediaId: string | null;
@@ -42,6 +43,7 @@ export const AllFoldersPanel: React.FC<AllFoldersPanelProps> = React.memo(({
   openedFolderPath,
   searchQuery,
   sortBy,
+  sortOrder,
   layoutMode,
   showThumbnails,
   selectedMediaId,
@@ -75,8 +77,8 @@ export const AllFoldersPanel: React.FC<AllFoldersPanelProps> = React.memo(({
     const filtered = queryLower
       ? direct.filter((v) => v.name.toLowerCase().includes(queryLower))
       : direct;
-    return sortLiveVideos(filtered, sortBy);
-  }, [allVideos, openedFolderPath, queryLower, sortBy]);
+    return sortLiveVideos(filtered, sortBy, sortOrder);
+  }, [allVideos, openedFolderPath, queryLower, sortBy, sortOrder]);
 
   const openedMediaItems = useMemo(
     () => openedFolderVideos.map(liveVideoToMediaItem),
@@ -92,24 +94,30 @@ export const AllFoldersPanel: React.FC<AllFoldersPanelProps> = React.memo(({
         )
       : allFolders;
 
+    const dir = sortOrder === 'asc' ? 1 : -1;
     const copy = filtered.slice();
     copy.sort((a, b) => {
+      let cmp = 0;
       switch (sortBy) {
-        case 'name-asc':
-          return a.name.toLowerCase().localeCompare(b.name.toLowerCase());
-        case 'name-desc':
-          return b.name.toLowerCase().localeCompare(a.name.toLowerCase());
-        case 'duration-desc':
-          return b.totalDuration - a.totalDuration;
-        case 'size-desc':
-          return b.totalSize - a.totalSize;
-        case 'date-desc':
+        case 'name':
+          cmp = a.name.toLowerCase().localeCompare(b.name.toLowerCase());
+          break;
+        case 'duration':
+          cmp = a.totalDuration - b.totalDuration;
+          break;
+        case 'size':
+          cmp = a.totalSize - b.totalSize;
+          break;
+        case 'date':
         default:
-          return b.latestModifiedAt - a.latestModifiedAt || a.name.toLowerCase().localeCompare(b.name.toLowerCase());
+          cmp = a.latestModifiedAt - b.latestModifiedAt;
+          break;
       }
+      if (cmp !== 0) return cmp * dir;
+      return a.name.toLowerCase().localeCompare(b.name.toLowerCase());
     });
     return copy;
-  }, [allFolders, queryLower, sortBy]);
+  }, [allFolders, queryLower, sortBy, sortOrder]);
 
   // Drill-down view for a clicked folder
   if (openedFolderPath) {

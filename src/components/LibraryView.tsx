@@ -7,9 +7,6 @@ import {
   RefreshCw,
   Search,
   X,
-  FolderTree,
-  Folders,
-  Film,
   FolderCog,
   Trash2,
   HardDrive,
@@ -26,12 +23,14 @@ import type {
 } from '../services/desktop-types';
 import type {
   LibraryLayoutMode,
-  LibrarySortOption,
-  LibraryViewTab,
+  LibrarySortBy,
+  LibrarySortOrder,
+  LibraryViewMode,
 } from '../types/settings';
 import { AllVideosPanel } from './library/AllVideosPanel';
 import { ExplorerPanel, sortLiveVideos } from './library/ExplorerPanel';
 import { AllFoldersPanel } from './library/AllFoldersPanel';
+import { LibraryViewOptionsPopover } from './library/LibraryViewOptionsPopover';
 import { formatBytes } from '../utils/formatters';
 
 interface LibraryViewProps {
@@ -40,17 +39,19 @@ interface LibraryViewProps {
   allFolders: AllFolderEntry[];
   isScanning: boolean;
   lastScannedAt: number | null;
-  libraryTab: LibraryViewTab;
+  libraryViewMode: LibraryViewMode;
   layoutMode: LibraryLayoutMode;
-  sortBy: LibrarySortOption;
+  sortBy: LibrarySortBy;
+  sortOrder: LibrarySortOrder;
   currentFolder: string | null;
   showThumbnails?: boolean;
   selectedMediaId?: string | null;
   currentPlayingFile?: string | null;
   refreshVersion?: number;
-  onChangeLibraryTab: (tab: LibraryViewTab) => void;
+  onChangeLibraryViewMode: (mode: LibraryViewMode) => void;
   onChangeLayoutMode: (mode: LibraryLayoutMode) => void;
-  onChangeSortBy: (sort: LibrarySortOption) => void;
+  onChangeSortBy: (sort: LibrarySortBy) => void;
+  onChangeSortOrder: (order: LibrarySortOrder) => void;
   onNavigateFolder: (folderPath: string | null) => void;
   onSelectFolder: () => Promise<unknown>;
   onRemoveRootFolder: (path: string) => Promise<unknown>;
@@ -77,17 +78,19 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo(({
   allFolders,
   isScanning,
   lastScannedAt,
-  libraryTab,
+  libraryViewMode,
   layoutMode,
   sortBy,
+  sortOrder,
   currentFolder,
   showThumbnails = true,
   selectedMediaId = null,
   currentPlayingFile = null,
   refreshVersion,
-  onChangeLibraryTab,
+  onChangeLibraryViewMode,
   onChangeLayoutMode,
   onChangeSortBy,
+  onChangeSortOrder,
   onNavigateFolder,
   onSelectFolder,
   onRemoveRootFolder,
@@ -114,13 +117,13 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo(({
             v.parentDir.toLowerCase().includes(q)
         )
       : liveVideos;
-    return sortLiveVideos(filtered, sortBy);
-  }, [liveVideos, searchQuery, sortBy]);
+    return sortLiveVideos(filtered, sortBy, sortOrder);
+  }, [liveVideos, searchQuery, sortBy, sortOrder]);
 
   return (
     <div className="flex-1 min-h-0 min-w-0 h-full overflow-y-auto overflow-x-hidden px-[var(--page-pad-x)] py-[var(--page-pad-y)] flex flex-col gap-5 max-w-[1440px] mx-auto w-full select-none">
-      {/* Header & Primary Controls */}
-      <div className="flex flex-col gap-3.5 pb-4 border-b border-border">
+      {/* Header & Clean Toolbar */}
+      <div className="flex flex-col gap-3 pb-4 border-b border-border">
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <div className="flex items-center gap-3 flex-wrap min-w-0">
             <Library size={22} className="text-primary shrink-0" />
@@ -194,7 +197,7 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo(({
                       )}
                     </div>
                     <span className="font-mono text-[11px] text-muted-foreground truncate" title={root.path}>
-                      {root.path} • {root.videoCount} videos ({formatBytes(root.totalSize)})
+                      {root.path} &bull; {root.videoCount} videos ({formatBytes(root.totalSize)})
                     </span>
                   </div>
                   <button
@@ -214,89 +217,44 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo(({
           </div>
         )}
 
-        {/* Segmented Panel Switcher + Filter/Sort/Layout Controls */}
+        {/* Filter + View Options Popover + Grid/List + Refresh */}
         {roots.length > 0 && (
-          <div className="flex items-center justify-between gap-3 flex-wrap">
-            {/* Material 3 Expressive Segmented Switcher */}
-            <div
-              role="tablist"
-              aria-label="Library view mode"
-              className="inline-flex items-center bg-surface border border-border rounded-xl p-1 gap-1 shadow-sm"
-            >
-              {(
-                [
-                  { id: 'all-videos', label: 'All Videos', count: liveVideos.length, icon: Film },
-                  { id: 'explorer', label: 'Explorer', count: roots.length, icon: FolderTree },
-                  { id: 'all-folders', label: 'All Folders', count: allFolders.length, icon: Folders },
-                ] as const
-              ).map(({ id, label, count, icon: Icon }) => {
-                const active = libraryTab === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => onChangeLibraryTab(id)}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer border-none transition ${
-                      active
-                        ? 'bg-primary-container text-on-primary-container shadow-sm'
-                        : 'bg-transparent text-muted-foreground hover:text-foreground hover:bg-surface-elevated/60'
-                    }`}
-                  >
-                    <Icon size={14} />
-                    <span>{label}</span>
-                    <span
-                      className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono ${
-                        active ? 'bg-primary/20 text-on-primary-container' : 'bg-surface-muted text-muted-foreground'
-                      }`}
-                    >
-                      {count}
-                    </span>
-                  </button>
-                );
-              })}
+          <div className="flex items-center justify-between gap-2.5 flex-wrap">
+            <div className="relative flex-1 max-w-[320px] min-w-[160px]">
+              <Search
+                size={14}
+                className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none"
+              />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Filter current view..."
+                className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-surface border border-border text-xs text-foreground placeholder:text-muted-foreground outline-none focus:border-primary transition"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear filter"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded text-muted-foreground hover:text-foreground border-none bg-transparent cursor-pointer"
+                >
+                  <X size={12} />
+                </button>
+              )}
             </div>
 
-            {/* Search, Sort, Grid/List & Refresh */}
-            <div className="flex items-center gap-2 flex-wrap flex-1 justify-end min-w-[220px]">
-              <div className="relative flex-1 max-w-[260px] min-w-[150px]">
-                <Search
-                  size={14}
-                  className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none"
-                />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Filter current view..."
-                  className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-surface border border-border text-xs text-foreground placeholder:text-muted-foreground outline-none focus:border-primary transition"
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchQuery('')}
-                    aria-label="Clear filter"
-                    className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded text-muted-foreground hover:text-foreground border-none bg-transparent cursor-pointer"
-                  >
-                    <X size={12} />
-                  </button>
-                )}
-              </div>
-
-              <select
-                value={sortBy}
-                onChange={(e) => onChangeSortBy(e.target.value as LibrarySortOption)}
-                aria-label="Sort library"
-                className="px-2.5 py-1.5 rounded-xl bg-surface border border-border text-xs font-medium text-foreground cursor-pointer outline-none focus:border-primary"
-              >
-                <option value="date-desc">Date Modified</option>
-                <option value="name-asc">Name (A–Z)</option>
-                <option value="name-desc">Name (Z–A)</option>
-                <option value="duration-desc">Duration</option>
-                <option value="size-desc">File Size</option>
-                <option value="unwatched-first">Unwatched First</option>
-              </select>
+            <div className="flex items-center gap-2 flex-wrap">
+              <LibraryViewOptionsPopover
+                viewMode={libraryViewMode}
+                layoutMode={layoutMode}
+                sortBy={sortBy}
+                sortOrder={sortOrder}
+                onChangeViewMode={onChangeLibraryViewMode}
+                onChangeLayoutMode={onChangeLayoutMode}
+                onChangeSortBy={onChangeSortBy}
+                onChangeSortOrder={onChangeSortOrder}
+              />
 
               <div className="flex items-center bg-surface border border-border rounded-xl p-0.5 shadow-sm">
                 <button
@@ -387,7 +345,7 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo(({
             </button>
           </div>
         </div>
-      ) : libraryTab === 'all-videos' ? (
+      ) : libraryViewMode === 'all-videos' && !currentFolder ? (
         <AllVideosPanel
           videos={filteredSortedAllVideos}
           layoutMode={layoutMode}
@@ -401,12 +359,13 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo(({
           onVideoContextMenu={onVideoContextMenu}
           onRequestHydrate={onRequestHydrate}
         />
-      ) : libraryTab === 'explorer' ? (
+      ) : libraryViewMode === 'explorer' ? (
         <ExplorerPanel
           roots={roots}
           currentPath={currentFolder}
           searchQuery={searchQuery}
           sortBy={sortBy}
+          sortOrder={sortOrder}
           layoutMode={layoutMode}
           showThumbnails={showThumbnails}
           selectedMediaId={selectedMediaId}
@@ -430,6 +389,7 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo(({
           openedFolderPath={currentFolder}
           searchQuery={searchQuery}
           sortBy={sortBy}
+          sortOrder={sortOrder}
           layoutMode={layoutMode}
           showThumbnails={showThumbnails}
           selectedMediaId={selectedMediaId}

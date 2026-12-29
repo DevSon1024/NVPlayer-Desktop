@@ -137,7 +137,7 @@ export function useContextMenu({
           ? [
               {
                 id: 'show-explorer-view',
-                label: 'Show in Explorer View',
+                label: 'Open Containing Folder',
                 icon: <FolderTree size={14} />,
                 onClick: () => onShowInExplorerView(item.filePath),
               },

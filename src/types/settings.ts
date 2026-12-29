@@ -199,9 +199,10 @@ export interface AppSettings {
   // Library & Storage
   autoExtractThumbnails: boolean;
   historyLimit: number;
-  libraryViewTab: LibraryViewTab;
+  libraryViewMode: LibraryViewMode;
   libraryLayoutMode: LibraryLayoutMode;
-  librarySortBy: LibrarySortOption;
+  librarySortBy: LibrarySortBy;
+  librarySortOrder: LibrarySortOrder;
 
   // Keyboard Shortcuts
   shortcuts: Partial<Record<ShortcutActionId, string>>;
@@ -217,21 +218,15 @@ export interface AppSettings {
   lastVisitedRoute: LastVisitedRoute | null;
 }
 
-export type LibraryViewTab = 'all-videos' | 'explorer' | 'all-folders';
+export type LibraryViewMode = 'all-videos' | 'explorer' | 'all-folders';
 export type LibraryLayoutMode = 'grid' | 'list';
-export type LibrarySortOption =
-  | 'name-asc'
-  | 'name-desc'
-  | 'date-desc'
-  | 'duration-desc'
-  | 'size-desc'
-  | 'unwatched-first';
+export type LibrarySortBy = 'name' | 'date' | 'duration' | 'size';
+export type LibrarySortOrder = 'asc' | 'desc';
 
 export type WorkspaceView = 'home' | 'library' | 'recent' | 'playlists' | 'settings';
 
 export interface LastVisitedRoute {
   view: WorkspaceView;
-  libraryTab?: LibraryViewTab;
   libraryFolder?: string | null;
   playlistId?: string | null;
   settingsTab?: string;
@@ -270,9 +265,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
 
   autoExtractThumbnails: true,
   historyLimit: 50,
-  libraryViewTab: 'all-videos',
+  libraryViewMode: 'explorer',
   libraryLayoutMode: 'grid',
-  librarySortBy: 'date-desc',
+  librarySortBy: 'date',
+  librarySortOrder: 'desc',
 
   shortcuts: {},
 
@@ -305,12 +301,6 @@ function parseLastVisitedRouteFromRaw(rawVal: string | undefined): LastVisitedRo
     }
     return {
       view: obj.view as WorkspaceView,
-      libraryTab:
-        obj.libraryTab === 'all-videos' ||
-        obj.libraryTab === 'explorer' ||
-        obj.libraryTab === 'all-folders'
-          ? obj.libraryTab
-          : undefined,
       libraryFolder: typeof obj.libraryFolder === 'string' ? obj.libraryFolder : null,
       playlistId: typeof obj.playlistId === 'string' ? obj.playlistId : null,
       settingsTab: typeof obj.settingsTab === 'string' ? obj.settingsTab : undefined,
@@ -376,21 +366,27 @@ export function parseSettingsFromRaw(raw: Record<string, string>): AppSettings {
     autoExtractThumbnails:
       raw.autoExtractThumbnails !== undefined ? raw.autoExtractThumbnails === 'true' : DEFAULT_SETTINGS.autoExtractThumbnails,
     historyLimit: raw.historyLimit ? Number(raw.historyLimit) : DEFAULT_SETTINGS.historyLimit,
-    libraryViewTab:
-      raw.libraryViewTab === 'explorer' || raw.libraryViewTab === 'all-folders'
-        ? raw.libraryViewTab
-        : DEFAULT_SETTINGS.libraryViewTab,
+    libraryViewMode: (() => {
+      const candidate = raw.libraryViewMode ?? raw.libraryViewTab;
+      if (candidate === 'all-videos' || candidate === 'explorer' || candidate === 'all-folders') {
+        return candidate;
+      }
+      return DEFAULT_SETTINGS.libraryViewMode;
+    })(),
     libraryLayoutMode:
       raw.libraryLayoutMode === 'list' ? 'list' : DEFAULT_SETTINGS.libraryLayoutMode,
-    librarySortBy:
-      raw.librarySortBy === 'name-asc' ||
-      raw.librarySortBy === 'name-desc' ||
-      raw.librarySortBy === 'date-desc' ||
-      raw.librarySortBy === 'duration-desc' ||
-      raw.librarySortBy === 'size-desc' ||
-      raw.librarySortBy === 'unwatched-first'
-        ? raw.librarySortBy
-        : DEFAULT_SETTINGS.librarySortBy,
+    librarySortBy: (() => {
+      const s = raw.librarySortBy;
+      if (s === 'name' || s === 'name-asc' || s === 'name-desc') return 'name';
+      if (s === 'duration' || s === 'duration-desc') return 'duration';
+      if (s === 'size' || s === 'size-desc') return 'size';
+      if (s === 'date' || s === 'date-desc') return 'date';
+      return DEFAULT_SETTINGS.librarySortBy;
+    })(),
+    librarySortOrder:
+      raw.librarySortOrder === 'asc' || raw.librarySortBy === 'name-asc'
+        ? 'asc'
+        : DEFAULT_SETTINGS.librarySortOrder,
     shortcuts: parseShortcutsFromRaw(raw.shortcuts),
     sidebarWidth: parseClampedWidth(raw.sidebarWidth, DEFAULT_SETTINGS.sidebarWidth, 72, 300),
     sidebarCollapsed: raw.sidebarCollapsed === 'true',

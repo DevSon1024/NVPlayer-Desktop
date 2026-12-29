@@ -6,7 +6,7 @@ import type {
   LiveVideoEntry,
   MediaItem,
 } from '../../services/desktop-types';
-import type { LibrarySortOption } from '../../types/settings';
+import type { LibrarySortBy, LibrarySortOrder } from '../../types/settings';
 import { liveVideoToMediaItem } from '../../hooks/useMediaLibrary';
 import { handleMediaGridKeyDown } from '../../utils/mediaNavigation';
 import { ExplorerPathStrip } from './ExplorerPathStrip';
@@ -17,7 +17,8 @@ interface ExplorerPanelProps {
   roots: LibraryRootFolder[];
   currentPath: string | null;
   searchQuery: string;
-  sortBy: LibrarySortOption;
+  sortBy: LibrarySortBy;
+  sortOrder: LibrarySortOrder;
   layoutMode: 'grid' | 'list';
   showThumbnails: boolean;
   selectedMediaId: string | null;
@@ -34,28 +35,32 @@ interface ExplorerPanelProps {
   onRequestHydrate: (paths: string[]) => void;
 }
 
-export function sortLiveVideos(videos: LiveVideoEntry[], sortBy: LibrarySortOption): LiveVideoEntry[] {
+export function sortLiveVideos(
+  videos: LiveVideoEntry[],
+  sortBy: LibrarySortBy,
+  sortOrder: LibrarySortOrder = 'desc'
+): LiveVideoEntry[] {
+  const dir = sortOrder === 'asc' ? 1 : -1;
   const copy = videos.slice();
   copy.sort((a, b) => {
+    let cmp = 0;
     switch (sortBy) {
-      case 'name-asc':
-        return a.name.toLowerCase().localeCompare(b.name.toLowerCase());
-      case 'name-desc':
-        return b.name.toLowerCase().localeCompare(a.name.toLowerCase());
-      case 'duration-desc':
-        return (b.duration ?? 0) - (a.duration ?? 0);
-      case 'size-desc':
-        return b.fileSize - a.fileSize;
-      case 'unwatched-first': {
-        const aScore = a.isWatched ? 2 : a.position && a.position > 5 ? 1 : 0;
-        const bScore = b.isWatched ? 2 : b.position && b.position > 5 ? 1 : 0;
-        if (aScore !== bScore) return aScore - bScore;
-        return b.modifiedAt - a.modifiedAt;
-      }
-      case 'date-desc':
+      case 'name':
+        cmp = a.name.toLowerCase().localeCompare(b.name.toLowerCase());
+        break;
+      case 'duration':
+        cmp = (a.duration ?? 0) - (b.duration ?? 0);
+        break;
+      case 'size':
+        cmp = a.fileSize - b.fileSize;
+        break;
+      case 'date':
       default:
-        return b.modifiedAt - a.modifiedAt || a.name.toLowerCase().localeCompare(b.name.toLowerCase());
+        cmp = a.modifiedAt - b.modifiedAt;
+        break;
     }
+    if (cmp !== 0) return cmp * dir;
+    return a.name.toLowerCase().localeCompare(b.name.toLowerCase());
   });
   return copy;
 }
@@ -65,6 +70,7 @@ export const ExplorerPanel: React.FC<ExplorerPanelProps> = React.memo(({
   currentPath,
   searchQuery,
   sortBy,
+  sortOrder,
   layoutMode,
   showThumbnails,
   selectedMediaId,
@@ -125,8 +131,8 @@ export const ExplorerPanel: React.FC<ExplorerPanelProps> = React.memo(({
     const filtered = queryLower
       ? vids.filter((v) => v.name.toLowerCase().includes(queryLower))
       : vids;
-    return sortLiveVideos(filtered, sortBy);
-  }, [listing, queryLower, sortBy]);
+    return sortLiveVideos(filtered, sortBy, sortOrder);
+  }, [listing, queryLower, sortBy, sortOrder]);
 
   const mediaItems = useMemo(() => sortedVideos.map(liveVideoToMediaItem), [sortedVideos]);
 
