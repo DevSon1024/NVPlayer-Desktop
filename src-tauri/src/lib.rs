@@ -24,7 +24,7 @@ use commands::database::{
 };
 use commands::diagnostics::{
     app_get_info, app_get_logs, app_get_poc_video, app_get_security_state, app_ping,
-    app_runtime_diagnostics,
+    app_runtime_diagnostics, app_system_hardware_info,
 };
 use commands::dialogs::{
     dialog_export_settings_file, dialog_import_settings_file, dialog_pick_files, dialog_save_file,
@@ -47,6 +47,7 @@ use commands::player::{
     player_set_property, player_set_speed, player_set_subtitle_color, player_set_subtitle_delay,
     player_set_subtitle_font_size, player_set_subtitle_track, player_set_subtitles_visible,
     player_set_volume, player_shutdown, player_toggle_mute, player_toggle_pause,
+    player_update_ytdlp,
 };
 use commands::window::{
     overlay_notify_interaction, overlay_send_action, overlay_send_activity,
@@ -281,6 +282,7 @@ pub fn run() {
             app_get_info,
             app_get_security_state,
             app_runtime_diagnostics,
+            app_system_hardware_info,
             app_get_logs,
             app_get_poc_video,
             app_test_native_mpv,
@@ -295,6 +297,7 @@ pub fn run() {
             player_load_file,
             player_load_network_stream,
             player_check_ytdlp_available,
+            player_update_ytdlp,
             player_play,
             player_pause,
             player_toggle_pause,

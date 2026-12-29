@@ -23,6 +23,8 @@ import type {
   OverlaySyncState,
   NetworkStreamOptions,
   YtdlpAvailability,
+  YtdlpUpdateResult,
+  SystemHardwareInfo,
   MediaInfo,
   DefaultPlayerStatus,
 } from './desktop-types';
@@ -52,6 +54,10 @@ export const tauriDesktopAPI: DesktopAPI = {
 
   getDiagnostics: async (): Promise<unknown> => {
     return invoke<unknown>('app_runtime_diagnostics');
+  },
+
+  getSystemHardwareInfo: async (): Promise<SystemHardwareInfo> => {
+    return invoke<SystemHardwareInfo>('app_system_hardware_info');
   },
 
   ping: async (): Promise<PingResult> => {
@@ -118,6 +124,10 @@ export const tauriDesktopAPI: DesktopAPI = {
 
   checkYtdlpAvailable: async (): Promise<YtdlpAvailability> => {
     return invoke<YtdlpAvailability>('player_check_ytdlp_available');
+  },
+
+  updateYtdlp: async (): Promise<YtdlpUpdateResult> => {
+    return invoke<YtdlpUpdateResult>('player_update_ytdlp');
   },
 
   play: async (): Promise<PlaybackStatus> => {

@@ -25,6 +25,11 @@ import {
   Keyboard,
   PanelLeftClose,
   PanelLeftOpen,
+  Info,
+  Monitor,
+  HardDrive,
+  Globe,
+  Copy,
 } from 'lucide-react';
 import { ShortcutsSettingsPanel } from './settings/ShortcutsSettingsPanel';
 import { useResizablePane } from '../hooks/useResizablePane';
@@ -32,7 +37,11 @@ import { useContainerWidth } from '../hooks/useResponsiveLayout';
 import { ResizeHandle } from './ResizeHandle';
 import { NosvedLogo } from './NosvedLogo';
 import type { PlaybackStatus } from '../types/electron';
-import type { DefaultPlayerStatus } from '../services/desktop-types';
+import type {
+  DefaultPlayerStatus,
+  SystemHardwareInfo,
+  YtdlpAvailability,
+} from '../services/desktop-types';
 import { desktopAPI } from '../services/desktop-api';
 import type { TauriPingResponse, TauriRuntimeDiagnostics } from '../utils/tauriDiagnostics';
 import {
@@ -70,7 +79,8 @@ export type SettingsSection =
   | 'engine'
   | 'subtitles'
   | 'backup'
-  | 'diagnostics';
+  | 'diagnostics'
+  | 'about';
 
 interface ToggleRowProps {
   label: string;
@@ -147,9 +157,62 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [thumbnailPendingCount, setThumbnailPendingCount] = useState(0);
   const [defaultPlayerStatus, setDefaultPlayerStatus] = useState<DefaultPlayerStatus | null>(null);
   const [isUpdatingDefaultPlayer, setIsUpdatingDefaultPlayer] = useState(false);
+  const [ytdlpInfo, setYtdlpInfo] = useState<YtdlpAvailability | null>(null);
+  const [isCheckingYtdlp, setIsCheckingYtdlp] = useState(false);
+  const [isUpdatingYtdlp, setIsUpdatingYtdlp] = useState(false);
+  const [ytdlpFeedback, setYtdlpFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  const [systemHwInfo, setSystemHwInfo] = useState<SystemHardwareInfo | null>(null);
+  const [isLoadingHwInfo, setIsLoadingHwInfo] = useState(false);
+  const [copiedAboutInfo, setCopiedAboutInfo] = useState(false);
+
+  const refreshYtdlpStatus = async () => {
+    setIsCheckingYtdlp(true);
+    try {
+      const res = await desktopAPI.checkYtdlpAvailable();
+      setYtdlpInfo(res);
+    } catch {
+      setYtdlpInfo({ available: false, binary: null, version: null });
+    } finally {
+      setIsCheckingYtdlp(false);
+    }
+  };
+
+  const handleUpdateYtdlp = async () => {
+    setIsUpdatingYtdlp(true);
+    setYtdlpFeedback(null);
+    try {
+      const res = await desktopAPI.updateYtdlp();
+      setYtdlpInfo({
+        available: Boolean(res.binary),
+        binary: res.binary,
+        version: res.currentVersion ?? res.previousVersion,
+      });
+      setYtdlpFeedback({
+        ok: res.success,
+        text:
+          res.updated && res.previousVersion && res.currentVersion && res.previousVersion !== res.currentVersion
+            ? `Updated ${res.binary ?? 'yt-dlp'} from ${res.previousVersion} to ${res.currentVersion}.`
+            : res.message,
+      });
+    } catch (err) {
+      setYtdlpFeedback({
+        ok: false,
+        text: err instanceof Error ? err.message : 'Failed to update yt-dlp.',
+      });
+    } finally {
+      setIsUpdatingYtdlp(false);
+    }
+  };
 
   useEffect(() => {
     desktopAPI.getDefaultPlayerStatus?.().then(setDefaultPlayerStatus).catch(() => {});
+    refreshYtdlpStatus().catch(() => {});
+    setIsLoadingHwInfo(true);
+    desktopAPI
+      .getSystemHardwareInfo()
+      .then(setSystemHwInfo)
+      .catch(() => {})
+      .finally(() => setIsLoadingHwInfo(false));
   }, []);
   const containerRef = useRef<HTMLDivElement>(null);
   const containerWidth = useContainerWidth(containerRef);
@@ -299,6 +362,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               { id: 'subtitles', label: 'Subtitles', icon: Subtitles },
               { id: 'backup', label: 'Backup', icon: Download },
               { id: 'diagnostics', label: 'Diagnostics', icon: ShieldCheck },
+              { id: 'about', label: 'About', icon: Info },
             ] as const
           ).map(({ id, label, icon: Icon }) => {
             const active = activeSection === id;
@@ -431,6 +495,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           >
             <ShieldCheck size={18} className="shrink-0" />
             {!isSubCompact && <span className="truncate whitespace-nowrap">System Diagnostics</span>}
+          </button>
+
+          <button
+            type="button"
+            className={getSubNavBtnClass(activeSection === 'about')}
+            onClick={() => selectSection('about')}
+            title="About"
+            aria-label="About"
+          >
+            <Info size={18} className="shrink-0" />
+            {!isSubCompact && <span className="truncate whitespace-nowrap">About</span>}
           </button>
         </nav>
 
@@ -1114,6 +1189,68 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 Applied during libmpv initialization and next stream creation.
               </span>
             </div>
+
+            {/* Network Stream Engine (yt-dlp) Updater */}
+            <div className="bg-surface border border-border rounded-2xl p-6 flex flex-col gap-4 shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                    <Globe size={18} />
+                  </div>
+                  <div className="flex flex-col min-w-0">
+                    <h4 className="text-sm font-semibold text-foreground">Network Stream Extractor (yt-dlp)</h4>
+                    <span className="text-xs text-muted-foreground">
+                      {ytdlpInfo?.available
+                        ? `Installed: ${ytdlpInfo.binary ?? 'yt-dlp'} ${ytdlpInfo.version ? `v${ytdlpInfo.version}` : ''}`
+                        : isCheckingYtdlp
+                        ? 'Checking system PATH for yt-dlp...'
+                        : 'yt-dlp not detected on system PATH'}
+                    </span>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    disabled={isCheckingYtdlp || isUpdatingYtdlp}
+                    onClick={() => {
+                      refreshYtdlpStatus().catch(() => {});
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-border bg-surface-elevated hover:bg-surface-muted text-foreground text-xs font-medium cursor-pointer transition disabled:opacity-50"
+                  >
+                    <RefreshCw size={13} className={isCheckingYtdlp ? 'animate-spin' : ''} />
+                    <span>Check</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isUpdatingYtdlp || isCheckingYtdlp}
+                    onClick={() => {
+                      handleUpdateYtdlp().catch(() => {});
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-primary text-primary-foreground hover:opacity-90 text-xs font-semibold cursor-pointer border-none transition disabled:opacity-50 shadow-sm"
+                  >
+                    {isUpdatingYtdlp ? (
+                      <Loader2 size={13} className="animate-spin" />
+                    ) : (
+                      <Download size={13} />
+                    )}
+                    <span>{isUpdatingYtdlp ? 'Updating...' : 'Update yt-dlp'}</span>
+                  </button>
+                </div>
+              </div>
+
+              {ytdlpFeedback && (
+                <div
+                  className={`flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-medium border ${
+                    ytdlpFeedback.ok
+                      ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
+                      : 'bg-rose-500/10 border-rose-500/30 text-rose-400'
+                  }`}
+                >
+                  {ytdlpFeedback.ok ? <CheckCircle2 size={14} className="shrink-0" /> : <AlertCircle size={14} className="shrink-0" />}
+                  <span>{ytdlpFeedback.text}</span>
+                </div>
+              )}
+            </div>
           </div>
         )}
 
@@ -1350,7 +1487,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <div className="bg-surface border border-border rounded-xl p-4 flex flex-col gap-3 shadow-sm">
                 <div className="flex items-center gap-2 text-primary font-semibold text-xs border-b border-border/50 pb-2">
                   <ShieldCheck size={16} />
-                  <span>Electron Security Enforcements</span>
+                  <span>WebView2 Security Enforcements</span>
                 </div>
                 <div className="flex flex-col gap-2">
                   <div className="flex items-center justify-between text-xs">
@@ -1401,6 +1538,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <div className="flex items-center justify-between text-xs">
                     <span className="text-muted-foreground">Current Palette</span>
                     <span className="font-mono text-foreground font-medium text-[11px]">{settings.accentPalette} ({settings.themeMode})</span>
+                  </div>
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-muted-foreground">yt-dlp Extractor</span>
+                    <span className="font-mono text-foreground font-medium text-[11px]">
+                      {ytdlpInfo?.available
+                        ? `${ytdlpInfo.binary ?? 'yt-dlp'} ${ytdlpInfo.version ? `v${ytdlpInfo.version}` : 'Installed'}`
+                        : isCheckingYtdlp
+                        ? 'Checking...'
+                        : 'Not installed'}
+                    </span>
                   </div>
                 </div>
               </div>
@@ -1455,6 +1602,220 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             onUpdateShortcuts={(next) => onUpdateSetting('shortcuts', next)}
             onRecordingChange={onShortcutRecordingChange}
           />
+        )}
+
+        {/* 8. About */}
+        {activeSection === 'about' && (
+          <div className="flex flex-col gap-5 max-w-[860px]">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-border">
+              <div className="flex flex-col gap-1">
+                <h3 className="text-xl font-bold text-foreground">About Nosved Player</h3>
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  Application build details, operating system environment, and machine hardware specifications.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const osLine = systemHwInfo
+                    ? `${systemHwInfo.osName}${systemHwInfo.osVersion ? ` ${systemHwInfo.osVersion}` : ''}${systemHwInfo.osBuild ? ` (Build ${systemHwInfo.osBuild})` : ''} [${systemHwInfo.osArch}]`
+                    : 'Unknown';
+                  const ramLine =
+                    systemHwInfo && systemHwInfo.totalMemoryMb > 0
+                      ? `${(systemHwInfo.totalMemoryMb / 1024).toFixed(1)} GB (${systemHwInfo.totalMemoryMb} MB)`
+                      : 'Unknown';
+                  const gpuLine =
+                    systemHwInfo && systemHwInfo.gpuAdapters.length > 0
+                      ? systemHwInfo.gpuAdapters.join(' | ')
+                      : 'Unknown';
+                  const summary = [
+                    `App: ${systemHwInfo?.appName ?? 'Nosved Player Desktop'} v${systemHwInfo?.appVersion ?? '0.1.0'} (${systemHwInfo?.buildMode ?? 'Release'})`,
+                    `Tauri: v${systemHwInfo?.tauriVersion ?? tauriDiagnostics?.tauriVersion ?? '2.x'}`,
+                    `WebView2: ${systemHwInfo?.webviewVersion ?? 'Embedded'}`,
+                    `OS: ${osLine}`,
+                    `CPU: ${systemHwInfo?.cpuName ?? 'Unknown'} (${systemHwInfo?.cpuCores ?? '?'} cores)`,
+                    `RAM: ${ramLine}`,
+                    `GPU: ${gpuLine}`,
+                    `libmpv: ${nativePoc?.apiVersion?.formatted ? `v${nativePoc.apiVersion.formatted}` : 'Active'} (vo=${settings.videoOutput}, hwdec=${settings.hardwareDecoding})`,
+                    `yt-dlp: ${ytdlpInfo?.available ? `${ytdlpInfo.binary ?? 'yt-dlp'} ${ytdlpInfo.version ?? ''}` : 'Not installed'}`,
+                  ].join('\n');
+                  navigator.clipboard?.writeText(summary).then(() => {
+                    setCopiedAboutInfo(true);
+                    setTimeout(() => setCopiedAboutInfo(false), 2000);
+                  }).catch(() => {});
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-surface border border-border hover:bg-surface-elevated text-foreground text-xs font-semibold cursor-pointer transition"
+              >
+                {copiedAboutInfo ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />}
+                <span>{copiedAboutInfo ? 'Copied System Info' : 'Copy System Info'}</span>
+              </button>
+            </div>
+
+            {/* Hero Application Card */}
+            <div className="bg-surface border border-border rounded-2xl p-6 flex flex-wrap items-center justify-between gap-4 shadow-sm">
+              <div className="flex items-center gap-4 min-w-0">
+                <NosvedLogo size={56} />
+                <div className="flex flex-col gap-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h4 className="text-lg font-bold text-foreground tracking-tight">
+                      {systemHwInfo?.appName || 'Nosved Player Desktop'}
+                    </h4>
+                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-primary-container text-on-primary-container">
+                      v{systemHwInfo?.appVersion || tauriDiagnostics?.appVersion || '0.1.0'}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider bg-surface-muted border border-border text-muted-foreground">
+                      {systemHwInfo?.buildMode || (tauriDiagnostics?.debugBuild ? 'Debug' : 'Release')}
+                    </span>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Native Windows x64 Desktop Media Player powered by Tauri 2, Rust, React, and libmpv.
+                  </p>
+                  <span className="font-mono text-[11px] text-muted-foreground/80 truncate">
+                    {systemHwInfo?.identifier || tauriDiagnostics?.identifier || 'com.nosved.player'}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* OS & Machine Hardware Grid */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {/* Operating System & Runtime */}
+              <div className="bg-surface border border-border rounded-2xl p-5 flex flex-col gap-3 shadow-sm">
+                <div className="flex items-center gap-2 text-primary font-semibold text-xs border-b border-border/50 pb-2.5">
+                  <Monitor size={16} />
+                  <span>Operating System &amp; Runtime</span>
+                </div>
+                {isLoadingHwInfo && !systemHwInfo ? (
+                  <div className="flex items-center gap-2 text-xs text-muted-foreground py-3">
+                    <Loader2 size={14} className="animate-spin" />
+                    <span>Reading system specifications...</span>
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-2.5 text-xs">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-muted-foreground shrink-0">OS Name</span>
+                      <span className="font-medium text-foreground text-right truncate">
+                        {systemHwInfo?.osName || 'Windows'}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-muted-foreground shrink-0">Version / Build</span>
+                      <span className="font-mono text-[11px] text-foreground text-right">
+                        {systemHwInfo?.osVersion ? `${systemHwInfo.osVersion} ` : ''}
+                        {systemHwInfo?.osBuild ? `(Build ${systemHwInfo.osBuild})` : '—'}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-muted-foreground shrink-0">Architecture</span>
+                      <span className="font-mono text-[11px] text-foreground">
+                        {systemHwInfo?.osArch || tauriDiagnostics?.arch || 'x86_64'}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-muted-foreground shrink-0">WebView2 Runtime</span>
+                      <span className="font-mono text-[11px] text-foreground">
+                        {systemHwInfo?.webviewVersion || 'System WebView2'}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-muted-foreground shrink-0">Tauri Framework</span>
+                      <span className="font-mono text-[11px] text-foreground">
+                        v{systemHwInfo?.tauriVersion || tauriDiagnostics?.tauriVersion || '2.x'}
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Processor, Memory & Graphics */}
+              <div className="bg-surface border border-border rounded-2xl p-5 flex flex-col gap-3 shadow-sm">
+                <div className="flex items-center gap-2 text-primary font-semibold text-xs border-b border-border/50 pb-2.5">
+                  <HardDrive size={16} />
+                  <span>Hardware &amp; Graphics</span>
+                </div>
+                {isLoadingHwInfo && !systemHwInfo ? (
+                  <div className="flex items-center gap-2 text-xs text-muted-foreground py-3">
+                    <Loader2 size={14} className="animate-spin" />
+                    <span>Detecting hardware &amp; GPUs...</span>
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-2.5 text-xs">
+                    <div className="flex items-start justify-between gap-3">
+                      <span className="text-muted-foreground shrink-0">Processor</span>
+                      <span className="font-medium text-foreground text-right">
+                        {systemHwInfo?.cpuName || 'Unknown'}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-muted-foreground shrink-0">Logical Cores</span>
+                      <span className="font-mono text-[11px] text-foreground">
+                        {systemHwInfo?.cpuCores ?? '—'} Threads
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-muted-foreground shrink-0">System Memory</span>
+                      <span className="font-mono text-[11px] text-foreground">
+                        {systemHwInfo && systemHwInfo.totalMemoryMb > 0
+                          ? `${(systemHwInfo.totalMemoryMb / 1024).toFixed(1)} GB (${systemHwInfo.totalMemoryMb.toLocaleString()} MB)`
+                          : '—'}
+                      </span>
+                    </div>
+                    <div className="flex flex-col gap-1.5 pt-1 border-t border-border/40">
+                      <span className="text-muted-foreground">Graphics Adapter(s)</span>
+                      {systemHwInfo && systemHwInfo.gpuAdapters.length > 0 ? (
+                        <div className="flex flex-col gap-1">
+                          {systemHwInfo.gpuAdapters.map((gpu) => (
+                            <span
+                              key={gpu}
+                              className="font-mono text-[11px] text-foreground bg-surface-muted/70 border border-border/60 rounded-lg px-2.5 py-1.5"
+                            >
+                              {gpu}
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <span className="font-mono text-[11px] text-foreground">Direct3D Default Adapter</span>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Media Engine & Components */}
+            <div className="bg-surface border border-border rounded-2xl p-5 flex flex-col gap-3 shadow-sm">
+              <div className="flex items-center gap-2 text-primary font-semibold text-xs border-b border-border/50 pb-2.5">
+                <Cpu size={16} />
+                <span>Media Engine &amp; Integrated Components</span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                <div className="flex flex-col gap-1 p-3 rounded-xl bg-surface-muted/50 border border-border/60">
+                  <span className="text-[11px] text-muted-foreground">libmpv Core</span>
+                  <span className="font-mono font-semibold text-foreground">
+                    {nativePoc?.apiVersion?.formatted ? `v${nativePoc.apiVersion.formatted}` : 'libmpv-2.dll'}
+                  </span>
+                </div>
+                <div className="flex flex-col gap-1 p-3 rounded-xl bg-surface-muted/50 border border-border/60">
+                  <span className="text-[11px] text-muted-foreground">Video Renderer</span>
+                  <span className="font-mono font-semibold text-foreground">
+                    {settings.videoOutput} ({settings.hardwareDecoding})
+                  </span>
+                </div>
+                <div className="flex flex-col gap-1 p-3 rounded-xl bg-surface-muted/50 border border-border/60">
+                  <span className="text-[11px] text-muted-foreground">yt-dlp Extractor</span>
+                  <span className="font-mono font-semibold text-foreground">
+                    {ytdlpInfo?.available
+                      ? `${ytdlpInfo.binary ?? 'yt-dlp'} ${ytdlpInfo.version ? `v${ytdlpInfo.version}` : ''}`
+                      : 'Not installed'}
+                  </span>
+                </div>
+                <div className="flex flex-col gap-1 p-3 rounded-xl bg-surface-muted/50 border border-border/60">
+                  <span className="text-[11px] text-muted-foreground">Local Storage</span>
+                  <span className="font-mono font-semibold text-foreground">SQLite (winsqlite3)</span>
+                </div>
+              </div>
+            </div>
+          </div>
         )}
 
       </main>

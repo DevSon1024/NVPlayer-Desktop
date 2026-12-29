@@ -141,6 +141,32 @@ export interface YtdlpAvailability {
   version: string | null;
 }
 
+export interface YtdlpUpdateResult {
+  success: boolean;
+  binary: string | null;
+  previousVersion: string | null;
+  currentVersion: string | null;
+  updated: boolean;
+  message: string;
+}
+
+export interface SystemHardwareInfo {
+  osName: string;
+  osVersion: string;
+  osBuild: string;
+  osArch: string;
+  cpuName: string;
+  cpuCores: number;
+  totalMemoryMb: number;
+  gpuAdapters: string[];
+  webviewVersion: string | null;
+  appName: string;
+  appVersion: string;
+  tauriVersion: string;
+  identifier: string;
+  buildMode: string;
+}
+
 export interface RecentStreamEntry {
   url: string;
   title?: string;
@@ -285,6 +311,7 @@ export interface DesktopAPI {
   getAppInfo: () => Promise<AppInfo>;
   getSecurityState: () => Promise<SecurityState>;
   getDiagnostics: () => Promise<unknown>;
+  getSystemHardwareInfo: () => Promise<SystemHardwareInfo>;
   ping: () => Promise<PingResult>;
   takePendingOpenFile?: () => Promise<string | null>;
 
@@ -303,6 +330,7 @@ export interface DesktopAPI {
   loadFile: (filePath: string) => Promise<PlaybackStatus>;
   loadNetworkStream: (url: string, options?: NetworkStreamOptions) => Promise<PlaybackStatus>;
   checkYtdlpAvailable: () => Promise<YtdlpAvailability>;
+  updateYtdlp: () => Promise<YtdlpUpdateResult>;
   play: () => Promise<PlaybackStatus>;
   pause: () => Promise<PlaybackStatus>;
   togglePause: () => Promise<PlaybackStatus>;
