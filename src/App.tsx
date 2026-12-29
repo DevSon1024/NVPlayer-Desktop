@@ -30,7 +30,13 @@ import { OpenUrlModal, detectStreamProtocol } from './components/modals/OpenUrlM
 import { MediaInfoModal } from './components/modals/MediaInfoModal';
 import { GlobalSearchOverlay } from './components/modals/GlobalSearchOverlay';
 import { ShortcutsCheatsheetModal } from './components/modals/ShortcutsCheatsheetModal';
-import type { MediaItem, NetworkStreamOptions, RecentStreamEntry } from './services/desktop-types';
+import type {
+  LiveVideoEntry,
+  MediaItem,
+  NetworkStreamOptions,
+  RecentStreamEntry,
+} from './services/desktop-types';
+import type { LibraryViewTab } from './types/settings';
 import {
   formatShortcutForDisplay,
   isEditableTarget,
@@ -39,7 +45,7 @@ import {
 } from './utils/shortcuts';
 
 import { useAppSettings } from './hooks/useAppSettings';
-import { useMediaLibrary } from './hooks/useMediaLibrary';
+import { liveVideoToMediaItem, useMediaLibrary } from './hooks/useMediaLibrary';
 import { usePlayerState } from './hooks/usePlayerState';
 import { useFullscreen } from './hooks/useFullscreen';
 import { usePlaylists } from './hooks/usePlaylists';
@@ -53,6 +59,7 @@ const MainApp: React.FC = () => {
 
   const [settingsInitialSection, setSettingsInitialSection] = useState<SettingsSection | undefined>(undefined);
   const [libraryFolderFilter, setLibraryFolderFilter] = useState<string | null>(null);
+  const [activeLibraryTab, setActiveLibraryTab] = useState<LibraryViewTab | null>(null);
 
   const {
     currentEntry,
@@ -83,12 +90,17 @@ const MainApp: React.FC = () => {
     (
       tab: TabType,
       overrides?: {
+        libraryTab?: LibraryViewTab;
         libraryFolder?: string | null;
         playlistId?: string | null;
         playlistName?: string | null;
         settingsTab?: SettingsSection;
       }
     ) => {
+      const nextLibraryTab =
+        tab === 'library'
+          ? overrides?.libraryTab ?? activeLibraryTab ?? undefined
+          : undefined;
       const nextLibraryFolder =
         tab === 'library'
           ? overrides?.libraryFolder !== undefined
@@ -99,17 +111,19 @@ const MainApp: React.FC = () => {
         tab === 'settings' ? overrides?.settingsTab ?? settingsInitialSection ?? 'appearance' : undefined;
       navigate({
         view: tab,
+        libraryTab: nextLibraryTab,
         libraryFolder: nextLibraryFolder,
         playlistId: tab === 'playlists' ? overrides?.playlistId ?? null : null,
         settingsTab: nextSettingsTab,
         label: buildNavLabel(tab, {
+          libraryTab: nextLibraryTab,
           libraryFolder: nextLibraryFolder,
           playlistName: overrides?.playlistName,
           settingsTab: nextSettingsTab,
         }),
       });
     },
-    [libraryFolderFilter, settingsInitialSection, navigate]
+    [activeLibraryTab, libraryFolderFilter, settingsInitialSection, navigate]
   );
 
   const {
@@ -130,11 +144,23 @@ const MainApp: React.FC = () => {
   } = useAppSettings();
 
   const {
+    roots,
+    liveVideos,
+    allFolders,
+    isScanning,
+    lastScannedAt,
     libraryItems,
     recentItems,
+    refreshVersion,
+    refreshLibrary,
     handleRefreshAll,
     handleImportFiles,
     handleRemoveMedia,
+    selectFolder,
+    removeRootFolder,
+    getExplorerDirectory,
+    requestMetadataHydration,
+    resetWatchProgress,
   } = useMediaLibrary(activeTab);
 
   const {
@@ -274,6 +300,7 @@ const MainApp: React.FC = () => {
     setSelectedPlaylistId,
     selectedPlaylistDetails,
     activePlaylist,
+    setActivePlaylist,
     isNewPlaylistModalOpen,
     setIsNewPlaylistModalOpen,
     newPlaylistName,
@@ -471,7 +498,12 @@ const MainApp: React.FC = () => {
 
   const applyNavEntryContext = useCallback(
     (entry: NavEntry) => {
-      setLibraryFolderFilter(entry.libraryFolder ?? null);
+      if (entry.view === 'library') {
+        if (entry.libraryTab) {
+          setActiveLibraryTab(entry.libraryTab);
+        }
+        setLibraryFolderFilter(entry.libraryFolder ?? null);
+      }
       if (entry.view === 'playlists') {
         setSelectedPlaylistId(entry.playlistId ?? null);
       }
@@ -507,6 +539,9 @@ const MainApp: React.FC = () => {
     hasHydratedRouteRef.current = true;
     if (settings.rememberLastPage && settings.lastVisitedRoute) {
       const saved = settings.lastVisitedRoute;
+      if (saved.libraryTab) {
+        setActiveLibraryTab(saved.libraryTab);
+      }
       if (saved.libraryFolder !== undefined) {
         setLibraryFolderFilter(saved.libraryFolder ?? null);
       }
@@ -518,10 +553,12 @@ const MainApp: React.FC = () => {
       }
       hydrateInitialEntry({
         view: saved.view,
+        libraryTab: saved.libraryTab,
         libraryFolder: saved.libraryFolder ?? null,
         playlistId: saved.playlistId ?? null,
         settingsTab: saved.settingsTab,
         label: buildNavLabel(saved.view, {
+          libraryTab: saved.libraryTab,
           libraryFolder: saved.libraryFolder,
           settingsTab: saved.settingsTab,
         }),
@@ -558,6 +595,7 @@ const MainApp: React.FC = () => {
     if (currentEntry.view === 'player') return;
     const nextRoute = {
       view: currentEntry.view,
+      libraryTab: currentEntry.libraryTab,
       libraryFolder: currentEntry.libraryFolder ?? null,
       playlistId: currentEntry.playlistId ?? null,
       settingsTab: currentEntry.settingsTab,
@@ -566,6 +604,7 @@ const MainApp: React.FC = () => {
     const unchanged =
       prev &&
       prev.view === nextRoute.view &&
+      (prev.libraryTab ?? undefined) === (nextRoute.libraryTab ?? undefined) &&
       (prev.libraryFolder ?? null) === (nextRoute.libraryFolder ?? null) &&
       (prev.playlistId ?? null) === (nextRoute.playlistId ?? null) &&
       (prev.settingsTab ?? undefined) === (nextRoute.settingsTab ?? undefined);
@@ -971,10 +1010,73 @@ const MainApp: React.FC = () => {
       : undefined);
   const currentThumbnailKey = currentPlayingItem?.thumbnailKey;
 
+  const effectiveLibraryTab: LibraryViewTab = activeLibraryTab ?? settings.libraryViewTab ?? 'all-videos';
+
+  const handleOpenLiveVideo = useCallback(
+    (video: LiveVideoEntry, queue: LiveVideoEntry[]) => {
+      if (queue.length > 0) {
+        const idx = queue.findIndex((q) => q.path.toLowerCase() === video.path.toLowerCase());
+        const startIndex = idx >= 0 ? idx : 0;
+        const folderName =
+          video.parentDir.split(/[\\/]/).filter(Boolean).pop() || 'Library Queue';
+        setActivePlaylist({
+          playlistId: `live:${video.parentDir}`,
+          playlistName: folderName,
+          currentIndex: startIndex,
+          items: queue.map((q, i) => ({
+            id: `live-item-${i}-${q.path}`,
+            playlistId: `live:${video.parentDir}`,
+            mediaId: q.path,
+            sortOrder: i,
+            addedAt: q.modifiedAt,
+            media: liveVideoToMediaItem(q),
+          })),
+        });
+      }
+      openMediaWithResumeCheck(video.path);
+    },
+    [setActivePlaylist, openMediaWithResumeCheck]
+  );
+
+  const handlePlayAllInFolder = useCallback(
+    (folderPath: string) => {
+      const targetLower = folderPath.toLowerCase();
+      const prefix =
+        targetLower.endsWith('\\') || targetLower.endsWith('/')
+          ? targetLower
+          : `${targetLower}\\`;
+      const matching = liveVideos.filter(
+        (v) =>
+          v.parentDir.toLowerCase() === targetLower ||
+          v.path.toLowerCase().startsWith(prefix)
+      );
+      if (matching.length > 0 && matching[0]) {
+        handleOpenLiveVideo(matching[0], matching);
+      }
+    },
+    [liveVideos, handleOpenLiveVideo]
+  );
+
+  const handleShowInExplorerView = useCallback(
+    (filePath: string) => {
+      const idx = Math.max(filePath.lastIndexOf('\\'), filePath.lastIndexOf('/'));
+      const parentDir = idx > 0 ? filePath.slice(0, idx) : null;
+      setActiveLibraryTab('explorer');
+      handleUpdateSetting('libraryViewTab', 'explorer');
+      setLibraryFolderFilter(parentDir);
+      handleNavigateTab('library', {
+        libraryTab: 'explorer',
+        libraryFolder: parentDir,
+      });
+    },
+    [handleUpdateSetting, handleNavigateTab]
+  );
+
   const {
     contextMenu,
     closeContextMenu,
     handleMediaContextMenu,
+    handleFolderContextMenu,
     handlePlaylistContextMenu,
     handleFloatingIslandContextMenu,
     handlePageContextMenu,
@@ -1011,6 +1113,8 @@ const MainApp: React.FC = () => {
       setMediaInfoTarget(item);
       setIsMediaInfoModalOpen(true);
     },
+    onShowInExplorerView: handleShowInExplorerView,
+    onResetWatchProgress: resetWatchProgress,
   });
 
   return (
@@ -1214,25 +1318,71 @@ const MainApp: React.FC = () => {
               {/* Tab Content: Media Library View */}
               {activeTab === 'library' && (
                 <LibraryView
-                  libraryItems={libraryItems}
+                  roots={roots}
+                  liveVideos={liveVideos}
+                  allFolders={allFolders}
+                  isScanning={isScanning}
+                  lastScannedAt={lastScannedAt}
+                  libraryTab={effectiveLibraryTab}
+                  layoutMode={settings.libraryLayoutMode}
+                  sortBy={settings.librarySortBy}
+                  currentFolder={libraryFolderFilter}
                   showThumbnails={settings.showThumbnails}
                   selectedMediaId={selectedMediaItem?.id ?? null}
-                  folderFilter={libraryFolderFilter}
-                  onClearFolderFilter={() => {
+                  currentPlayingFile={playbackStatus.currentFile}
+                  refreshVersion={refreshVersion}
+                  onChangeLibraryTab={(tab) => {
+                    setActiveLibraryTab(tab);
+                    handleUpdateSetting('libraryViewTab', tab);
                     setLibraryFolderFilter(null);
-                    handleNavigateTab('library', { libraryFolder: null });
+                    handleNavigateTab('library', { libraryTab: tab, libraryFolder: null });
                   }}
+                  onChangeLayoutMode={(mode) => handleUpdateSetting('libraryLayoutMode', mode)}
+                  onChangeSortBy={(sort) => handleUpdateSetting('librarySortBy', sort)}
+                  onNavigateFolder={(folderPath) => {
+                    setLibraryFolderFilter(folderPath);
+                    handleNavigateTab('library', {
+                      libraryTab: effectiveLibraryTab,
+                      libraryFolder: folderPath,
+                    });
+                  }}
+                  onSelectFolder={selectFolder}
+                  onRemoveRootFolder={removeRootFolder}
+                  onRefreshLibrary={() => refreshLibrary(true)}
+                  getExplorerDirectory={getExplorerDirectory}
+                  onRequestHydrate={requestMetadataHydration}
                   onSelectMedia={setSelectedMediaItem}
-                  onImportFiles={handleImportFiles}
-                  onOpenMedia={openMediaWithResumeCheck}
-                  onRemoveMedia={handleRemoveMedia}
+                  onOpenVideo={handleOpenLiveVideo}
+                  onOpenFile={handleOpenFile}
+                  onOpenUrl={() => setIsOpenUrlModalOpen(true)}
                   onOpenAddToPlaylist={(item) => {
                     setMediaForPlaylistAdd(item);
                     if (playlists.length > 0 && playlists[0]) {
                       setTargetPlaylistIdForAdd(playlists[0].id);
                     }
                   }}
-                  onMediaContextMenu={(e, item) => handleMediaContextMenu(e, item)}
+                  onVideoContextMenu={(e, video) =>
+                    handleMediaContextMenu(e, liveVideoToMediaItem(video), {
+                      hideRemoveFromLibrary: true,
+                    })
+                  }
+                  onFolderContextMenu={(e, folderPath, folderName, isRoot) =>
+                    handleFolderContextMenu(e, folderPath, folderName, isRoot, {
+                      onOpen: () => {
+                        setLibraryFolderFilter(folderPath);
+                        handleNavigateTab('library', {
+                          libraryTab: effectiveLibraryTab,
+                          libraryFolder: folderPath,
+                        });
+                      },
+                      onPlayAll: () => handlePlayAllInFolder(folderPath),
+                      onRemoveRoot: isRoot
+                        ? () => {
+                            removeRootFolder(folderPath).catch(console.error);
+                          }
+                        : undefined,
+                    })
+                  }
                 />
               )}
 
@@ -1473,8 +1623,10 @@ const MainApp: React.FC = () => {
             playlists={playlists}
             onPlayMedia={(item) => openMediaWithResumeCheck(item.filePath)}
             onOpenFolder={(folderPath) => {
+              setActiveLibraryTab('explorer');
+              handleUpdateSetting('libraryViewTab', 'explorer');
               setLibraryFolderFilter(folderPath);
-              handleNavigateTab('library', { libraryFolder: folderPath });
+              handleNavigateTab('library', { libraryTab: 'explorer', libraryFolder: folderPath });
             }}
             onOpenPlaylist={(playlistId) => {
               setSelectedPlaylistId(playlistId);
