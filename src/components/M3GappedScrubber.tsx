@@ -50,7 +50,8 @@ export const M3GappedScrubber: React.FC<M3GappedScrubberProps> = ({
     const rect = containerRef.current.getBoundingClientRect();
     if (rect.width <= 0) return;
     const x = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
-    setHoverX(x);
+    const clampedTooltipX = rect.width > 56 ? Math.max(26, Math.min(rect.width - 26, x)) : rect.width / 2;
+    setHoverX(clampedTooltipX);
     setHoverTime((x / rect.width) * safeDuration);
 
     if (isDraggingRef.current) {

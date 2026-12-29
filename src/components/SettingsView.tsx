@@ -149,7 +149,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const isNarrowSettings = containerWidth > 0 && containerWidth < 720;
 
   const SETTINGS_MINI_RAIL_WIDTH = 68;
-  const SETTINGS_DEFAULT_WIDTH = 250;
+  const SETTINGS_DEFAULT_WIDTH = 220;
   const SETTINGS_COMPACT_THRESHOLD = 124;
   const SETTINGS_SNAP_COLLAPSE = 96;
 
@@ -179,9 +179,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     persistedWidth: effectiveSubPersisted,
     defaultWidth: SETTINGS_DEFAULT_WIDTH,
     minWidth: SETTINGS_MINI_RAIL_WIDTH,
-    maxWidth: 360,
+    maxWidth: 300,
     minRemainingWidth: 360,
-    getContainerWidth: () => containerRef.current?.clientWidth ?? window.innerWidth - 260,
+    getContainerWidth: () => containerRef.current?.clientWidth ?? window.innerWidth - 220,
     onCommitWidth: (finalWidth) => {
       if (
         finalWidth <= SETTINGS_SNAP_COLLAPSE ||

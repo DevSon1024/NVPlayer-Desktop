@@ -166,7 +166,7 @@ export const FullscreenFloatingIsland: React.FC<FullscreenFloatingIslandProps> =
   return (
     <div
       style={{ zIndex: 70 }}
-      className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-[70] w-[540px] max-w-[92vw] rounded-2xl bg-[#1c1b22]/95 backdrop-blur-2xl border border-white/10 shadow-[0_24px_60px_rgba(0,0,0,0.75)] px-5 py-3 flex flex-col gap-2 transition-all duration-300 select-none text-foreground ${
+      className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-[70] w-[min(calc(100vw-24px),780px)] rounded-2xl bg-[#1c1b22]/95 backdrop-blur-2xl border border-white/10 shadow-[0_24px_60px_rgba(0,0,0,0.75)] px-5 max-sm:px-3.5 py-3 flex flex-col gap-2 transition-all duration-300 select-none text-foreground ${
         showOverlay
           ? 'opacity-100 translate-y-0 pointer-events-auto'
           : 'opacity-0 translate-y-6 pointer-events-none'
@@ -202,11 +202,11 @@ export const FullscreenFloatingIsland: React.FC<FullscreenFloatingIslandProps> =
               </span>
             )}
             {playbackStatus.fps && playbackStatus.fps > 0 && (
-              <span className="bg-white/10 px-1.5 py-0.5 rounded text-white/70">
+              <span className="bg-white/10 px-1.5 py-0.5 rounded text-white/70 max-[520px]:hidden">
                 {Math.round(playbackStatus.fps)} FPS
               </span>
             )}
-            <span className="bg-primary/20 text-primary px-1.5 py-0.5 rounded font-bold">
+            <span className="bg-primary/20 text-primary px-1.5 py-0.5 rounded font-bold max-[520px]:hidden">
               {playbackStatus.hwdec && playbackStatus.hwdec !== 'no' ? playbackStatus.hwdec.toUpperCase() : 'HW'}
             </span>
           </div>

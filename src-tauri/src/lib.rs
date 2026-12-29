@@ -460,6 +460,9 @@ pub fn run() {
                 format!("Display scale factor changed to {scale_factor}"),
             );
             let _ = app_handle.emit("window:scale-factor-changed", scale_factor);
+            if state.windows().is_fullscreen().unwrap_or(false) {
+                let _ = crate::windows::overlay_window::sync_overlay_bounds(app_handle);
+            }
         }
         tauri::RunEvent::WindowEvent {
             label,

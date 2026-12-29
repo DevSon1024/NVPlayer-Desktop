@@ -46,7 +46,7 @@ const MainApp: React.FC = () => {
   const [activeTab, setActiveTab] = useState<TabType>('home');
   const [previousTab, setPreviousTab] = useState<TabType>('home');
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
-  const { layoutMode, isCompact } = useResponsiveLayout();
+  const { layoutMode, isCompact, isShortViewport } = useResponsiveLayout();
 
   useEffect(() => {
     if (layoutMode !== 'medium' && isDrawerOpen) {
@@ -832,19 +832,23 @@ const MainApp: React.FC = () => {
         )}
         {/* Viewport Top Header: Only shown on Now Playing screen; hidden on all dashboard workspaces */}
         {!isFullscreenMode && activeTab === 'player' && (
-          <header className="flex items-center justify-between border-b border-border bg-surface/85 backdrop-blur-xl sticky top-0 z-10 viewport-header h-12 min-h-12 px-5 transition-all text-foreground">
-            <div className="flex items-center gap-3 min-w-0">
+          <header
+            className={`flex items-center justify-between gap-2 border-b border-border bg-surface/85 backdrop-blur-xl sticky top-0 z-10 viewport-header ${
+              isShortViewport ? 'h-10 min-h-10 px-3' : 'h-12 min-h-12 px-4 max-sm:px-3'
+            } transition-all text-foreground`}
+          >
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
               <button
                 type="button"
                 onClick={() => setActiveTab(previousTab || 'home')}
-                className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-surface-muted hover:bg-surface-elevated text-foreground border border-border text-xs font-semibold transition-colors cursor-pointer shrink-0"
+                className="flex items-center gap-1.5 px-3 max-sm:px-2 py-1.5 rounded-full bg-surface-muted hover:bg-surface-elevated text-foreground border border-border text-xs font-semibold transition-colors cursor-pointer shrink-0"
                 title="Back to previous screen (Backspace)"
               >
                 <ArrowLeft size={15} />
-                <span>Back</span>
+                <span className="max-[480px]:hidden">Back</span>
               </button>
               {playbackStatus.currentFile && (
-                <span className="text-sm font-semibold text-foreground truncate max-w-md">
+                <span className="text-sm max-sm:text-xs font-semibold text-foreground truncate min-w-0">
                   {(playbackStatus.currentFile.split(/[/\\]/).pop() || playbackStatus.currentFile)
                     .replace(/\.[^/.]+$/, '')
                     .replace(/[._]/g, ' ')}
@@ -853,18 +857,18 @@ const MainApp: React.FC = () => {
             </div>
 
             {/* Technical Metadata Capsule Row */}
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0">
               {playbackStatus.videoWidth && playbackStatus.videoHeight && (
-                <span className="bg-surface-muted text-primary border border-primary/30 rounded-full px-2.5 py-0.5 text-xs font-mono font-medium">
+                <span className="bg-surface-muted text-primary border border-primary/30 rounded-full px-2.5 py-0.5 text-xs font-mono font-medium max-[440px]:hidden">
                   {playbackStatus.videoWidth}x{playbackStatus.videoHeight}
                 </span>
               )}
               {playbackStatus.fps && playbackStatus.fps > 0 && (
-                <span className="bg-surface-muted text-primary border border-primary/30 rounded-full px-2.5 py-0.5 text-xs font-mono font-medium">
+                <span className="bg-surface-muted text-primary border border-primary/30 rounded-full px-2.5 py-0.5 text-xs font-mono font-medium max-[560px]:hidden">
                   {Math.round(playbackStatus.fps)} FPS
                 </span>
               )}
-              <span className="bg-primary/15 text-primary border border-primary/30 rounded-full px-2.5 py-0.5 text-xs font-bold">
+              <span className="bg-primary/15 text-primary border border-primary/30 rounded-full px-2.5 py-0.5 text-xs font-bold max-[560px]:hidden">
                 {playbackStatus.hwdec && playbackStatus.hwdec !== 'no' ? playbackStatus.hwdec.toUpperCase() : 'HW'}
               </span>
             </div>

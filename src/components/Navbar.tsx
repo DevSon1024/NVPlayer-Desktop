@@ -19,7 +19,7 @@ import { NosvedLogo } from './NosvedLogo';
 import type { LayoutMode } from '../hooks/useResponsiveLayout';
 
 const MINI_RAIL_WIDTH = 72;
-const DEFAULT_SIDEBAR_WIDTH = 260;
+const DEFAULT_SIDEBAR_WIDTH = 220;
 const COMPACT_THRESHOLD = 116;
 const SNAP_COLLAPSE_THRESHOLD = 96;
 
@@ -75,7 +75,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
     persistedWidth: effectivePersistedWidth,
     defaultWidth: DEFAULT_SIDEBAR_WIDTH,
     minWidth: MINI_RAIL_WIDTH,
-    maxWidth: 360,
+    maxWidth: 300,
     minRemainingWidth: 420,
     onCommitWidth: (finalWidth) => {
       if (isMediumMode) return;

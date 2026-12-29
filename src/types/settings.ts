@@ -246,9 +246,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
 
   shortcuts: {},
 
-  sidebarWidth: 260,
+  sidebarWidth: 220,
   sidebarCollapsed: false,
-  settingsSidebarWidth: 250,
+  settingsSidebarWidth: 220,
   settingsSidebarCollapsed: false,
 };
 
@@ -316,9 +316,9 @@ export function parseSettingsFromRaw(raw: Record<string, string>): AppSettings {
       raw.autoExtractThumbnails !== undefined ? raw.autoExtractThumbnails === 'true' : DEFAULT_SETTINGS.autoExtractThumbnails,
     historyLimit: raw.historyLimit ? Number(raw.historyLimit) : DEFAULT_SETTINGS.historyLimit,
     shortcuts: parseShortcutsFromRaw(raw.shortcuts),
-    sidebarWidth: parseClampedWidth(raw.sidebarWidth, DEFAULT_SETTINGS.sidebarWidth, 72, 360),
+    sidebarWidth: parseClampedWidth(raw.sidebarWidth, DEFAULT_SETTINGS.sidebarWidth, 72, 300),
     sidebarCollapsed: raw.sidebarCollapsed === 'true',
-    settingsSidebarWidth: parseClampedWidth(raw.settingsSidebarWidth, DEFAULT_SETTINGS.settingsSidebarWidth, 68, 360),
+    settingsSidebarWidth: parseClampedWidth(raw.settingsSidebarWidth, DEFAULT_SETTINGS.settingsSidebarWidth, 68, 300),
     settingsSidebarCollapsed: raw.settingsSidebarCollapsed === 'true',
   };
 }

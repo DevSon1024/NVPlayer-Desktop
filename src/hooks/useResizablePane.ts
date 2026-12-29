@@ -60,6 +60,9 @@ export function useResizablePane({
   const widthRef = useRef(width);
   widthRef.current = width;
 
+  const onCommitWidthRef = useRef(onCommitWidth);
+  onCommitWidthRef.current = onCommitWidth;
+
   const dragCleanupRef = useRef<(() => void) | null>(null);
 
   // Sync if persistedWidth changes externally (e.g. async settings load or import/reset)
@@ -114,7 +117,7 @@ export function useResizablePane({
       const finishDrag = () => {
         cleanup();
         setIsDragging(false);
-        onCommitWidth(widthRef.current);
+        onCommitWidthRef.current(widthRef.current);
       };
 
       const cleanup = () => {
@@ -131,24 +134,24 @@ export function useResizablePane({
       window.addEventListener('pointerup', finishDrag);
       window.addEventListener('pointercancel', finishDrag);
     },
-    [clamp, computeEffectiveMax, onCommitWidth]
+    [clamp, computeEffectiveMax]
   );
 
   const resetWidth = useCallback(() => {
     const next = clamp(defaultWidth);
     widthRef.current = next;
     setWidth(next);
-    onCommitWidth(next);
-  }, [clamp, defaultWidth, onCommitWidth]);
+    onCommitWidthRef.current(next);
+  }, [clamp, defaultWidth]);
 
   const stepWidth = useCallback(
     (delta: number) => {
       const next = clamp(widthRef.current + delta);
       widthRef.current = next;
       setWidth(next);
-      onCommitWidth(next);
+      onCommitWidthRef.current(next);
     },
-    [clamp, onCommitWidth]
+    [clamp]
   );
 
   return {

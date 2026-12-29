@@ -95,12 +95,28 @@ export function useFullscreen({
 
     const rect = videoViewportEl.getBoundingClientRect();
     const dpr = window.devicePixelRatio || 1;
+    const width = Math.round(rect.width * dpr);
+    const height = Math.round(rect.height * dpr);
+
+    if (width < 1 || height < 1) {
+      desktopAPI
+        .setVideoBounds({
+          x: 0,
+          y: 0,
+          width: 0,
+          height: 0,
+          visible: false,
+        })
+        .catch(console.error);
+      return;
+    }
+
     desktopAPI
       .setVideoBounds({
         x: Math.round(rect.left * dpr),
         y: Math.round(rect.top * dpr),
-        width: Math.max(0, Math.round(rect.width * dpr)),
-        height: Math.max(0, Math.round(rect.height * dpr)),
+        width,
+        height,
         visible: true,
       })
       .catch(console.error);
@@ -134,28 +150,32 @@ export function useFullscreen({
       return;
     }
 
-    const ro = new ResizeObserver(() => {
-      updateVideoBounds();
-    });
+    let resizeRafId: number | null = null;
+    const scheduleBoundsUpdate = () => {
+      if (resizeRafId !== null) return;
+      resizeRafId = requestAnimationFrame(() => {
+        resizeRafId = null;
+        updateVideoBounds();
+      });
+    };
+
+    const ro = new ResizeObserver(scheduleBoundsUpdate);
     ro.observe(videoViewportEl);
 
-    const handleResize = () => {
-      updateVideoBounds();
-    };
-    window.addEventListener('resize', handleResize);
+    window.addEventListener('resize', scheduleBoundsUpdate, { passive: true });
 
     const mediaQuery = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
-    const handleDprChange = () => {
-      updateVideoBounds();
-    };
-    mediaQuery.addEventListener?.('change', handleDprChange);
+    mediaQuery.addEventListener?.('change', scheduleBoundsUpdate);
 
     updateVideoBounds();
 
     return () => {
       ro.disconnect();
-      window.removeEventListener('resize', handleResize);
-      mediaQuery.removeEventListener?.('change', handleDprChange);
+      window.removeEventListener('resize', scheduleBoundsUpdate);
+      mediaQuery.removeEventListener?.('change', scheduleBoundsUpdate);
+      if (resizeRafId !== null) {
+        cancelAnimationFrame(resizeRafId);
+      }
     };
   }, [videoViewportEl, updateVideoBounds]);
 
