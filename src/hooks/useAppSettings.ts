@@ -27,6 +27,7 @@ export function useAppSettings() {
     apiVersion?: { formatted: string };
   } | null>(null);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [systemAccentColor, setSystemAccentColor] = useState<string | null>(null);
   const [tauriDiagnostics, setTauriDiagnostics] = useState<TauriRuntimeDiagnostics | null>(null);
   const [tauriPing, setTauriPing] = useState<TauriPingResponse | null>(null);
@@ -98,6 +99,8 @@ export function useAppSettings() {
         syncNativeTitleBar(parsed.themeMode, parsed.isAmoledTheme);
       } catch (err) {
         console.error('[useAppSettings] Failed to fetch settings:', err);
+      } finally {
+        setSettingsLoaded(true);
       }
     };
 
@@ -254,6 +257,7 @@ export function useAppSettings() {
     setNativePoc,
     settings,
     setSettings,
+    settingsLoaded,
     systemAccentColor,
     isIsolated,
     tauriDiagnostics,

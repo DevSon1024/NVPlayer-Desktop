@@ -511,6 +511,15 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
         return;
       }
 
+      if (
+        matchesShortcut(e, shortcuts.navigateBack) ||
+        matchesShortcut(e, shortcuts.navigateForward) ||
+        e.key === 'BrowserBack' ||
+        e.key === 'BrowserForward'
+      ) {
+        return;
+      }
+
       if (matchesShortcut(e, shortcuts.seekBackwardLong)) {
         e.preventDefault();
         e.stopPropagation();
@@ -534,7 +543,7 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
         return;
       }
 
-      if (matchesShortcut(e, shortcuts.seekBackward)) {
+      if (!e.altKey && !e.ctrlKey && !e.metaKey && matchesShortcut(e, shortcuts.seekBackward)) {
         e.preventDefault();
         e.stopPropagation();
         if (playbackStatus.position !== null) {
@@ -545,7 +554,7 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
         return;
       }
 
-      if (matchesShortcut(e, shortcuts.seekForward)) {
+      if (!e.altKey && !e.ctrlKey && !e.metaKey && matchesShortcut(e, shortcuts.seekForward)) {
         e.preventDefault();
         e.stopPropagation();
         if (playbackStatus.position !== null) {

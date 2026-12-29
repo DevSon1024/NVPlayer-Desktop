@@ -208,6 +208,19 @@ export interface AppSettings {
   sidebarCollapsed: boolean;
   settingsSidebarWidth: number;
   settingsSidebarCollapsed: boolean;
+
+  // Navigation History
+  rememberLastPage: boolean;
+  lastVisitedRoute: LastVisitedRoute | null;
+}
+
+export type WorkspaceView = 'home' | 'library' | 'recent' | 'playlists' | 'settings';
+
+export interface LastVisitedRoute {
+  view: WorkspaceView;
+  libraryFolder?: string | null;
+  playlistId?: string | null;
+  settingsTab?: string;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -250,6 +263,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   sidebarCollapsed: false,
   settingsSidebarWidth: 220,
   settingsSidebarCollapsed: false,
+
+  rememberLastPage: true,
+  lastVisitedRoute: null,
 };
 
 function parseClampedWidth(rawVal: string | undefined, fallback: number, min: number, max: number): number {
@@ -257,6 +273,28 @@ function parseClampedWidth(rawVal: string | undefined, fallback: number, min: nu
   const n = Number(rawVal);
   if (!Number.isFinite(n)) return fallback;
   return Math.round(Math.min(max, Math.max(min, n)));
+}
+
+const VALID_WORKSPACE_VIEWS = new Set<WorkspaceView>(['home', 'library', 'recent', 'playlists', 'settings']);
+
+function parseLastVisitedRouteFromRaw(rawVal: string | undefined): LastVisitedRoute | null {
+  if (!rawVal || rawVal === 'null') return null;
+  try {
+    const parsed = JSON.parse(rawVal) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    const obj = parsed as Record<string, unknown>;
+    if (typeof obj.view !== 'string' || !VALID_WORKSPACE_VIEWS.has(obj.view as WorkspaceView)) {
+      return null;
+    }
+    return {
+      view: obj.view as WorkspaceView,
+      libraryFolder: typeof obj.libraryFolder === 'string' ? obj.libraryFolder : null,
+      playlistId: typeof obj.playlistId === 'string' ? obj.playlistId : null,
+      settingsTab: typeof obj.settingsTab === 'string' ? obj.settingsTab : undefined,
+    };
+  } catch {
+    return null;
+  }
 }
 
 function parseShortcutsFromRaw(rawVal: string | undefined): Partial<Record<ShortcutActionId, string>> {
@@ -320,6 +358,8 @@ export function parseSettingsFromRaw(raw: Record<string, string>): AppSettings {
     sidebarCollapsed: raw.sidebarCollapsed === 'true',
     settingsSidebarWidth: parseClampedWidth(raw.settingsSidebarWidth, DEFAULT_SETTINGS.settingsSidebarWidth, 68, 300),
     settingsSidebarCollapsed: raw.settingsSidebarCollapsed === 'true',
+    rememberLastPage: raw.rememberLastPage !== undefined ? raw.rememberLastPage === 'true' : DEFAULT_SETTINGS.rememberLastPage,
+    lastVisitedRoute: parseLastVisitedRouteFromRaw(raw.lastVisitedRoute),
   };
 }
 

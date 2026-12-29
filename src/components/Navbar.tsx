@@ -12,6 +12,8 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   X,
+  ArrowLeft,
+  ArrowRight,
 } from 'lucide-react';
 import { useResizablePane } from '../hooks/useResizablePane';
 import { ResizeHandle } from './ResizeHandle';
@@ -40,6 +42,12 @@ interface NavbarProps {
   toggleShortcutDisplay?: string;
   onToggleCollapse?: () => void;
   onCommitSidebarLayout?: (patch: { sidebarCollapsed?: boolean; sidebarWidth?: number }) => void;
+  canGoBack?: boolean;
+  canGoForward?: boolean;
+  backLabel?: string | null;
+  forwardLabel?: string | null;
+  onGoBack?: () => void;
+  onGoForward?: () => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = React.memo(({
@@ -57,6 +65,12 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
   toggleShortcutDisplay = 'Ctrl+B',
   onToggleCollapse,
   onCommitSidebarLayout,
+  canGoBack = false,
+  canGoForward = false,
+  backLabel,
+  forwardLabel,
+  onGoBack,
+  onGoForward,
 }) => {
   const isMediumMode = layoutMode === 'medium';
   const effectiveCollapsed = isMediumMode ? true : sidebarCollapsed;
@@ -311,8 +325,50 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
           </button>
         </nav>
 
+        {onGoBack && onGoForward && (
+          <div
+            className={`mt-auto flex items-center ${
+              compact ? 'flex-col gap-1.5 w-full' : 'gap-1.5 w-full'
+            }`}
+            style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+          >
+            <button
+              type="button"
+              disabled={!canGoBack}
+              onClick={() => {
+                onGoBack();
+                if (inDrawer) onDrawerOpenChange?.(false);
+              }}
+              aria-label={backLabel ? `Back to ${backLabel}` : 'Previous Page'}
+              title={canGoBack ? `Back to ${backLabel || 'Previous Page'} (Alt+Left)` : 'No previous page'}
+              className={`flex items-center justify-center gap-1.5 rounded-xl border border-border bg-surface-muted/70 hover:bg-surface-elevated text-foreground transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-35 disabled:pointer-events-none ${
+                compact ? 'w-full py-2' : 'flex-1 py-2 px-2.5 text-xs font-medium'
+              }`}
+            >
+              <ArrowLeft size={15} className="shrink-0" />
+              {!compact && <span className="truncate">Back</span>}
+            </button>
+            <button
+              type="button"
+              disabled={!canGoForward}
+              onClick={() => {
+                onGoForward();
+                if (inDrawer) onDrawerOpenChange?.(false);
+              }}
+              aria-label={forwardLabel ? `Forward to ${forwardLabel}` : 'Next Page'}
+              title={canGoForward ? `Forward to ${forwardLabel || 'Next Page'} (Alt+Right)` : 'No next page'}
+              className={`flex items-center justify-center gap-1.5 rounded-xl border border-border bg-surface-muted/70 hover:bg-surface-elevated text-foreground transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-35 disabled:pointer-events-none ${
+                compact ? 'w-full py-2' : 'flex-1 py-2 px-2.5 text-xs font-medium'
+              }`}
+            >
+              {!compact && <span className="truncate">Forward</span>}
+              <ArrowRight size={15} className="shrink-0" />
+            </button>
+          </div>
+        )}
+
         <div
-          className={`mt-auto rounded-xl ${compact ? 'p-2.5 justify-center' : 'p-3'} bg-surface-muted border border-border flex items-center gap-2.5 w-full min-w-0`}
+          className={`${onGoBack && onGoForward ? '' : 'mt-auto '}rounded-xl ${compact ? 'p-2.5 justify-center' : 'p-3'} bg-surface-muted border border-border flex items-center gap-2.5 w-full min-w-0`}
           title={isIsolated ? 'Protected Sandbox (Isolated Runtime)' : 'Sandbox Degraded'}
         >
           <div className={isIsolated ? 'text-success shrink-0' : 'text-amber-400 shrink-0'}>

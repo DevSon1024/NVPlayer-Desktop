@@ -59,6 +59,7 @@ interface SettingsViewProps {
   tauriPing?: TauriPingResponse | null;
   onTestTauriPing?: () => Promise<TauriPingResponse | null>;
   initialSection?: SettingsSection;
+  onActiveSectionChange?: (section: SettingsSection) => void;
   onShortcutRecordingChange?: (recording: boolean) => void;
 }
 
@@ -124,6 +125,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   tauriPing,
   onTestTauriPing,
   initialSection,
+  onActiveSectionChange,
   onShortcutRecordingChange,
 }) => {
   const [activeSection, setActiveSection] = useState<SettingsSection>(initialSection || 'appearance');
@@ -133,6 +135,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       setActiveSection(initialSection);
     }
   }, [initialSection]);
+
+  const selectSection = (section: SettingsSection) => {
+    setActiveSection(section);
+    onActiveSectionChange?.(section);
+  };
   const [feedbackMessage, setFeedbackMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [isResetConfirmOpen, setIsResetConfirmOpen] = useState(false);
   const [isClearingCache, setIsClearingCache] = useState(false);
@@ -299,7 +306,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <button
                 key={id}
                 type="button"
-                onClick={() => setActiveSection(id)}
+                onClick={() => selectSection(id)}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold shrink-0 cursor-pointer border transition-colors ${
                   active
                     ? 'bg-primary-container text-on-primary-container border-primary/30 shadow-sm'
@@ -352,7 +359,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <button
             type="button"
             className={getSubNavBtnClass(activeSection === 'appearance')}
-            onClick={() => setActiveSection('appearance')}
+            onClick={() => selectSection('appearance')}
             title="Appearance & Themes"
             aria-label="Appearance & Themes"
           >
@@ -363,7 +370,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <button
             type="button"
             className={getSubNavBtnClass(activeSection === 'player')}
-            onClick={() => setActiveSection('player')}
+            onClick={() => selectSection('player')}
             title="Player & Controls"
             aria-label="Player & Controls"
           >
@@ -374,7 +381,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <button
             type="button"
             className={getSubNavBtnClass(activeSection === 'shortcuts')}
-            onClick={() => setActiveSection('shortcuts')}
+            onClick={() => selectSection('shortcuts')}
             title="Keyboard Shortcuts"
             aria-label="Keyboard Shortcuts"
           >
@@ -385,7 +392,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <button
             type="button"
             className={getSubNavBtnClass(activeSection === 'engine')}
-            onClick={() => setActiveSection('engine')}
+            onClick={() => selectSection('engine')}
             title="libmpv Engine & HWDEC"
             aria-label="libmpv Engine & HWDEC"
           >
@@ -396,7 +403,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <button
             type="button"
             className={getSubNavBtnClass(activeSection === 'subtitles')}
-            onClick={() => setActiveSection('subtitles')}
+            onClick={() => selectSection('subtitles')}
             title="Subtitles & Audio"
             aria-label="Subtitles & Audio"
           >
@@ -407,7 +414,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <button
             type="button"
             className={getSubNavBtnClass(activeSection === 'backup')}
-            onClick={() => setActiveSection('backup')}
+            onClick={() => selectSection('backup')}
             title="Backup & Sync"
             aria-label="Backup & Sync"
           >
@@ -418,7 +425,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <button
             type="button"
             className={getSubNavBtnClass(activeSection === 'diagnostics')}
-            onClick={() => setActiveSection('diagnostics')}
+            onClick={() => selectSection('diagnostics')}
             title="System Diagnostics"
             aria-label="System Diagnostics"
           >
@@ -853,6 +860,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 desc="Show prompt banner to resume from previous timestamp"
                 checked={settings.resumePlaybackPrompt}
                 onChange={(checked) => onUpdateSetting('resumePlaybackPrompt', checked)}
+              />
+
+              <SettingToggleRow
+                label="Remember last visited page on startup"
+                desc="Reopen the last workspace page and sub-view when launching Nosved Player"
+                checked={settings.rememberLastPage}
+                onChange={(checked) => onUpdateSetting('rememberLastPage', checked)}
               />
 
               <SettingToggleRow

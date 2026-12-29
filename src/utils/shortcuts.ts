@@ -27,6 +27,7 @@ export type ShortcutActionId =
   | 'appFullscreen'
   | 'toggleSidebar'
   | 'navigateBack'
+  | 'navigateForward'
   | 'globalSearch'
   | 'openUrl'
   | 'mediaInfo'
@@ -205,11 +206,19 @@ export const SHORTCUT_METADATA: ShortcutMetadata[] = [
   },
   {
     id: 'navigateBack',
-    label: 'Back from Player',
-    description: 'Exit fullscreen or return to the previous workspace tab',
+    label: 'Previous Page',
+    description: 'Navigate back to the previous page',
     category: 'Window & View',
-    defaultCombo: 'Backspace',
-    scope: 'player',
+    defaultCombo: 'Alt+ArrowLeft',
+    scope: 'global',
+  },
+  {
+    id: 'navigateForward',
+    label: 'Next Page',
+    description: 'Navigate forward to the next page',
+    category: 'Window & View',
+    defaultCombo: 'Alt+ArrowRight',
+    scope: 'global',
   },
 
   // Library & Tools
@@ -313,6 +322,8 @@ function normalizeCodeToKeyName(code: string, key: string): string {
     code === 'End' ||
     code === 'PageUp' ||
     code === 'PageDown' ||
+    code === 'BrowserBack' ||
+    code === 'BrowserForward' ||
     /^F([1-9]|1[0-2])$/.test(code)
   ) {
     return code;
