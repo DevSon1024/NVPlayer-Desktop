@@ -111,6 +111,53 @@ pub struct DatabaseBackupInfo {
     pub created_at_ms: i64,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryFolderRecord {
+    pub id: String,
+    pub path: String,
+    pub label: String,
+    pub added_at: i64,
+    pub enabled: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct VideoCacheEntry {
+    pub path: String,
+    pub file_size: i64,
+    pub modified_at: i64,
+    pub duration: Option<f64>,
+    pub width: Option<i64>,
+    pub height: Option<i64>,
+    pub video_codec: Option<String>,
+    pub audio_codec: Option<String>,
+    pub fps: Option<f64>,
+    pub thumbnail_key: Option<String>,
+    pub thumbnail_path: Option<String>,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct WatchHistoryEntry {
+    pub path: String,
+    pub file_name: String,
+    pub position: f64,
+    pub duration: Option<f64>,
+    pub last_played_at: i64,
+    pub watch_count: i64,
+    pub is_watched: bool,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PruneReport {
+    pub pruned_cache: usize,
+    pub pruned_thumbnails: usize,
+    pub pruned_history: usize,
+}
+
 /// Resolves the Electron-compatible user data directory:
 /// `%APPDATA%\nosved-player-desktop` on Windows.
 pub fn resolve_default_data_dir() -> AppResult<PathBuf> {

@@ -306,6 +306,115 @@ export interface DefaultPlayerStatus {
   executablePath?: string | null;
 }
 
+export interface LiveVideoEntry {
+  path: string;
+  name: string;
+  extension: string;
+  parentDir: string;
+  rootDir: string;
+  relativeDir: string;
+  fileSize: number;
+  modifiedAt: number;
+  metadataReady: boolean;
+  duration: number | null;
+  width: number | null;
+  height: number | null;
+  videoCodec: string | null;
+  audioCodec: string | null;
+  fps: number | null;
+  thumbnailKey: string | null;
+  thumbnailPath: string | null;
+  position: number | null;
+  lastPlayedAt: number | null;
+  isWatched: boolean;
+}
+
+export interface LibraryRootFolder {
+  id: string;
+  path: string;
+  label: string;
+  addedAt: number;
+  enabled: boolean;
+  existsOnDisk: boolean;
+  videoCount: number;
+  totalSize: number;
+}
+
+export interface FolderPreviewVideo {
+  path: string;
+  thumbnailKey: string | null;
+  thumbnailPath: string | null;
+}
+
+export interface AllFolderEntry {
+  path: string;
+  name: string;
+  parentPath: string;
+  rootPath: string;
+  relativePath: string;
+  videoCount: number;
+  totalSize: number;
+  totalDuration: number;
+  latestModifiedAt: number;
+  previewVideos: FolderPreviewVideo[];
+}
+
+export interface ExplorerSubfolderEntry {
+  path: string;
+  name: string;
+  rootPath: string;
+  videoCount: number;
+  subfolderCount: number;
+  totalSize: number;
+  latestModifiedAt: number;
+  previewThumbnailKey: string | null;
+  previewThumbnailPath: string | null;
+}
+
+export interface ExplorerBreadcrumb {
+  label: string;
+  path: string | null;
+}
+
+export interface ExplorerDirectoryListing {
+  currentPath: string | null;
+  breadcrumbs: ExplorerBreadcrumb[];
+  subfolders: ExplorerSubfolderEntry[];
+  directVideos: LiveVideoEntry[];
+}
+
+export interface LibrarySnapshot {
+  roots: LibraryRootFolder[];
+  videos: LiveVideoEntry[];
+  allFolders: AllFolderEntry[];
+  scannedAt: number;
+}
+
+export interface PruneReport {
+  prunedCache: number;
+  prunedThumbnails: number;
+  prunedHistory: number;
+}
+
+export interface LibraryMetadataUpdatedEvent {
+  path: string;
+  duration: number | null;
+  width: number | null;
+  height: number | null;
+  videoCodec: string | null;
+  audioCodec: string | null;
+  fps: number | null;
+  thumbnailKey: string | null;
+  thumbnailPath: string | null;
+}
+
+export interface LibraryFsChangedEvent {
+  rootPath: string;
+  prunedCache: number;
+  prunedThumbnails: number;
+  timestamp: number;
+}
+
 export interface DesktopAPI {
   // Application
   getAppInfo: () => Promise<AppInfo>;
@@ -403,6 +512,16 @@ export interface DesktopAPI {
   removeMedia: (id: string) => Promise<boolean>;
   updatePlaybackPosition: (filePath: string, position: number, duration?: number | null) => Promise<boolean>;
 
+  // Live Folder-Based Library
+  selectLibraryFolder?: (title?: string) => Promise<LibraryRootFolder[] | null>;
+  getLibraryRoots?: () => Promise<LibraryRootFolder[]>;
+  addLibraryRoot?: (path: string, label?: string) => Promise<LibraryRootFolder[]>;
+  removeLibraryRoot?: (path: string) => Promise<LibraryRootFolder[]>;
+  scanLibrary?: () => Promise<LibrarySnapshot>;
+  listExplorerDirectory?: (dirPath?: string | null) => Promise<ExplorerDirectoryListing>;
+  hydrateVideoMetadata?: (paths: string[]) => Promise<number>;
+  pruneDeletedLibraryData?: () => Promise<PruneReport>;
+
   // Playlists
   createPlaylist: (name: string) => Promise<Playlist | null>;
   renamePlaylist: (id: string, name: string) => Promise<boolean>;
@@ -444,5 +563,7 @@ export interface DesktopAPI {
   onOverlayStateUpdate: (callback: (state: OverlaySyncState) => void) => () => void;
   onOverlayAction: (callback: (action: string, data?: unknown) => void) => () => void;
   onOverlayInteractionChanged: (callback: (isInteracting: boolean) => void) => () => void;
+  onLibraryMetadataUpdated?: (callback: (event: LibraryMetadataUpdatedEvent) => void) => () => void;
+  onLibraryFsChanged?: (callback: (event: LibraryFsChangedEvent) => void) => () => void;
 }
 

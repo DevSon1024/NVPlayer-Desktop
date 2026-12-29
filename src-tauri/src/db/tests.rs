@@ -128,7 +128,7 @@ fn empty_database_initializes_v3_and_shuts_down_cleanly() {
     let db = MediaDatabaseService::new_with_path(db_path.clone());
     db.initialize().expect("init empty DB");
     let status = db.get_status().expect("status succeeds");
-    assert_eq!(status.schema_version, 3);
+    assert_eq!(status.schema_version, 4);
     assert!(status.integrity_ok);
     assert!(status.foreign_keys_enabled);
     assert_eq!(status.media_count, 0);
@@ -153,7 +153,7 @@ fn opens_existing_electron_fixture_preserving_ids_paths_migrations_and_missing_f
     db.initialize().expect("open Electron fixture succeeds");
 
     let status = db.get_status().expect("status succeeds");
-    assert_eq!(status.schema_version, 3);
+    assert_eq!(status.schema_version, 4);
     assert_eq!(status.media_count, 2);
     assert_eq!(status.playlist_count, 1);
     assert_eq!(status.settings_count, 2);
@@ -237,7 +237,7 @@ fn migrates_v1_database_with_pre_migration_backup_without_losing_rows() {
     db.initialize().expect("v1 -> v3 upgrade succeeds");
 
     let status = db.get_status().unwrap();
-    assert_eq!(status.schema_version, 3);
+    assert_eq!(status.schema_version, 4);
     let legacy = db
         .get_media_by_id("legacy-1")
         .unwrap()
@@ -556,7 +556,7 @@ fn verifies_temp_clone_of_existing_appdata_database_when_present() {
     let db = MediaDatabaseService::new_with_path(clone_path);
     db.initialize().expect("open cloned real AppData DB");
     let status = db.get_status().expect("status on cloned real DB");
-    assert_eq!(status.schema_version, 3);
+    assert_eq!(status.schema_version, 4);
     assert!(status.integrity_ok);
 
     let all_media = db.get_all_media().expect("read media from real clone");

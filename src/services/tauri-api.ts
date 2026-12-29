@@ -27,6 +27,10 @@ import type {
   SystemHardwareInfo,
   MediaInfo,
   DefaultPlayerStatus,
+  LibraryRootFolder,
+  LibrarySnapshot,
+  ExplorerDirectoryListing,
+  PruneReport,
 } from './desktop-types';
 import {
   onPlaybackStatus,
@@ -40,6 +44,8 @@ import {
   onOverlayStateUpdate,
   onOverlayAction,
   onOverlayInteractionChanged,
+  onLibraryMetadataUpdated,
+  onLibraryFsChanged,
 } from './desktop-events';
 
 export const tauriDesktopAPI: DesktopAPI = {
@@ -478,6 +484,48 @@ export const tauriDesktopAPI: DesktopAPI = {
     return invoke<ThumbnailStatus>('metadata_get_status');
   },
 
+  // Live Folder-Based Library
+  selectLibraryFolder: async (title?: string): Promise<LibraryRootFolder[] | null> => {
+    return invoke<LibraryRootFolder[] | null>('select_library_folder', {
+      title: title ?? null,
+    });
+  },
+
+  getLibraryRoots: async (): Promise<LibraryRootFolder[]> => {
+    return invoke<LibraryRootFolder[]>('get_library_roots');
+  },
+
+  addLibraryRoot: async (path: string, label?: string): Promise<LibraryRootFolder[]> => {
+    return invoke<LibraryRootFolder[]>('add_library_root', {
+      path,
+      label: label ?? null,
+    });
+  },
+
+  removeLibraryRoot: async (path: string): Promise<LibraryRootFolder[]> => {
+    return invoke<LibraryRootFolder[]>('remove_library_root', { path });
+  },
+
+  scanLibrary: async (): Promise<LibrarySnapshot> => {
+    return invoke<LibrarySnapshot>('scan_library');
+  },
+
+  listExplorerDirectory: async (
+    dirPath?: string | null
+  ): Promise<ExplorerDirectoryListing> => {
+    return invoke<ExplorerDirectoryListing>('list_explorer_directory', {
+      dirPath: dirPath ?? null,
+    });
+  },
+
+  hydrateVideoMetadata: async (paths: string[]): Promise<number> => {
+    return invoke<number>('hydrate_video_metadata', { paths });
+  },
+
+  pruneDeletedLibraryData: async (): Promise<PruneReport> => {
+    return invoke<PruneReport>('prune_deleted_library_data');
+  },
+
   // Settings
   getSettings: async (): Promise<Record<string, string>> => {
     return invoke<Record<string, string>>('db_settings_get_all');
@@ -521,5 +569,7 @@ export const tauriDesktopAPI: DesktopAPI = {
   onOverlayStateUpdate,
   onOverlayAction,
   onOverlayInteractionChanged,
+  onLibraryMetadataUpdated,
+  onLibraryFsChanged,
 };
 
