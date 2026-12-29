@@ -33,62 +33,111 @@
   --color-success: #22c55e;
   --color-success-foreground: #ffffff;
 
-  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  --font-mono: "Cascadia Code", Consolas, "Courier New", monospace;
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", sans-serif;
+  --font-mono: "Cascadia Code", "Consolas", monospace;
 }
 
 :root {
-  /* Material 3 Expressive Dark Theme Tokens (Default) */
-  --md-sys-color-background: #0d0f14;
-  --md-sys-color-on-background: #e1e2e8;
+  /* Windows 11 Fluent 2 Core Tokens */
+  --fluent-font-family: "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", sans-serif;
+  --fluent-font-mono: "Cascadia Code", "Consolas", monospace;
 
-  --md-sys-color-surface: #12141a;
-  --md-sys-color-surface-dim: #0a0c10;
-  --md-sys-color-surface-container-lowest: #07080b;
-  --md-sys-color-surface-container-low: #151820;
-  --md-sys-color-surface-container: #1a1e28;
-  --md-sys-color-surface-container-high: #212633;
-  --md-sys-color-surface-container-highest: #282e3e;
+  --fluent-radius-xs: 3px;
+  --fluent-radius-sm: 4px;
+  --fluent-radius-md: 6px;
+  --fluent-radius-lg: 8px;
+  --fluent-radius-xl: 12px;
+  --fluent-radius-pill: 9999px;
 
-  --md-sys-color-on-surface: #e2e2e9;
-  --md-sys-color-on-surface-variant: #9095a3;
+  --fluent-transition-fast: 150ms cubic-bezier(0.1, 0.9, 0.2, 1);
+  --fluent-transition-normal: 250ms cubic-bezier(0.1, 0.9, 0.2, 1);
+  --fluent-transition-slow: 350ms cubic-bezier(0.1, 0.9, 0.2, 1);
 
-  --md-sys-color-primary: #a8c7fa;
-  --md-sys-color-on-primary: #063168;
-  --md-sys-color-primary-container: #1a4277;
-  --md-sys-color-on-primary-container: #d3e3fd;
+  --fluent-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.14), 0 0 1px rgba(0, 0, 0, 0.2);
+  --fluent-shadow-flyout: 0 8px 24px rgba(0, 0, 0, 0.36), 0 0 2px rgba(0, 0, 0, 0.24);
+  --fluent-shadow-tooltip: 0 4px 12px rgba(0, 0, 0, 0.28), 0 0 1px rgba(0, 0, 0, 0.2);
 
-  --md-sys-color-secondary: #c2c7cf;
-  --md-sys-color-on-secondary: #1e293b;
-  --md-sys-color-secondary-container: #2c3240;
-  --md-sys-color-on-secondary-container: #dfe3eb;
+  /* Fluent Dark Theme (Default) */
+  --fluent-bg-mica: #202020;
+  --fluent-bg-acrylic: rgba(32, 32, 32, 0.85);
+  --fluent-bg-window: #272727;
+  --fluent-bg-card: #2c2c2c;
+  --fluent-bg-card-hover: #353535;
+  --fluent-bg-flyout: #2c2c2c;
+  --fluent-bg-sidebar: #202020;
+  --fluent-bg-subtle-hover: rgba(255, 255, 255, 0.06);
+  --fluent-bg-subtle-active: rgba(255, 255, 255, 0.09);
 
-  --md-sys-color-tertiary: #a4d3be;
-  --md-sys-color-tertiary-container: #164e3c;
-  --md-sys-color-on-tertiary-container: #c4f0db;
+  --fluent-text-primary: #ffffff;
+  --fluent-text-secondary: #b4bcc8;
+  --fluent-text-tertiary: #9ca3af;
+  --fluent-text-disabled: #6b7280;
 
-  --md-sys-color-outline: #3c4252;
-  --md-sys-color-outline-variant: #252b38;
+  --fluent-border-subtle: rgba(255, 255, 255, 0.07);
+  --fluent-border-card: rgba(255, 255, 255, 0.09);
+  --fluent-border-divider: rgba(255, 255, 255, 0.08);
+  --fluent-focus-border: #60cdff;
+
+  --fluent-accent: #60cdff;
+  --fluent-accent-hover: #7dd3fc;
+  --fluent-accent-active: #51c0f4;
+  --fluent-accent-subtle: rgba(96, 205, 255, 0.16);
+  --fluent-accent-text: #000000;
+
+  --fluent-scrollbar-thumb: rgba(255, 255, 255, 0.2);
+  --fluent-scrollbar-thumb-hover: rgba(255, 255, 255, 0.35);
+
+  /* Semantic Surface & Accent Bridge */
+  --md-sys-color-background: var(--fluent-bg-window);
+  --md-sys-color-on-background: var(--fluent-text-primary);
+
+  --md-sys-color-surface: var(--fluent-bg-card);
+  --md-sys-color-surface-dim: #191919;
+  --md-sys-color-surface-container-lowest: #161616;
+  --md-sys-color-surface-container-low: #232323;
+  --md-sys-color-surface-container: #2a2a2a;
+  --md-sys-color-surface-container-high: var(--fluent-bg-card-hover);
+  --md-sys-color-surface-container-highest: #3d3d3d;
+
+  --md-sys-color-on-surface: var(--fluent-text-primary);
+  --md-sys-color-on-surface-variant: var(--fluent-text-secondary);
+
+  --md-sys-color-primary: var(--fluent-accent);
+  --md-sys-color-on-primary: var(--fluent-accent-text);
+  --md-sys-color-primary-container: rgba(96, 205, 255, 0.16);
+  --md-sys-color-on-primary-container: #9fe2ff;
+
+  --md-sys-color-secondary: #b4bcc8;
+  --md-sys-color-on-secondary: #1b1b1b;
+  --md-sys-color-secondary-container: #323232;
+  --md-sys-color-on-secondary-container: #e5e7eb;
+
+  --md-sys-color-tertiary: #6ccb5f;
+  --md-sys-color-tertiary-container: rgba(108, 203, 95, 0.16);
+  --md-sys-color-on-tertiary-container: #b5efb0;
+
+  --md-sys-color-outline: rgba(255, 255, 255, 0.16);
+  --md-sys-color-outline-variant: var(--fluent-border-card);
 
   /* Elevation Shadows */
-  --md-elevation-1: 0 1px 3px 1px rgba(0, 0, 0, 0.25), 0 1px 2px 0 rgba(0, 0, 0, 0.3);
-  --md-elevation-2: 0 2px 6px 2px rgba(0, 0, 0, 0.3), 0 1px 2px 0 rgba(0, 0, 0, 0.4);
-  --md-elevation-3: 0 4px 12px 3px rgba(0, 0, 0, 0.4), 0 2px 4px 0 rgba(0, 0, 0, 0.5);
+  --md-elevation-1: var(--fluent-shadow-card);
+  --md-elevation-2: 0 4px 12px rgba(0, 0, 0, 0.24), 0 0 1px rgba(0, 0, 0, 0.2);
+  --md-elevation-3: var(--fluent-shadow-flyout);
 
   /* Shape tokens */
-  --md-shape-corner-xs: 4px;
-  --md-shape-corner-s: 8px;
-  --md-shape-corner-m: 12px;
-  --md-shape-corner-l: 16px;
-  --md-shape-corner-xl: 24px;
-  --md-shape-corner-full: 9999px;
+  --md-shape-corner-xs: var(--fluent-radius-xs);
+  --md-shape-corner-s: var(--fluent-radius-sm);
+  --md-shape-corner-m: var(--fluent-radius-md);
+  --md-shape-corner-l: var(--fluent-radius-lg);
+  --md-shape-corner-xl: var(--fluent-radius-xl);
+  --md-shape-corner-full: var(--fluent-radius-pill);
 
   /* Typography */
-  --font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  --font-mono: "Cascadia Code", Consolas, "Courier New", monospace;
+  --font-family: var(--fluent-font-family);
+  --font-mono: var(--fluent-font-mono);
 
   /* Transitions */
-  --motion-easing-standard: cubic-bezier(0.2, 0, 0, 1);
+  --motion-easing-standard: cubic-bezier(0.1, 0.9, 0.2, 1);
   --motion-duration-quick: 150ms;
   --motion-duration-medium: 250ms;
 }
@@ -236,42 +285,74 @@ body {
    Theme Modes & Expressive Color Palettes
    ========================================================================== */
 
-/* Light Mode Overrides */
+/* Light Mode Overrides (Windows 11 Fluent Light) */
 [data-theme="light"] {
-  --md-sys-color-background: #f8fafc;
-  --md-sys-color-on-background: #0f172a;
+  --fluent-bg-mica: #f3f3f3;
+  --fluent-bg-acrylic: rgba(243, 243, 243, 0.85);
+  --fluent-bg-window: #f9f9f9;
+  --fluent-bg-card: #ffffff;
+  --fluent-bg-card-hover: #f5f5f5;
+  --fluent-bg-flyout: #ffffff;
+  --fluent-bg-sidebar: #f3f3f3;
+  --fluent-bg-subtle-hover: rgba(0, 0, 0, 0.04);
+  --fluent-bg-subtle-active: rgba(0, 0, 0, 0.08);
 
-  --md-sys-color-surface: #ffffff;
-  --md-sys-color-surface-dim: #e2e8f0;
+  --fluent-text-primary: #1b1b1b;
+  --fluent-text-secondary: #5c5c5c;
+  --fluent-text-tertiary: #8a8a8a;
+  --fluent-text-disabled: #b0b0b0;
+
+  --fluent-border-subtle: rgba(0, 0, 0, 0.06);
+  --fluent-border-card: rgba(0, 0, 0, 0.08);
+  --fluent-border-divider: rgba(0, 0, 0, 0.07);
+  --fluent-focus-border: #0067c0;
+
+  --fluent-accent: #0067c0;
+  --fluent-accent-hover: #1879cd;
+  --fluent-accent-active: #005fb8;
+  --fluent-accent-subtle: rgba(0, 103, 192, 0.1);
+  --fluent-accent-text: #ffffff;
+
+  --fluent-scrollbar-thumb: rgba(0, 0, 0, 0.2);
+  --fluent-scrollbar-thumb-hover: rgba(0, 0, 0, 0.35);
+
+  --fluent-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.05), 0 0 1px rgba(0, 0, 0, 0.08);
+  --fluent-shadow-flyout: 0 8px 20px rgba(0, 0, 0, 0.15), 0 0 2px rgba(0, 0, 0, 0.1);
+
+  --md-sys-color-background: var(--fluent-bg-window);
+  --md-sys-color-on-background: var(--fluent-text-primary);
+
+  --md-sys-color-surface: var(--fluent-bg-card);
+  --md-sys-color-surface-dim: #eaeaea;
   --md-sys-color-surface-container-lowest: #ffffff;
-  --md-sys-color-surface-container-low: #f1f5f9;
-  --md-sys-color-surface-container: #e2e8f0;
-  --md-sys-color-surface-container-high: #cbd5e1;
-  --md-sys-color-surface-container-highest: #94a3b8;
+  --md-sys-color-surface-container-low: #f5f5f5;
+  --md-sys-color-surface-container: #efefef;
+  --md-sys-color-surface-container-high: var(--fluent-bg-card-hover);
+  --md-sys-color-surface-container-highest: #e5e5e5;
 
-  --md-sys-color-on-surface: #0f172a;
-  --md-sys-color-on-surface-variant: #475569;
+  --md-sys-color-on-surface: var(--fluent-text-primary);
+  --md-sys-color-on-surface-variant: var(--fluent-text-secondary);
 
-  --md-sys-color-primary: #1d4ed8;
-  --md-sys-color-on-primary: #ffffff;
-  --md-sys-color-primary-container: #dbeafe;
-  --md-sys-color-on-primary-container: #1e40af;
+  --md-sys-color-primary: var(--fluent-accent);
+  --md-sys-color-on-primary: var(--fluent-accent-text);
+  --md-sys-color-primary-container: rgba(0, 103, 192, 0.12);
+  --md-sys-color-on-primary-container: #004e92;
 
-  --md-sys-color-secondary: #475569;
+  --md-sys-color-secondary: #5c5c5c;
   --md-sys-color-on-secondary: #ffffff;
-  --md-sys-color-secondary-container: #e2e8f0;
-  --md-sys-color-on-secondary-container: #1e293b;
+  --md-sys-color-secondary-container: #ebebeb;
+  --md-sys-color-on-secondary-container: #1b1b1b;
 
-  --md-sys-color-tertiary: #0f766e;
-  --md-sys-color-tertiary-container: #ccfbf1;
-  --md-sys-color-on-tertiary-container: #115e59;
+  --md-sys-color-tertiary: #0f7b0f;
+  --md-sys-color-tertiary-container: rgba(15, 123, 15, 0.12);
+  --md-sys-color-on-tertiary-container: #095909;
 
-  --md-sys-color-outline: #94a3b8;
-  --md-sys-color-outline-variant: #e2e8f0;
+  --md-sys-color-outline: rgba(0, 0, 0, 0.18);
+  --md-sys-color-outline-variant: var(--fluent-border-card);
 
-  --md-elevation-1: 0 1px 3px 0 rgba(0, 0, 0, 0.08), 0 1px 2px -1px rgba(0, 0, 0, 0.05);
-  --md-elevation-2: 0 4px 6px -1px rgba(0, 0, 0, 0.09), 0 2px 4px -2px rgba(0, 0, 0, 0.05);
-  --md-elevation-3: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.06);
+  --md-elevation-1: var(--fluent-shadow-card);
+  --md-elevation-2: 0 4px 10px rgba(0, 0, 0, 0.09), 0 0 1px rgba(0, 0, 0, 0.08);
+  --md-elevation-3: var(--fluent-shadow-flyout);
 }
 
 /* 1. Seal Emerald Palette (Android Seal App Inspired) */
@@ -698,7 +779,7 @@ input[type="range"]::-webkit-slider-thumb:hover {
   transform: scale(1.2);
 }
 
-/* Custom Scrollbars */
+/* Custom Scrollbars (Fluent 2 Thin) */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -709,12 +790,76 @@ input[type="range"]::-webkit-slider-thumb:hover {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--md-sys-color-outline-variant);
+  background: var(--fluent-scrollbar-thumb);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--md-sys-color-outline);
+  background: var(--fluent-scrollbar-thumb-hover);
+}
+
+/* Fluent 2 Component Primitives */
+.fluent-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--fluent-radius-md);
+  color: var(--fluent-text-primary);
+  background-color: transparent;
+  border: 1px solid transparent;
+  padding: 6px;
+  transition: background-color var(--fluent-transition-fast), border-color var(--fluent-transition-fast);
+  outline: none;
+  cursor: pointer;
+}
+
+.fluent-icon-btn:hover:not(:disabled) {
+  background-color: var(--fluent-bg-subtle-hover);
+  border-color: var(--fluent-border-subtle);
+}
+
+.fluent-icon-btn:active:not(:disabled) {
+  background-color: var(--fluent-bg-subtle-active);
+}
+
+.fluent-primary-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: var(--fluent-radius-md);
+  background-color: var(--fluent-accent);
+  color: var(--fluent-accent-text);
+  font-weight: 600;
+  padding: 8px 16px;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+  transition: background-color var(--fluent-transition-fast), opacity var(--fluent-transition-fast);
+  outline: none;
+  cursor: pointer;
+}
+
+.fluent-primary-btn:hover:not(:disabled) {
+  background-color: var(--fluent-accent-hover);
+}
+
+.fluent-primary-btn:active:not(:disabled) {
+  background-color: var(--fluent-accent-active);
+}
+
+.fluent-card {
+  border-radius: var(--fluent-radius-lg);
+  background-color: var(--fluent-bg-card);
+  border: 1px solid var(--fluent-border-card);
+  box-shadow: var(--fluent-shadow-card);
+}
+
+.fluent-flyout {
+  border-radius: var(--fluent-radius-lg);
+  background-color: var(--fluent-bg-flyout);
+  border: 1px solid var(--fluent-border-card);
+  box-shadow: var(--fluent-shadow-flyout);
+  backdrop-filter: blur(20px);
 }
 
 /* Keyframes */

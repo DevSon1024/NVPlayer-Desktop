@@ -106,12 +106,12 @@ export const AVAILABLE_PALETTES: PaletteMetadata[] = [
   },
   {
     id: 'default',
-    name: 'Material Expressive',
-    description: 'Refined classic Material 3 cobalt blue and slate accents',
-    accentColor: '#a8c7fa',
-    secondaryColor: '#1a4277',
-    surfaceColor: '#12141a',
-    sourceInspiration: 'Google Material 3',
+    name: 'Windows 11 Fluent',
+    description: 'Signature Windows 11 Mica surfaces with Fluent Cyan-Blue accents',
+    accentColor: '#60cdff',
+    secondaryColor: '#0067c0',
+    surfaceColor: '#202020',
+    sourceInspiration: 'Windows 11 Fluent 2',
   },
   {
     id: 'seal',
@@ -277,7 +277,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   settingsSidebarWidth: 220,
   settingsSidebarCollapsed: false,
 
-  rememberLastPage: true,
+  rememberLastPage: false,
   lastVisitedRoute: null,
 };
 
@@ -392,7 +392,7 @@ export function parseSettingsFromRaw(raw: Record<string, string>): AppSettings {
     sidebarCollapsed: raw.sidebarCollapsed === 'true',
     settingsSidebarWidth: parseClampedWidth(raw.settingsSidebarWidth, DEFAULT_SETTINGS.settingsSidebarWidth, 68, 300),
     settingsSidebarCollapsed: raw.settingsSidebarCollapsed === 'true',
-    rememberLastPage: raw.rememberLastPage !== undefined ? raw.rememberLastPage === 'true' : DEFAULT_SETTINGS.rememberLastPage,
+    rememberLastPage: raw.rememberLastPage === 'true',
     lastVisitedRoute: parseLastVisitedRouteFromRaw(raw.lastVisitedRoute),
   };
 }

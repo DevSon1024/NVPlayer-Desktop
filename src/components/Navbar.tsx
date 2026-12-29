@@ -118,10 +118,10 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
 
   const renderSidebarContent = (compact: boolean, inDrawer = false) => {
     const btnClass = (isActive: boolean) =>
-      `w-full flex items-center ${compact ? 'justify-center px-2' : 'justify-between px-3'} py-2.5 rounded-xl text-[13px] transition-colors text-left outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer overflow-hidden ${
+      `relative w-full flex items-center ${compact ? 'justify-center px-2' : 'justify-between px-3'} py-2 rounded-[var(--fluent-radius-md)] text-[13px] transition-colors text-left outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer overflow-hidden ${
         isActive
-          ? 'bg-primary-container text-on-primary-container font-bold shadow-sm border border-primary/30'
-          : 'bg-transparent border border-transparent font-medium text-muted-foreground hover:bg-surface-elevated hover:text-foreground'
+          ? 'bg-[var(--fluent-accent-subtle)] text-foreground font-semibold before:content-[""] before:absolute before:left-0 before:top-2 before:bottom-2 before:w-[3px] before:rounded-full before:bg-[var(--fluent-accent)]'
+          : 'bg-transparent font-medium text-muted-foreground hover:bg-[var(--fluent-bg-subtle-hover)] hover:text-foreground'
       }`;
 
     const handleNav = (tab: TabType) => {
@@ -406,9 +406,9 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
       <aside
         style={{ width: `${width}px`, minWidth: `${width}px` }}
         data-resizing={isDragging ? 'true' : undefined}
-        className={`relative bg-surface border-r border-border flex flex-col ${
-          isCompact ? 'px-2.5 py-5 items-center' : 'p-5'
-        } gap-5 select-none shrink-0 h-full sidebar-width-transition`}
+        className={`relative bg-[var(--fluent-bg-sidebar)] border-r border-[var(--fluent-border-divider)] flex flex-col ${
+          isCompact ? 'px-2.5 py-4 items-center' : 'p-4'
+        } gap-4 select-none shrink-0 h-full sidebar-width-transition`}
       >
         {renderSidebarContent(isCompact, false)}
 
@@ -433,7 +433,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
           onClick={() => onDrawerOpenChange?.(false)}
         >
           <aside
-            className="w-[260px] max-w-[80vw] h-full bg-surface border-r border-border p-5 flex flex-col gap-5 shadow-2xl select-none"
+            className="w-[260px] max-w-[80vw] h-full bg-[var(--fluent-bg-sidebar)] border-r border-[var(--fluent-border-divider)] p-4 flex flex-col gap-4 shadow-2xl select-none"
             onClick={(e) => e.stopPropagation()}
           >
             {renderSidebarContent(false, true)}

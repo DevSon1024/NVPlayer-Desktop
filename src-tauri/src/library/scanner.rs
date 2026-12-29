@@ -92,9 +92,14 @@ fn build_live_video_entry(
     let root_dir = root_path.to_string_lossy().to_string();
     let relative_dir = compute_relative_dir(parent_dir_path, root_path);
 
-    let cached = cache
-        .get(&path_lower)
-        .filter(|c| c.file_size == file_size as i64 && c.modified_at == modified_at);
+    let cached = cache.get(&path_lower).filter(|c| {
+        let is_stale_image_codec = c
+            .video_codec
+            .as_deref()
+            .map(crate::metadata::is_image_codec_name)
+            .unwrap_or(false);
+        !is_stale_image_codec && c.file_size == file_size as i64 && c.modified_at == modified_at
+    });
 
     let watch_entry = watch.get(&path_lower);
 

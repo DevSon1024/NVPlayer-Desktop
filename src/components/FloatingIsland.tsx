@@ -55,8 +55,8 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
     <aside
       className={
         isCompact
-          ? 'fixed bottom-[64px] left-0 right-0 z-40 bg-surface/95 backdrop-blur-xl border-t border-border shadow-lg overflow-hidden cursor-pointer select-none'
-          : 'fixed bottom-6 right-6 max-w-[min(620px,calc(100vw-24px))] w-[min(560px,calc(100vw-110px))] z-50 rounded-2xl bg-surface/90 backdrop-blur-xl border border-border shadow-2xl overflow-hidden cursor-pointer transition-all duration-200 hover:-translate-y-0.5 select-none'
+          ? 'fixed bottom-[64px] left-0 right-0 z-40 bg-[var(--fluent-bg-acrylic)] backdrop-blur-xl border-t border-[var(--fluent-border-card)] shadow-[var(--fluent-shadow-flyout)] overflow-hidden cursor-pointer select-none'
+          : 'fixed bottom-6 right-6 max-w-[min(620px,calc(100vw-24px))] w-[min(560px,calc(100vw-110px))] z-50 rounded-[var(--fluent-radius-xl)] bg-[var(--fluent-bg-acrylic)] backdrop-blur-xl border border-[var(--fluent-border-card)] shadow-[var(--fluent-shadow-flyout)] overflow-hidden cursor-pointer transition-all duration-150 hover:-translate-y-0.5 select-none'
       }
       onClick={onNavigateToPlayer}
       onContextMenu={onContextMenu}

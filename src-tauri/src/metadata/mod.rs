@@ -112,6 +112,28 @@ pub fn is_valid_thumbnail_key(key: &str) -> bool {
     key.len() == 64 && key.chars().all(|c| c.is_ascii_hexdigit())
 }
 
+/// Returns true when a codec string represents a static image / attached cover art stream
+/// rather than a real video stream (e.g. "png", "PNG (Portable Network Graphics) image", "mjpeg").
+pub fn is_image_codec_name(codec: &str) -> bool {
+    let lower = codec.trim().to_ascii_lowercase();
+    lower == "png"
+        || lower.starts_with("png ")
+        || lower == "mjpeg"
+        || lower.starts_with("mjpeg ")
+        || lower == "jpeg"
+        || lower.starts_with("jpeg ")
+        || lower == "webp"
+        || lower.starts_with("webp ")
+        || lower == "bmp"
+        || lower.starts_with("bmp ")
+        || lower == "gif"
+        || lower.starts_with("gif ")
+        || lower == "tiff"
+        || lower.starts_with("tiff ")
+        || lower.contains("portable network graphics")
+        || lower.contains("motion jpeg")
+}
+
 /// Resolves the `%APPDATA%\nosved-player-desktop\thumbnails` directory.
 pub fn resolve_thumbnail_dir() -> AppResult<PathBuf> {
     let base_dir = resolve_default_data_dir()?;
