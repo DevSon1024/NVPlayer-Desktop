@@ -21,6 +21,7 @@ import {
   SkipForward,
   FolderPlus,
   Info,
+  FolderTree,
 } from 'lucide-react';
 import type { ContextMenuItem, ContextMenuState } from '../components/ContextMenu';
 import type { MediaItem, Playlist, PlaybackStatus } from '../types/electron';
@@ -38,7 +39,7 @@ interface UseContextMenuProps {
   onNavigateTab: (tab: TabType) => void;
   onOpenMedia: (filePath: string, options?: OpenMediaOptions) => void;
   onOpenFile: () => void;
-  onImportFiles: () => void;
+  onSelectFolder?: () => void;
   onRefreshAll: () => void;
   onOpenNewPlaylistModal: () => void;
   onOpenAddToPlaylist: (item: MediaItem) => void;
@@ -50,6 +51,8 @@ interface UseContextMenuProps {
   onToggleAppFullscreen: () => void;
   onToggleThemeMode: () => void;
   onOpenMediaInfo?: (item: MediaItem) => void;
+  onShowInExplorerView?: (filePath: string) => void;
+  onResetWatchProgress?: (filePath: string) => void;
 }
 
 export function useContextMenu({
@@ -60,7 +63,7 @@ export function useContextMenu({
   onNavigateTab,
   onOpenMedia,
   onOpenFile,
-  onImportFiles,
+  onSelectFolder,
   onRefreshAll,
   onOpenNewPlaylistModal,
   onOpenAddToPlaylist,
@@ -72,6 +75,8 @@ export function useContextMenu({
   onToggleAppFullscreen,
   onToggleThemeMode,
   onOpenMediaInfo,
+  onShowInExplorerView,
+  onResetWatchProgress,
 }: UseContextMenuProps) {
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
 
@@ -128,14 +133,34 @@ export function useContextMenu({
           icon: <ListMusic size={14} />,
           onClick: () => onOpenAddToPlaylist(item),
         },
+        ...(onShowInExplorerView
+          ? [
+              {
+                id: 'show-explorer-view',
+                label: 'Open Containing Folder',
+                icon: <FolderTree size={14} />,
+                onClick: () => onShowInExplorerView(item.filePath),
+              },
+            ]
+          : []),
         {
           id: 'show-folder',
-          label: 'Show in Explorer',
+          label: 'Reveal in Windows Explorer',
           icon: <FolderOpen size={14} />,
           onClick: () => {
             desktopAPI.showItemInFolder(item.filePath).catch(console.error);
           },
         },
+        ...(item.lastPosition && item.lastPosition > 0 && onResetWatchProgress
+          ? [
+              {
+                id: 'reset-progress',
+                label: 'Reset Watch Progress',
+                icon: <RotateCcw size={14} />,
+                onClick: () => onResetWatchProgress(item.filePath),
+              },
+            ]
+          : []),
         {
           id: 'regen-thumb',
           label: 'Regenerate Thumbnail',
@@ -182,7 +207,72 @@ export function useContextMenu({
 
       openMenu(e.clientX, e.clientY, items);
     },
-    [onOpenMedia, onOpenAddToPlaylist, onRemoveMedia, onOpenMediaInfo, openMenu]
+    [
+      onOpenMedia,
+      onOpenAddToPlaylist,
+      onRemoveMedia,
+      onOpenMediaInfo,
+      onShowInExplorerView,
+      onResetWatchProgress,
+      openMenu,
+    ]
+  );
+
+  const handleFolderContextMenu = useCallback(
+    (
+      e: React.MouseEvent,
+      folderPath: string,
+      _folderName: string,
+      isRoot: boolean,
+      callbacks: {
+        onOpen: () => void;
+        onPlayAll: () => void;
+        onRemoveRoot?: () => void;
+      }
+    ) => {
+      e.preventDefault();
+      e.stopPropagation();
+
+      const items: ContextMenuItem[] = [
+        {
+          id: 'open-folder',
+          label: 'Open Folder',
+          icon: <FolderOpen size={14} />,
+          onClick: callbacks.onOpen,
+        },
+        {
+          id: 'play-all-folder',
+          label: 'Play All Videos in Folder',
+          icon: <Play size={14} />,
+          onClick: callbacks.onPlayAll,
+        },
+        { id: 'sep-1', separator: true },
+        {
+          id: 'reveal-win-explorer',
+          label: 'Reveal in Windows Explorer',
+          icon: <FolderOpen size={14} />,
+          onClick: () => {
+            desktopAPI.showItemInFolder(folderPath).catch(console.error);
+          },
+        },
+      ];
+
+      if (isRoot && callbacks.onRemoveRoot) {
+        items.push(
+          { id: 'sep-2', separator: true },
+          {
+            id: 'remove-root',
+            label: 'Remove Root Folder',
+            icon: <Trash2 size={14} />,
+            danger: true,
+            onClick: callbacks.onRemoveRoot,
+          }
+        );
+      }
+
+      openMenu(e.clientX, e.clientY, items);
+    },
+    [openMenu]
   );
 
   const handlePlaylistContextMenu = useCallback(
@@ -317,12 +407,12 @@ export function useContextMenu({
         },
       ];
 
-      if (activeTab === 'library' || activeTab === 'home') {
+      if ((activeTab === 'library' || activeTab === 'home') && onSelectFolder) {
         items.push({
-          id: 'import-media',
-          label: 'Import Media Files...',
+          id: 'select-folder',
+          label: 'Select Library Folder...',
           icon: <FolderPlus size={14} />,
-          onClick: onImportFiles,
+          onClick: onSelectFolder,
         });
       }
 
@@ -420,7 +510,7 @@ export function useContextMenu({
       themeMode,
       contextMenu,
       onOpenFile,
-      onImportFiles,
+      onSelectFolder,
       onOpenNewPlaylistModal,
       onRefreshAll,
       onNavigateTab,
@@ -435,6 +525,7 @@ export function useContextMenu({
     closeContextMenu,
     openMenu,
     handleMediaContextMenu,
+    handleFolderContextMenu,
     handlePlaylistContextMenu,
     handleFloatingIslandContextMenu,
     handlePageContextMenu,

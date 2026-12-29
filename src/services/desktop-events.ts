@@ -5,6 +5,8 @@ import type {
   MediaItem,
   ThumbnailStatus,
   OverlaySyncState,
+  LibraryMetadataUpdatedEvent,
+  LibraryFsChangedEvent,
 } from './desktop-types';
 
 export function isTauriEnvironment(): boolean {
@@ -156,6 +158,26 @@ export function onOverlayAction(
       ? (cb) =>
           window.nosvedAPI!.onOverlayAction((action, data) => cb({ action, data }))
       : undefined
+  );
+}
+
+export function onLibraryMetadataUpdated(
+  callback: (event: LibraryMetadataUpdatedEvent) => void
+): () => void {
+  return subscribeTauriOrFallback<LibraryMetadataUpdatedEvent>(
+    'library:metadata-updated',
+    callback,
+    window.nosvedAPI?.onLibraryMetadataUpdated
+  );
+}
+
+export function onLibraryFsChanged(
+  callback: (event: LibraryFsChangedEvent) => void
+): () => void {
+  return subscribeTauriOrFallback<LibraryFsChangedEvent>(
+    'library:fs-changed',
+    callback,
+    window.nosvedAPI?.onLibraryFsChanged
   );
 }
 

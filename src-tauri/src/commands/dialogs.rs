@@ -405,6 +405,166 @@ pub fn dialog_import_settings_file(app: AppHandle) -> AppResult<SettingsFileResu
     }
 }
 
+#[tauri::command]
+pub fn dialog_pick_folder(app: AppHandle, title: Option<String>) -> AppResult<Option<String>> {
+    #[cfg(windows)]
+    {
+        use std::ffi::c_void;
+        use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
+
+        #[repr(C)]
+        struct Guid {
+            data1: u32,
+            data2: u16,
+            data3: u16,
+            data4: [u8; 8],
+        }
+
+        const CLSID_FILE_OPEN_DIALOG: Guid = Guid {
+            data1: 0xDC1C5A9C,
+            data2: 0xE88A,
+            data3: 0x4DDE,
+            data4: [0xA5, 0xA1, 0x60, 0xF8, 0x2A, 0x20, 0xAE, 0xF7],
+        };
+        const IID_IFILE_OPEN_DIALOG: Guid = Guid {
+            data1: 0xD57C7288,
+            data2: 0xD4AD,
+            data3: 0x4768,
+            data4: [0xBE, 0x02, 0x9D, 0x96, 0x95, 0x32, 0xD9, 0x60],
+        };
+
+        const CLSCTX_INPROC_SERVER: u32 = 0x1;
+        const COINIT_APARTMENTTHREADED: u32 = 0x2;
+        const FOS_PICKFOLDERS: u32 = 0x0000_0020;
+        const FOS_FORCEFILESYSTEM: u32 = 0x0000_0040;
+        const FOS_PATHMUSTEXIST: u32 = 0x0000_0800;
+        const SIGDN_FILESYSPATH: u32 = 0x8005_8000;
+
+        type CoInitExFn = unsafe extern "system" fn(*mut c_void, u32) -> i32;
+        type CoUninitFn = unsafe extern "system" fn();
+        type CoCreateInstFn =
+            unsafe extern "system" fn(*const Guid, *mut c_void, u32, *const Guid, *mut *mut c_void) -> i32;
+        type CoTaskMemFreeFn = unsafe extern "system" fn(*mut c_void);
+
+        let hwnd_owner = app
+            .get_webview_window("main")
+            .and_then(|w| w.hwnd().ok())
+            .map(|h| h.0 as isize)
+            .unwrap_or(0);
+
+        let ole32_name: Vec<u16> = "ole32.dll\0".encode_utf16().collect();
+        unsafe {
+            let h_ole32 = LoadLibraryW(ole32_name.as_ptr());
+            if h_ole32.is_null() {
+                return Ok(None);
+            }
+            let co_init: CoInitExFn = match GetProcAddress(h_ole32, b"CoInitializeEx\0".as_ptr()) {
+                Some(p) => std::mem::transmute(p),
+                None => return Ok(None),
+            };
+            let co_uninit: CoUninitFn = match GetProcAddress(h_ole32, b"CoUninitialize\0".as_ptr()) {
+                Some(p) => std::mem::transmute(p),
+                None => return Ok(None),
+            };
+            let co_create: CoCreateInstFn =
+                match GetProcAddress(h_ole32, b"CoCreateInstance\0".as_ptr()) {
+                    Some(p) => std::mem::transmute(p),
+                    None => return Ok(None),
+                };
+            let co_free: CoTaskMemFreeFn =
+                match GetProcAddress(h_ole32, b"CoTaskMemFree\0".as_ptr()) {
+                    Some(p) => std::mem::transmute(p),
+                    None => return Ok(None),
+                };
+
+            let hr_init = co_init(std::ptr::null_mut(), COINIT_APARTMENTTHREADED);
+            let should_uninit = hr_init >= 0;
+
+            let mut dialog: *mut c_void = std::ptr::null_mut();
+            let hr = co_create(
+                &CLSID_FILE_OPEN_DIALOG,
+                std::ptr::null_mut(),
+                CLSCTX_INPROC_SERVER,
+                &IID_IFILE_OPEN_DIALOG,
+                &mut dialog,
+            );
+
+            if hr < 0 || dialog.is_null() {
+                if should_uninit {
+                    co_uninit();
+                }
+                return Ok(None);
+            }
+
+            // COM vtable helpers: IUnknown::Release is index 2;
+            // IModalWindow::Show is 3; IFileDialog::SetOptions is 9, GetOptions is 10, SetTitle is 17, GetResult is 20
+            let vtbl = *(dialog as *const *const *const c_void);
+
+            let get_options: unsafe extern "system" fn(*mut c_void, *mut u32) -> i32 =
+                std::mem::transmute(*vtbl.add(10));
+            let set_options: unsafe extern "system" fn(*mut c_void, u32) -> i32 =
+                std::mem::transmute(*vtbl.add(9));
+            let set_title: unsafe extern "system" fn(*mut c_void, *const u16) -> i32 =
+                std::mem::transmute(*vtbl.add(17));
+            let show: unsafe extern "system" fn(*mut c_void, isize) -> i32 =
+                std::mem::transmute(*vtbl.add(3));
+            let get_result: unsafe extern "system" fn(*mut c_void, *mut *mut c_void) -> i32 =
+                std::mem::transmute(*vtbl.add(20));
+            let release: unsafe extern "system" fn(*mut c_void) -> u32 =
+                std::mem::transmute(*vtbl.add(2));
+
+            let mut opts: u32 = 0;
+            if get_options(dialog, &mut opts) >= 0 {
+                let _ = set_options(dialog, opts | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST);
+            }
+
+            if let Some(ref t) = title {
+                let title_w: Vec<u16> = format!("{t}\0").encode_utf16().collect();
+                let _ = set_title(dialog, title_w.as_ptr());
+            }
+
+            let mut selected_path: Option<String> = None;
+            if show(dialog, hwnd_owner) >= 0 {
+                let mut item: *mut c_void = std::ptr::null_mut();
+                if get_result(dialog, &mut item) >= 0 && !item.is_null() {
+                    let item_vtbl = *(item as *const *const *const c_void);
+                    // IShellItem::GetDisplayName is index 5, IUnknown::Release is 2
+                    let get_display_name: unsafe extern "system" fn(*mut c_void, u32, *mut *mut u16) -> i32 =
+                        std::mem::transmute(*item_vtbl.add(5));
+                    let item_release: unsafe extern "system" fn(*mut c_void) -> u32 =
+                        std::mem::transmute(*item_vtbl.add(2));
+
+                    let mut psz_path: *mut u16 = std::ptr::null_mut();
+                    if get_display_name(item, SIGDN_FILESYSPATH, &mut psz_path) >= 0 && !psz_path.is_null() {
+                        let mut len = 0usize;
+                        while *psz_path.add(len) != 0 {
+                            len += 1;
+                        }
+                        let s = String::from_utf16_lossy(std::slice::from_raw_parts(psz_path, len));
+                        if !s.trim().is_empty() {
+                            selected_path = Some(s);
+                        }
+                        co_free(psz_path as *mut c_void);
+                    }
+                    item_release(item);
+                }
+            }
+
+            release(dialog);
+            if should_uninit {
+                co_uninit();
+            }
+            Ok(selected_path)
+        }
+    }
+
+    #[cfg(not(windows))]
+    {
+        let _ = (app, title);
+        Ok(None)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

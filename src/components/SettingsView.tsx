@@ -30,6 +30,8 @@ import {
   HardDrive,
   Globe,
   Copy,
+  FolderOpen,
+  FolderPlus,
 } from 'lucide-react';
 import { ShortcutsSettingsPanel } from './settings/ShortcutsSettingsPanel';
 import { useResizablePane } from '../hooks/useResizablePane';
@@ -39,6 +41,7 @@ import { NosvedLogo } from './NosvedLogo';
 import type { PlaybackStatus } from '../types/electron';
 import type {
   DefaultPlayerStatus,
+  LibraryRootFolder,
   SystemHardwareInfo,
   YtdlpAvailability,
 } from '../services/desktop-types';
@@ -48,8 +51,10 @@ import {
   AppSettings,
   AVAILABLE_PALETTES,
   AccentPalette,
+  LibraryViewMode,
   THUMBNAIL_STRATEGIES,
 } from '../types/settings';
+import { formatBytes } from '../utils/formatters';
 
 interface SettingsViewProps {
   settings: AppSettings;
@@ -70,11 +75,16 @@ interface SettingsViewProps {
   initialSection?: SettingsSection;
   onActiveSectionChange?: (section: SettingsSection) => void;
   onShortcutRecordingChange?: (recording: boolean) => void;
+  libraryRoots?: LibraryRootFolder[];
+  onSelectLibraryFolder?: () => Promise<unknown>;
+  onRemoveLibraryRoot?: (path: string) => Promise<unknown>;
+  onRefreshLibrary?: () => Promise<unknown>;
 }
 
 export type SettingsSection =
   | 'appearance'
   | 'player'
+  | 'folders'
   | 'shortcuts'
   | 'engine'
   | 'subtitles'
@@ -137,6 +147,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   initialSection,
   onActiveSectionChange,
   onShortcutRecordingChange,
+  libraryRoots = [],
+  onSelectLibraryFolder,
+  onRemoveLibraryRoot,
+  onRefreshLibrary,
 }) => {
   const [activeSection, setActiveSection] = useState<SettingsSection>(initialSection || 'appearance');
 
@@ -164,6 +178,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [systemHwInfo, setSystemHwInfo] = useState<SystemHardwareInfo | null>(null);
   const [isLoadingHwInfo, setIsLoadingHwInfo] = useState(false);
   const [copiedAboutInfo, setCopiedAboutInfo] = useState(false);
+  const [isPruningLibrary, setIsPruningLibrary] = useState(false);
 
   const refreshYtdlpStatus = async () => {
     setIsCheckingYtdlp(true);
@@ -357,6 +372,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             [
               { id: 'appearance', label: 'Appearance', icon: Palette },
               { id: 'player', label: 'Player', icon: PlaySquare },
+              { id: 'folders', label: 'Folders', icon: FolderOpen },
               { id: 'shortcuts', label: 'Shortcuts', icon: Keyboard },
               { id: 'engine', label: 'Engine', icon: Cpu },
               { id: 'subtitles', label: 'Subtitles', icon: Subtitles },
@@ -440,6 +456,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           >
             <PlaySquare size={18} className="shrink-0" />
             {!isSubCompact && <span className="truncate whitespace-nowrap">Player &amp; Controls</span>}
+          </button>
+
+          <button
+            type="button"
+            className={getSubNavBtnClass(activeSection === 'folders')}
+            onClick={() => selectSection('folders')}
+            title="Folders & Storage"
+            aria-label="Folders & Storage"
+          >
+            <FolderOpen size={18} className="shrink-0" />
+            {!isSubCompact && <span className="truncate whitespace-nowrap">Folders &amp; Storage</span>}
           </button>
 
           <button
@@ -1602,6 +1629,182 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             onUpdateShortcuts={(next) => onUpdateSetting('shortcuts', next)}
             onRecordingChange={onShortcutRecordingChange}
           />
+        )}
+
+        {/* Folders & Storage */}
+        {activeSection === 'folders' && (
+          <div className="flex flex-col gap-5 max-w-[860px]">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-border">
+              <div className="flex flex-col gap-1">
+                <h3 className="text-xl font-bold text-foreground">Folders &amp; Storage</h3>
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  Manage live watched video folders, default library start view, and self-healing thumbnail cache.
+                </p>
+              </div>
+              {onSelectLibraryFolder && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSelectLibraryFolder().catch(console.error);
+                  }}
+                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-semibold shadow-sm hover:opacity-90 cursor-pointer border-none"
+                >
+                  <FolderPlus size={15} />
+                  <span>Select Folder</span>
+                </button>
+              )}
+            </div>
+
+            <div className="bg-surface border border-border rounded-2xl p-6 flex flex-col gap-3 shadow-sm">
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="text-sm font-semibold text-foreground">Watched Library Folders</h4>
+                <span className="text-xs font-mono text-muted-foreground">
+                  {libraryRoots.length} {libraryRoots.length === 1 ? 'folder' : 'folders'}
+                </span>
+              </div>
+
+              {libraryRoots.length === 0 ? (
+                <div className="p-4 rounded-xl bg-surface-muted/50 border border-border/60 text-xs text-muted-foreground">
+                  No folders selected yet. Click <strong>Select Folder</strong> to build your live video library.
+                </div>
+              ) : (
+                <div className="flex flex-col gap-2">
+                  {libraryRoots.map((root) => (
+                    <div
+                      key={root.id}
+                      className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-surface-muted/60 border border-border/70"
+                    >
+                      <div className="flex flex-col min-w-0 flex-1 gap-0.5">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="text-xs font-semibold text-foreground truncate">{root.label}</span>
+                          <span
+                            className={`px-1.5 py-0.5 rounded text-[10px] font-semibold shrink-0 ${
+                              root.existsOnDisk
+                                ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+                                : 'bg-rose-500/10 text-rose-400 border border-rose-500/20'
+                            }`}
+                          >
+                            {root.existsOnDisk ? 'Online' : 'Offline'}
+                          </span>
+                        </div>
+                        <span className="font-mono text-[11px] text-muted-foreground truncate" title={root.path}>
+                          {root.path} &bull; {root.videoCount} videos ({formatBytes(root.totalSize)})
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            desktopAPI.showItemInFolder(root.path).catch(console.error);
+                          }}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-surface border border-border hover:bg-surface-elevated text-xs font-medium text-foreground cursor-pointer transition"
+                          title="Reveal in Windows Explorer"
+                        >
+                          <FolderOpen size={13} />
+                          <span>Reveal</span>
+                        </button>
+                        {onRemoveLibraryRoot && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onRemoveLibraryRoot(root.path)
+                                .then(() => showFeedback('success', `Removed "${root.label}" from library.`))
+                                .catch(() => showFeedback('error', 'Failed to remove folder.'));
+                            }}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-destructive/10 border border-destructive/20 hover:bg-destructive hover:text-destructive-foreground text-xs font-medium text-destructive cursor-pointer transition"
+                            title="Remove folder from library (does not delete files on disk)"
+                          >
+                            <Trash2 size={13} />
+                            <span>Remove</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="bg-surface border border-border rounded-2xl p-6 flex flex-col gap-4 shadow-sm">
+              <div className="flex flex-col gap-2">
+                <span className="text-xs font-semibold text-foreground">Default Library Start View</span>
+                <span className="text-[11px] text-muted-foreground">
+                  Choose which panel opens by default when visiting the Media Library.
+                </span>
+                <select
+                  value={settings.libraryViewMode}
+                  onChange={(e) => onUpdateSetting('libraryViewMode', e.target.value as LibraryViewMode)}
+                  className="w-full max-w-xs px-3 py-2 rounded-xl bg-surface-elevated border border-border text-xs font-medium text-foreground cursor-pointer outline-none focus:border-primary"
+                >
+                  <option value="all-videos">All Videos</option>
+                  <option value="explorer">Explorer (Folder Hierarchy)</option>
+                  <option value="all-folders">All Folders (Flattened)</option>
+                </select>
+              </div>
+
+              <div className="pt-3 border-t border-border/50 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-xs font-semibold text-foreground">Library Cache &amp; Cleanup</span>
+                  <span className="text-[11px] text-muted-foreground">
+                    Rescan folders and purge orphaned thumbnails/cache for deleted files without touching resume timestamps or playlists.
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={isPruningLibrary}
+                    onClick={async () => {
+                      setIsPruningLibrary(true);
+                      try {
+                        const report = await desktopAPI.pruneDeletedLibraryData?.();
+                        await onRefreshLibrary?.();
+                        const total = report
+                          ? report.prunedCache + report.prunedThumbnails + report.prunedHistory
+                          : 0;
+                        showFeedback(
+                          'success',
+                          total > 0
+                            ? `Refreshed library and cleaned ${report?.prunedCache ?? 0} cache entries & ${report?.prunedThumbnails ?? 0} thumbnails.`
+                            : 'Library refreshed; cache is already clean.'
+                        );
+                      } catch {
+                        showFeedback('error', 'Failed to refresh library and clean cache.');
+                      } finally {
+                        setIsPruningLibrary(false);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-primary/10 text-primary border border-primary/20 hover:bg-primary hover:text-primary-foreground text-xs font-semibold cursor-pointer transition disabled:opacity-50"
+                  >
+                    <RefreshCw size={13} className={isPruningLibrary ? 'animate-spin' : ''} />
+                    <span>{isPruningLibrary ? 'Cleaning...' : 'Refresh Library & Clean Cache'}</span>
+                  </button>
+
+                  {onClearThumbnailCache && (
+                    <button
+                      type="button"
+                      disabled={isClearingCache}
+                      onClick={async () => {
+                        setIsClearingCache(true);
+                        try {
+                          await onClearThumbnailCache();
+                          showFeedback('success', 'Thumbnail cache cleared. Thumbnails will regenerate on demand.');
+                        } catch {
+                          showFeedback('error', 'Failed to clear thumbnail cache.');
+                        } finally {
+                          setIsClearingCache(false);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-destructive/10 text-destructive border border-destructive/20 hover:bg-destructive hover:text-destructive-foreground text-xs font-semibold cursor-pointer transition disabled:opacity-50"
+                    >
+                      <Trash2 size={13} />
+                      <span>{isClearingCache ? 'Clearing...' : 'Clear Thumbnail Cache'}</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
         )}
 
         {/* 8. About */}

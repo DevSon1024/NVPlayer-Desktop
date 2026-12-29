@@ -11,7 +11,7 @@ import {
   ArrowUpDown,
   CornerDownLeft,
 } from 'lucide-react';
-import type { MediaItem, Playlist } from '../../services/desktop-types';
+import type { AllFolderEntry, MediaItem, Playlist } from '../../services/desktop-types';
 import { formatTime, formatBytes } from '../../utils/formatters';
 
 export type SearchCategory = 'all' | 'videos' | 'folders' | 'playlists' | 'recent';
@@ -34,6 +34,7 @@ export interface GlobalSearchOverlayProps {
   isOpen: boolean;
   onClose: () => void;
   libraryItems: MediaItem[];
+  allFolders?: AllFolderEntry[];
   recentItems: MediaItem[];
   playlists: Playlist[];
   onPlayMedia: (item: MediaItem) => void;
@@ -113,6 +114,7 @@ export const GlobalSearchOverlay: React.FC<GlobalSearchOverlayProps> = ({
   isOpen,
   onClose,
   libraryItems,
+  allFolders,
   recentItems,
   playlists,
   onPlayMedia,
@@ -151,6 +153,13 @@ export const GlobalSearchOverlay: React.FC<GlobalSearchOverlayProps> = ({
   }, [isOpen]);
 
   const folders = useMemo<FolderEntry[]>(() => {
+    if (allFolders && allFolders.length > 0) {
+      return allFolders.map((f) => ({
+        path: f.path,
+        name: f.name,
+        videoCount: f.videoCount,
+      }));
+    }
     const map = new Map<string, FolderEntry>();
     for (const item of libraryItems) {
       const dir = extractFolderPath(item.filePath);
@@ -167,14 +176,22 @@ export const GlobalSearchOverlay: React.FC<GlobalSearchOverlayProps> = ({
         });
       }
     }
+    if (allFolders && allFolders.length > 0) {
+      return allFolders.map((f) => ({
+        path: f.path,
+        name: f.name,
+        videoCount: f.videoCount,
+      }));
+    }
     return Array.from(map.values());
-  }, [libraryItems]);
+  }, [libraryItems, allFolders]);
 
   const { matchedByCategory, counts } = useMemo(() => {
     const q = query.trim().toLowerCase();
 
     const recentMatches: SearchResultItem[] = [];
     for (const item of recentItems) {
+      if (item.isMissing) continue;
       if (!matchesProgressFilter(item, progressFilter)) continue;
       const score = q ? scoreMatch(item.fileName, item.filePath, q) : 10;
       if (score > 0) {

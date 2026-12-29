@@ -30,7 +30,11 @@ function isSameNavEntry(a: NavEntry, b: NavEntry): boolean {
 
 export function buildNavLabel(
   view: TabType,
-  options?: { libraryFolder?: string | null; playlistName?: string | null; settingsTab?: string }
+  options?: {
+    libraryFolder?: string | null;
+    playlistName?: string | null;
+    settingsTab?: string;
+  }
 ): string {
   switch (view) {
     case 'home':

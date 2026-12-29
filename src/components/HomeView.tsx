@@ -11,8 +11,10 @@ import {
   Clock,
   MonitorPlay,
   Globe,
+  FolderPlus,
+  Folder,
 } from 'lucide-react';
-import type { MediaItem, Playlist } from '../types/electron';
+import type { AllFolderEntry, MediaItem, Playlist } from '../services/desktop-types';
 import { formatTime, formatBytes, formatDate } from '../utils/formatters';
 import type { TabType } from './Navbar';
 import type { OpenMediaOptions } from '../hooks/usePlayerState';
@@ -22,12 +24,15 @@ import { handleMediaGridKeyDown } from '../utils/mediaNavigation';
 interface HomeViewProps {
   recentItems: MediaItem[];
   libraryItems: MediaItem[];
+  allFolders?: AllFolderEntry[];
   playlists: Playlist[];
   showThumbnails?: boolean;
   selectedMediaId?: string | null;
   onSelectMedia?: (item: MediaItem | null) => void;
   onOpenMedia: (filePath: string, options?: OpenMediaOptions) => void;
   onOpenFile: () => void;
+  onSelectFolder?: () => void;
+  onOpenFolder?: (folderPath: string) => void;
   onOpenUrl?: () => void;
   onNavigateTab: (tab: TabType) => void;
   onMediaContextMenu?: (e: React.MouseEvent, item: MediaItem) => void;
@@ -36,17 +41,21 @@ interface HomeViewProps {
 export const HomeView: React.FC<HomeViewProps> = React.memo(({
   recentItems,
   libraryItems,
+  allFolders = [],
   playlists,
   showThumbnails = true,
   selectedMediaId = null,
   onSelectMedia,
   onOpenMedia,
   onOpenFile,
+  onSelectFolder,
+  onOpenFolder,
   onOpenUrl,
   onNavigateTab,
   onMediaContextMenu,
 }) => {
-  const lastPlayed = recentItems.length > 0 ? recentItems[0] : null;
+  const validRecentItems = recentItems.filter((it) => !it.isMissing);
+  const lastPlayed = validRecentItems.length > 0 ? validRecentItems[0] : null;
 
   const lastPlayedProgressPercent =
     lastPlayed && lastPlayed.duration && lastPlayed.lastPosition
@@ -54,7 +63,8 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(({
       : 0;
 
   // Filter out the primary hero item from the recent items list for the highlights section
-  const remainingRecentItems = recentItems.slice(1, 7);
+  const remainingRecentItems = validRecentItems.slice(1, 7);
+  const displayFolders = allFolders.slice(0, 6);
   const displayLibraryItems = libraryItems.slice(0, 6);
 
   return (
@@ -210,10 +220,20 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(({
                 High-performance hardware-accelerated video playback with zero UI lag.
                 Browse your media library, resume previous sessions, or open any local video file directly.
               </p>
-              <div className="flex items-center gap-3 pt-2">
+              <div className="flex flex-wrap items-center gap-3 pt-2">
+                {onSelectFolder && (
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary text-primary-foreground font-semibold text-sm shadow hover:scale-[1.02] active:scale-[0.98] transition-transform cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primary border-none"
+                    onClick={onSelectFolder}
+                  >
+                    <FolderPlus size={16} />
+                    <span>Select Folder</span>
+                  </button>
+                )}
                 <button
                   type="button"
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary text-primary-foreground font-semibold text-sm shadow hover:scale-[1.02] active:scale-[0.98] transition-transform cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primary border-none"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-surface-elevated hover:bg-surface-muted text-foreground border border-border font-medium text-sm transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primary"
                   onClick={onOpenFile}
                 >
                   <FolderOpen size={16} />
@@ -240,6 +260,25 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(({
       <div className="flex flex-col gap-3">
         <h3 className="text-base font-semibold text-foreground tracking-tight">Quick Actions &amp; Shortcuts</h3>
         <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,215px),1fr))] gap-3">
+          {onSelectFolder && (
+            <div
+              className="rounded-xl p-4 bg-surface border border-border hover:border-primary/50 hover:bg-surface-elevated transition-all duration-200 cursor-pointer flex items-center gap-3.5 group shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              onClick={onSelectFolder}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => e.key === 'Enter' && onSelectFolder()}
+            >
+              <div className="w-11 h-11 rounded-xl bg-primary-container text-primary flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                <FolderPlus size={22} />
+              </div>
+              <div className="flex flex-col min-w-0 flex-1">
+                <span className="text-sm font-semibold text-foreground truncate">Select Folder</span>
+                <span className="text-xs text-muted-foreground truncate">Add live video folder</span>
+              </div>
+              <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-surface-muted border border-border text-muted-foreground">Live Scan</span>
+            </div>
+          )}
+
           <div
             className="rounded-xl p-4 bg-surface border border-border hover:border-primary/50 hover:bg-surface-elevated transition-all duration-200 cursor-pointer flex items-center gap-3.5 group shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-primary"
             onClick={onOpenFile}
@@ -328,6 +367,50 @@ export const HomeView: React.FC<HomeViewProps> = React.memo(({
           </div>
         </div>
       </div>
+
+      {/* Quick Access Folders */}
+      {displayFolders.length > 0 && onOpenFolder && (
+        <div className="flex flex-col gap-3.5">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-foreground font-semibold text-base">
+              <Folder size={18} className="text-primary" />
+              <h3>Quick Access Folders</h3>
+            </div>
+            <button
+              type="button"
+              className="flex items-center gap-1 text-xs font-medium text-primary hover:underline cursor-pointer bg-transparent border-none"
+              onClick={() => onNavigateTab('library')}
+            >
+              <span>All Folders</span>
+              <ChevronRight size={15} />
+            </button>
+          </div>
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,210px),1fr))] gap-3">
+            {displayFolders.map((folder) => (
+              <div
+                key={folder.path}
+                role="button"
+                tabIndex={0}
+                onClick={() => onOpenFolder(folder.path)}
+                onKeyDown={(e) => e.key === 'Enter' && onOpenFolder(folder.path)}
+                className="rounded-xl p-3.5 bg-surface border border-border hover:border-primary/50 hover:bg-surface-elevated transition-all cursor-pointer flex items-center gap-3 group shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              >
+                <div className="w-10 h-10 rounded-xl bg-primary-container/70 text-primary flex items-center justify-center shrink-0">
+                  <Folder size={18} />
+                </div>
+                <div className="flex flex-col min-w-0 flex-1">
+                  <span className="text-xs font-semibold text-foreground truncate" title={folder.name}>
+                    {folder.name}
+                  </span>
+                  <span className="text-[11px] text-muted-foreground truncate">
+                    {folder.videoCount} {folder.videoCount === 1 ? 'video' : 'videos'} &bull; {formatBytes(folder.totalSize)}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Recent History Highlights */}
       {remainingRecentItems.length > 0 && (

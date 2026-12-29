@@ -199,6 +199,10 @@ export interface AppSettings {
   // Library & Storage
   autoExtractThumbnails: boolean;
   historyLimit: number;
+  libraryViewMode: LibraryViewMode;
+  libraryLayoutMode: LibraryLayoutMode;
+  librarySortBy: LibrarySortBy;
+  librarySortOrder: LibrarySortOrder;
 
   // Keyboard Shortcuts
   shortcuts: Partial<Record<ShortcutActionId, string>>;
@@ -213,6 +217,11 @@ export interface AppSettings {
   rememberLastPage: boolean;
   lastVisitedRoute: LastVisitedRoute | null;
 }
+
+export type LibraryViewMode = 'all-videos' | 'explorer' | 'all-folders';
+export type LibraryLayoutMode = 'grid' | 'list';
+export type LibrarySortBy = 'name' | 'date' | 'duration' | 'size';
+export type LibrarySortOrder = 'asc' | 'desc';
 
 export type WorkspaceView = 'home' | 'library' | 'recent' | 'playlists' | 'settings';
 
@@ -256,6 +265,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
 
   autoExtractThumbnails: true,
   historyLimit: 50,
+  libraryViewMode: 'explorer',
+  libraryLayoutMode: 'grid',
+  librarySortBy: 'date',
+  librarySortOrder: 'desc',
 
   shortcuts: {},
 
@@ -353,6 +366,27 @@ export function parseSettingsFromRaw(raw: Record<string, string>): AppSettings {
     autoExtractThumbnails:
       raw.autoExtractThumbnails !== undefined ? raw.autoExtractThumbnails === 'true' : DEFAULT_SETTINGS.autoExtractThumbnails,
     historyLimit: raw.historyLimit ? Number(raw.historyLimit) : DEFAULT_SETTINGS.historyLimit,
+    libraryViewMode: (() => {
+      const candidate = raw.libraryViewMode ?? raw.libraryViewTab;
+      if (candidate === 'all-videos' || candidate === 'explorer' || candidate === 'all-folders') {
+        return candidate;
+      }
+      return DEFAULT_SETTINGS.libraryViewMode;
+    })(),
+    libraryLayoutMode:
+      raw.libraryLayoutMode === 'list' ? 'list' : DEFAULT_SETTINGS.libraryLayoutMode,
+    librarySortBy: (() => {
+      const s = raw.librarySortBy;
+      if (s === 'name' || s === 'name-asc' || s === 'name-desc') return 'name';
+      if (s === 'duration' || s === 'duration-desc') return 'duration';
+      if (s === 'size' || s === 'size-desc') return 'size';
+      if (s === 'date' || s === 'date-desc') return 'date';
+      return DEFAULT_SETTINGS.librarySortBy;
+    })(),
+    librarySortOrder:
+      raw.librarySortOrder === 'asc' || raw.librarySortBy === 'name-asc'
+        ? 'asc'
+        : DEFAULT_SETTINGS.librarySortOrder,
     shortcuts: parseShortcutsFromRaw(raw.shortcuts),
     sidebarWidth: parseClampedWidth(raw.sidebarWidth, DEFAULT_SETTINGS.sidebarWidth, 72, 300),
     sidebarCollapsed: raw.sidebarCollapsed === 'true',

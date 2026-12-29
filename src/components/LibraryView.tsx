@@ -2,411 +2,407 @@ import React, { useMemo, useState } from 'react';
 import {
   Library,
   FolderPlus,
-  ListMusic,
-  Trash2,
   LayoutGrid,
   List,
-  Play,
-  Folder,
+  RefreshCw,
+  Search,
   X,
+  FolderCog,
+  Trash2,
+  HardDrive,
+  FileVideo,
+  Globe,
+  AlertTriangle,
 } from 'lucide-react';
-import type { MediaItem } from '../types/electron';
-import { formatTime, formatBytes, formatDate } from '../utils/formatters';
-import { VideoThumbnail } from './VideoThumbnail';
-import { handleMediaGridKeyDown } from '../utils/mediaNavigation';
+import type {
+  AllFolderEntry,
+  ExplorerDirectoryListing,
+  LibraryRootFolder,
+  LiveVideoEntry,
+  MediaItem,
+} from '../services/desktop-types';
+import type {
+  LibraryLayoutMode,
+  LibrarySortBy,
+  LibrarySortOrder,
+  LibraryViewMode,
+} from '../types/settings';
+import { AllVideosPanel } from './library/AllVideosPanel';
+import { ExplorerPanel, sortLiveVideos } from './library/ExplorerPanel';
+import { AllFoldersPanel } from './library/AllFoldersPanel';
+import { LibraryViewOptionsPopover } from './library/LibraryViewOptionsPopover';
+import { formatBytes } from '../utils/formatters';
 
 interface LibraryViewProps {
-  libraryItems: MediaItem[];
+  roots: LibraryRootFolder[];
+  liveVideos: LiveVideoEntry[];
+  allFolders: AllFolderEntry[];
+  isScanning: boolean;
+  lastScannedAt: number | null;
+  libraryViewMode: LibraryViewMode;
+  layoutMode: LibraryLayoutMode;
+  sortBy: LibrarySortBy;
+  sortOrder: LibrarySortOrder;
+  currentFolder: string | null;
   showThumbnails?: boolean;
   selectedMediaId?: string | null;
-  folderFilter?: string | null;
-  onClearFolderFilter?: () => void;
-  onSelectMedia?: (item: MediaItem | null) => void;
-  onImportFiles: () => void;
-  onOpenMedia: (filePath: string) => void;
-  onRemoveMedia: (id: string, e: React.MouseEvent) => void;
+  currentPlayingFile?: string | null;
+  refreshVersion?: number;
+  onChangeLibraryViewMode: (mode: LibraryViewMode) => void;
+  onChangeLayoutMode: (mode: LibraryLayoutMode) => void;
+  onChangeSortBy: (sort: LibrarySortBy) => void;
+  onChangeSortOrder: (order: LibrarySortOrder) => void;
+  onNavigateFolder: (folderPath: string | null) => void;
+  onSelectFolder: () => Promise<unknown>;
+  onRemoveRootFolder: (path: string) => Promise<unknown>;
+  onRefreshLibrary: () => Promise<unknown>;
+  getExplorerDirectory: (dirPath?: string | null) => Promise<ExplorerDirectoryListing>;
+  onRequestHydrate: (paths: string[]) => void;
+  onSelectMedia: (item: MediaItem | null) => void;
+  onOpenVideo: (video: LiveVideoEntry, queue: LiveVideoEntry[]) => void;
+  onOpenFile: () => void;
+  onOpenUrl: () => void;
   onOpenAddToPlaylist: (item: MediaItem) => void;
-  onMediaContextMenu?: (e: React.MouseEvent, item: MediaItem) => void;
+  onVideoContextMenu: (e: React.MouseEvent, video: LiveVideoEntry) => void;
+  onFolderContextMenu: (
+    e: React.MouseEvent,
+    folderPath: string,
+    folderName: string,
+    isRoot: boolean
+  ) => void;
 }
 
 export const LibraryView: React.FC<LibraryViewProps> = React.memo(({
-  libraryItems,
+  roots,
+  liveVideos,
+  allFolders,
+  isScanning,
+  lastScannedAt,
+  libraryViewMode,
+  layoutMode,
+  sortBy,
+  sortOrder,
+  currentFolder,
   showThumbnails = true,
   selectedMediaId = null,
-  folderFilter = null,
-  onClearFolderFilter,
+  currentPlayingFile = null,
+  refreshVersion,
+  onChangeLibraryViewMode,
+  onChangeLayoutMode,
+  onChangeSortBy,
+  onChangeSortOrder,
+  onNavigateFolder,
+  onSelectFolder,
+  onRemoveRootFolder,
+  onRefreshLibrary,
+  getExplorerDirectory,
+  onRequestHydrate,
   onSelectMedia,
-  onImportFiles,
-  onOpenMedia,
-  onRemoveMedia,
+  onOpenVideo,
+  onOpenFile,
+  onOpenUrl,
   onOpenAddToPlaylist,
-  onMediaContextMenu,
+  onVideoContextMenu,
+  onFolderContextMenu,
 }) => {
-  const [viewMode, setViewMode] = useState<'grid' | 'list'>(() => {
-    try {
-      return (localStorage.getItem('nosved_library_view_mode') as 'grid' | 'list') || 'grid';
-    } catch {
-      return 'grid';
-    }
-  });
+  const [searchQuery, setSearchQuery] = useState('');
+  const [isManageFoldersOpen, setIsManageFoldersOpen] = useState(false);
 
-  const [visibleCount, setVisibleCount] = useState(48);
-
-  const filteredItems = useMemo(() => {
-    if (!folderFilter) return libraryItems;
-    const target = folderFilter.toLowerCase();
-    return libraryItems.filter((item) => {
-      const idx = Math.max(item.filePath.lastIndexOf('\\'), item.filePath.lastIndexOf('/'));
-      const dir = idx > 0 ? item.filePath.slice(0, idx).toLowerCase() : '';
-      return dir === target;
-    });
-  }, [libraryItems, folderFilter]);
-
-  const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
-    const el = e.currentTarget;
-    if (el.scrollHeight - el.scrollTop - el.clientHeight < 400) {
-      setVisibleCount((prev) => Math.min(prev + 36, filteredItems.length));
-    }
-  };
-
-  const displayedItems = filteredItems.slice(0, visibleCount);
-
-  const handleSetViewMode = (mode: 'grid' | 'list') => {
-    setViewMode(mode);
-    try {
-      localStorage.setItem('nosved_library_view_mode', mode);
-    } catch {}
-  };
+  const filteredSortedAllVideos = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const filtered = q
+      ? liveVideos.filter(
+          (v) =>
+            v.name.toLowerCase().includes(q) ||
+            v.parentDir.toLowerCase().includes(q)
+        )
+      : liveVideos;
+    return sortLiveVideos(filtered, sortBy, sortOrder);
+  }, [liveVideos, searchQuery, sortBy, sortOrder]);
 
   return (
-    <div
-      onScroll={handleScroll}
-      className="flex-1 min-h-0 min-w-0 h-full overflow-y-auto overflow-x-hidden px-[var(--page-pad-x)] py-[var(--page-pad-y)] flex flex-col gap-6 max-w-[1400px] mx-auto w-full select-none"
-    >
-      <div className="flex items-center justify-between gap-3 flex-wrap pb-4 border-b border-border">
-        <div className="flex items-center gap-3 flex-wrap">
-          <Library size={22} className="text-primary" />
-          <h2 className="text-xl font-bold text-foreground">Media Library</h2>
-          <span className="text-xs px-2.5 py-0.5 rounded-full bg-primary-container text-on-primary-container font-medium">
-            {filteredItems.length} videos
-          </span>
-          {folderFilter && (
-            <span
-              className="inline-flex items-center gap-1.5 text-xs px-2.5 py-0.5 rounded-full bg-surface-elevated border border-primary/40 text-foreground font-medium"
-              title={folderFilter}
+    <div className="flex-1 min-h-0 min-w-0 h-full overflow-y-auto overflow-x-hidden px-[var(--page-pad-x)] py-[var(--page-pad-y)] flex flex-col gap-5 max-w-[1440px] mx-auto w-full select-none">
+      {/* Header & Clean Toolbar */}
+      <div className="flex flex-col gap-3 pb-4 border-b border-border">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <div className="flex items-center gap-3 flex-wrap min-w-0">
+            <Library size={22} className="text-primary shrink-0" />
+            <h2 className="text-xl font-bold text-foreground tracking-tight">Media Library</h2>
+            <span className="text-xs px-2.5 py-0.5 rounded-full bg-primary-container text-on-primary-container font-semibold">
+              {liveVideos.length} videos
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap">
+            {roots.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setIsManageFoldersOpen((prev) => !prev)}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold cursor-pointer transition ${
+                  isManageFoldersOpen
+                    ? 'bg-primary-container text-on-primary-container border-primary/40'
+                    : 'bg-surface border-border hover:bg-surface-elevated text-foreground'
+                }`}
+                title="Manage library folders"
+              >
+                <FolderCog size={15} />
+                <span className="max-sm:hidden">Folders ({roots.length})</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                onSelectFolder().catch(console.error);
+              }}
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-semibold shadow-sm hover:opacity-95 active:scale-[0.98] transition cursor-pointer border-none"
             >
-              <Folder size={12} className="text-primary shrink-0" />
-              <span className="max-w-[220px] truncate">
-                {folderFilter.slice(Math.max(folderFilter.lastIndexOf('\\'), folderFilter.lastIndexOf('/')) + 1) || folderFilter}
-              </span>
-              {onClearFolderFilter && (
+              <FolderPlus size={15} />
+              <span>Select Folder</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Manage Root Folders Drawer/Panel */}
+        {isManageFoldersOpen && roots.length > 0 && (
+          <div className="bg-surface border border-border rounded-2xl p-4 flex flex-col gap-3 shadow-sm">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+                <HardDrive size={14} className="text-primary" />
+                <span>Watched Library Folders</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsManageFoldersOpen(false)}
+                className="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-surface-elevated border-none bg-transparent cursor-pointer"
+                aria-label="Close folder manager"
+              >
+                <X size={14} />
+              </button>
+            </div>
+            <div className="flex flex-col gap-2">
+              {roots.map((root) => (
+                <div
+                  key={root.id}
+                  className="flex items-center justify-between gap-3 px-3 py-2 rounded-xl bg-surface-muted/60 border border-border/70 text-xs"
+                >
+                  <div className="flex flex-col min-w-0">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="font-semibold text-foreground truncate">{root.label}</span>
+                      {!root.existsOnDisk && (
+                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-400 text-[10px] font-semibold shrink-0">
+                          <AlertTriangle size={10} />
+                          Offline
+                        </span>
+                      )}
+                    </div>
+                    <span className="font-mono text-[11px] text-muted-foreground truncate" title={root.path}>
+                      {root.path} &bull; {root.videoCount} videos ({formatBytes(root.totalSize)})
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onRemoveRootFolder(root.path).catch(console.error);
+                    }}
+                    className="p-1.5 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 border-none bg-transparent cursor-pointer transition shrink-0"
+                    title="Remove folder from library"
+                    aria-label={`Remove ${root.label}`}
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Filter + View Options Popover + Grid/List + Refresh */}
+        {roots.length > 0 && (
+          <div className="flex items-center justify-between gap-2.5 flex-wrap">
+            <div className="relative flex-1 max-w-[320px] min-w-[160px]">
+              <Search
+                size={14}
+                className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none"
+              />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Filter current view..."
+                className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-surface border border-border text-xs text-foreground placeholder:text-muted-foreground outline-none focus:border-primary transition"
+              />
+              {searchQuery && (
                 <button
                   type="button"
-                  onClick={onClearFolderFilter}
-                  className="p-0.5 rounded-full hover:bg-surface-muted text-muted-foreground hover:text-foreground border-none bg-transparent cursor-pointer"
-                  title="Clear folder filter"
-                  aria-label="Clear folder filter"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear filter"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded text-muted-foreground hover:text-foreground border-none bg-transparent cursor-pointer"
                 >
                   <X size={12} />
                 </button>
               )}
-            </span>
-          )}
-        </div>
-        <div className="flex items-center gap-3">
-          {/* View Mode Toggle */}
-          <div className="flex items-center bg-surface-elevated border border-border rounded-xl p-0.5 shadow-sm">
-            <button
-              type="button"
-              onClick={() => handleSetViewMode('grid')}
-              className={`p-1.5 rounded-lg transition cursor-pointer border-none ${
-                viewMode === 'grid'
-                  ? 'bg-primary text-primary-foreground shadow-sm'
-                  : 'text-muted-foreground hover:text-foreground bg-transparent'
-              }`}
-              title="Grid View"
-              aria-label="Grid View"
-            >
-              <LayoutGrid size={15} />
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSetViewMode('list')}
-              className={`p-1.5 rounded-lg transition cursor-pointer border-none ${
-                viewMode === 'list'
-                  ? 'bg-primary text-primary-foreground shadow-sm'
-                  : 'text-muted-foreground hover:text-foreground bg-transparent'
-              }`}
-              title="List View"
-              aria-label="List View"
-            >
-              <List size={15} />
-            </button>
-          </div>
+            </div>
 
-          <button
-            type="button"
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-primary-foreground text-sm font-semibold shadow hover:scale-[1.02] active:scale-[0.98] transition-transform cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primary border-none"
-            onClick={onImportFiles}
-            aria-label="Import video files to library"
-          >
-            <FolderPlus size={16} />
-            <span>Import Media</span>
-          </button>
-        </div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <LibraryViewOptionsPopover
+                viewMode={libraryViewMode}
+                layoutMode={layoutMode}
+                sortBy={sortBy}
+                sortOrder={sortOrder}
+                onChangeViewMode={onChangeLibraryViewMode}
+                onChangeLayoutMode={onChangeLayoutMode}
+                onChangeSortBy={onChangeSortBy}
+                onChangeSortOrder={onChangeSortOrder}
+              />
+
+              <div className="flex items-center bg-surface border border-border rounded-xl p-0.5 shadow-sm">
+                <button
+                  type="button"
+                  onClick={() => onChangeLayoutMode('grid')}
+                  className={`p-1.5 rounded-lg transition cursor-pointer border-none ${
+                    layoutMode === 'grid'
+                      ? 'bg-primary text-primary-foreground shadow-sm'
+                      : 'text-muted-foreground hover:text-foreground bg-transparent'
+                  }`}
+                  title="Grid View"
+                  aria-label="Grid View"
+                >
+                  <LayoutGrid size={14} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onChangeLayoutMode('list')}
+                  className={`p-1.5 rounded-lg transition cursor-pointer border-none ${
+                    layoutMode === 'list'
+                      ? 'bg-primary text-primary-foreground shadow-sm'
+                      : 'text-muted-foreground hover:text-foreground bg-transparent'
+                  }`}
+                  title="List View"
+                  aria-label="List View"
+                >
+                  <List size={14} />
+                </button>
+              </div>
+
+              <button
+                type="button"
+                disabled={isScanning}
+                onClick={() => {
+                  onRefreshLibrary().catch(console.error);
+                }}
+                title="Rescan Library Folders"
+                aria-label="Rescan Library Folders"
+                className="p-2 rounded-xl bg-surface border border-border hover:bg-surface-elevated text-muted-foreground hover:text-foreground cursor-pointer transition disabled:opacity-50"
+              >
+                <RefreshCw size={14} className={isScanning ? 'animate-spin text-primary' : ''} />
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
-      {filteredItems.length === 0 ? (
-        <div className="flex-1 flex flex-col items-center justify-center gap-4 text-center p-12 text-muted-foreground my-auto">
-          <div className="w-16 h-16 rounded-2xl bg-surface-muted border border-border flex items-center justify-center text-primary/60">
-            <Library size={36} />
+      {/* Empty State when no folders are configured */}
+      {roots.length === 0 ? (
+        <div className="flex-1 flex flex-col items-center justify-center gap-5 text-center p-8 my-auto">
+          <div className="w-20 h-20 rounded-3xl bg-primary-container/60 border border-primary/25 flex items-center justify-center text-primary shadow-sm">
+            <FolderPlus size={36} />
           </div>
-          <h3 className="text-lg font-semibold text-foreground">Your Library is Empty</h3>
-          <p className="text-sm max-w-sm">Import video files from disk to build your persistent local media collection.</p>
-          <button
-            type="button"
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary text-primary-foreground font-semibold text-sm shadow hover:scale-[1.02] active:scale-[0.98] transition-transform cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primary border-none"
-            onClick={onImportFiles}
-          >
-            <FolderPlus size={18} />
-            <span>Import Videos</span>
-          </button>
-        </div>
-      ) : viewMode === 'grid' ? (
-        <div
-          data-media-nav-container
-          className="fluid-media-grid"
-        >
-          {displayedItems.map((item, idx) => {
-            const isSelected = selectedMediaId === item.id;
-            return (
-            <div
-              key={item.id}
-              data-media-nav-item
-              tabIndex={0}
-              className={`rounded-xl overflow-hidden bg-surface border hover:border-primary/50 hover:shadow-md transition-all duration-200 cursor-pointer group flex flex-col outline-none ${
-                isSelected
-                  ? 'border-primary ring-2 ring-primary bg-primary-container/15 shadow-md'
-                  : 'border-border'
-              } ${item.isMissing ? 'opacity-50' : ''}`}
-              onClick={() => onSelectMedia?.(item)}
-              onDoubleClick={() => !item.isMissing && onOpenMedia(item.filePath)}
-              onKeyDown={(e) =>
-                handleMediaGridKeyDown(
-                  e,
-                  displayedItems,
-                  idx,
-                  (next) => onSelectMedia?.(next),
-                  (target) => onOpenMedia(target.filePath)
-                )
-              }
-              onContextMenu={(e) => {
-                onSelectMedia?.(item);
-                onMediaContextMenu?.(e, item);
+          <div className="flex flex-col gap-1.5 max-w-md">
+            <h3 className="text-lg font-bold text-foreground">
+              Select a video folder to build your live library
+            </h3>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              Nosved scans your folders in real time, keeps thumbnails and metadata synced automatically, and cleans up deleted files without clutter.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                onSelectFolder().catch(console.error);
               }}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary text-primary-foreground text-xs font-semibold shadow hover:opacity-95 transition cursor-pointer border-none"
             >
-              <div className="aspect-video w-full relative bg-surface-dim overflow-hidden flex items-center justify-center">
-                <VideoThumbnail
-                  thumbnailKey={item.thumbnailKey}
-                  mediaId={item.id}
-                  fileName={item.fileName}
-                  showThumbnails={showThumbnails}
-                  fallbackIconSize={28}
-                  imgClassName="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                />
-                {item.duration && (
-                  <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/80 backdrop-blur text-[10px] font-mono font-medium text-white">
-                    {formatTime(item.duration)}
-                  </span>
-                )}
-                {item.isMissing && (
-                  <span className="absolute top-1.5 left-1.5 px-2 py-0.5 rounded bg-destructive text-white text-[10px] font-bold">
-                    Missing File
-                  </span>
-                )}
-                <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                  <div className="w-10 h-10 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow">
-                    <Play size={20} />
-                  </div>
-                </div>
-              </div>
-              <div className="p-3.5 flex flex-col gap-1.5 flex-1">
-                <div className="text-sm font-semibold text-foreground truncate" title={item.fileName}>
-                  {item.fileName}
-                </div>
-                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <span>{formatBytes(item.fileSize)}</span>
-                  <span>&bull;</span>
-                  <span>Added {formatDate(item.firstAdded)}</span>
-                </div>
-                <div className="flex items-center gap-1.5 flex-wrap mt-1">
-                  {item.videoHeight && (
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-primary-container text-on-primary-container font-mono font-semibold">
-                      {item.videoHeight >= 2160
-                        ? '4K'
-                        : item.videoHeight >= 1080
-                        ? '1080p'
-                        : item.videoHeight >= 720
-                        ? '720p'
-                        : `${item.videoWidth}x${item.videoHeight}`}
-                    </span>
-                  )}
-                  {item.videoCodec && (
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-surface-muted text-muted-foreground font-mono" title="Video Codec">
-                      {item.videoCodec.split(' ')[0]}
-                    </span>
-                  )}
-                  {item.audioCodec && (
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-surface-muted text-muted-foreground font-mono" title="Audio Codec">
-                      {item.audioCodec.split(' ')[0]}
-                    </span>
-                  )}
-                  {item.fps && (
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-surface-muted text-muted-foreground font-mono">
-                      {Math.round(item.fps)} fps
-                    </span>
-                  )}
-                </div>
-              </div>
-              <div className="flex items-center justify-end gap-1 px-3 py-2 border-t border-border bg-surface-muted/50">
-                <button
-                  type="button"
-                  className="p-1.5 rounded-lg text-muted-foreground hover:text-primary hover:bg-surface-elevated transition-colors cursor-pointer border-none bg-transparent outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onOpenAddToPlaylist(item);
-                  }}
-                  title="Add to Playlist"
-                  aria-label="Add to Playlist"
-                >
-                  <ListMusic size={15} />
-                </button>
-                <button
-                  type="button"
-                  className="p-1.5 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer border-none bg-transparent outline-none focus-visible:ring-2 focus-visible:ring-destructive"
-                  onClick={(e) => onRemoveMedia(item.id, e)}
-                  title="Remove from Library (File remains on disk)"
-                  aria-label="Remove from Library"
-                >
-                  <Trash2 size={15} />
-                </button>
-              </div>
-            </div>
-            );
-          })}
+              <FolderPlus size={16} />
+              <span>Select Folder</span>
+            </button>
+            <button
+              type="button"
+              onClick={onOpenFile}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-surface border border-border hover:bg-surface-elevated text-foreground text-xs font-semibold transition cursor-pointer"
+            >
+              <FileVideo size={15} />
+              <span>Open Single Video</span>
+            </button>
+            <button
+              type="button"
+              onClick={onOpenUrl}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-surface border border-border hover:bg-surface-elevated text-foreground text-xs font-semibold transition cursor-pointer"
+            >
+              <Globe size={15} />
+              <span>Open Network URL</span>
+            </button>
+          </div>
         </div>
+      ) : libraryViewMode === 'all-videos' && !currentFolder ? (
+        <AllVideosPanel
+          videos={filteredSortedAllVideos}
+          layoutMode={layoutMode}
+          showThumbnails={showThumbnails}
+          selectedMediaId={selectedMediaId}
+          currentPlayingFile={currentPlayingFile}
+          refreshVersion={refreshVersion}
+          onSelectMedia={onSelectMedia}
+          onOpenVideo={onOpenVideo}
+          onAddToPlaylist={onOpenAddToPlaylist}
+          onVideoContextMenu={onVideoContextMenu}
+          onRequestHydrate={onRequestHydrate}
+        />
+      ) : libraryViewMode === 'explorer' ? (
+        <ExplorerPanel
+          roots={roots}
+          currentPath={currentFolder}
+          searchQuery={searchQuery}
+          sortBy={sortBy}
+          sortOrder={sortOrder}
+          layoutMode={layoutMode}
+          showThumbnails={showThumbnails}
+          selectedMediaId={selectedMediaId}
+          currentPlayingFile={currentPlayingFile}
+          lastScannedAt={lastScannedAt}
+          refreshVersion={refreshVersion}
+          getExplorerDirectory={getExplorerDirectory}
+          onNavigateFolder={onNavigateFolder}
+          onSelectMedia={onSelectMedia}
+          onOpenVideo={onOpenVideo}
+          onAddToPlaylist={onOpenAddToPlaylist}
+          onVideoContextMenu={onVideoContextMenu}
+          onFolderContextMenu={onFolderContextMenu}
+          onRequestHydrate={onRequestHydrate}
+        />
       ) : (
-        /* List Mode View */
-        <div data-media-nav-container className="flex flex-col gap-2.5">
-          {displayedItems.map((item, idx) => {
-            const isSelected = selectedMediaId === item.id;
-            return (
-            <div
-              key={item.id}
-              data-media-nav-item
-              tabIndex={0}
-              className={`rounded-xl p-3 bg-surface border hover:border-primary/50 hover:bg-surface-elevated transition-all duration-200 cursor-pointer flex items-center gap-4 group outline-none ${
-                isSelected
-                  ? 'border-primary ring-2 ring-primary bg-primary-container/15'
-                  : 'border-border'
-              } ${item.isMissing ? 'opacity-50' : ''}`}
-              onClick={() => onSelectMedia?.(item)}
-              onDoubleClick={() => !item.isMissing && onOpenMedia(item.filePath)}
-              onKeyDown={(e) =>
-                handleMediaGridKeyDown(
-                  e,
-                  displayedItems,
-                  idx,
-                  (next) => onSelectMedia?.(next),
-                  (target) => onOpenMedia(target.filePath)
-                )
-              }
-              onContextMenu={(e) => {
-                onSelectMedia?.(item);
-                onMediaContextMenu?.(e, item);
-              }}
-            >
-              <div className="w-24 sm:w-28 aspect-video rounded-lg overflow-hidden shrink-0 group-hover:scale-105 transition-transform relative bg-surface-dim flex items-center justify-center">
-                <VideoThumbnail
-                  thumbnailKey={item.thumbnailKey}
-                  mediaId={item.id}
-                  fileName={item.fileName}
-                  showThumbnails={showThumbnails}
-                  fallbackIconSize={20}
-                  imgClassName="w-full h-full object-cover"
-                />
-                {item.duration && (
-                  <span className="absolute bottom-1 right-1 px-1.5 py-0.2 rounded bg-black/80 backdrop-blur text-[9px] font-mono font-medium text-white">
-                    {formatTime(item.duration)}
-                  </span>
-                )}
-                {item.isMissing && (
-                  <span className="absolute top-1 left-1 px-1.5 py-0.2 rounded bg-destructive text-white text-[9px] font-bold">
-                    Missing
-                  </span>
-                )}
-              </div>
-              <div className="flex flex-col gap-1 flex-1 min-w-0">
-                <div className="text-sm font-semibold text-foreground truncate" title={item.fileName}>
-                  {item.fileName}
-                </div>
-                <div className="flex items-center gap-2 text-xs text-muted-foreground flex-wrap">
-                  <span>{formatBytes(item.fileSize)}</span>
-                  <span className="opacity-50">&bull;</span>
-                  <span>Added {formatDate(item.firstAdded)}</span>
-                  {item.videoHeight && (
-                    <>
-                      <span className="opacity-50 max-[520px]:hidden">&bull;</span>
-                      <span className="text-[10px] px-1.5 py-0.2 rounded bg-primary-container text-on-primary-container font-mono font-semibold max-[520px]:hidden">
-                        {item.videoHeight >= 2160
-                          ? '4K'
-                          : item.videoHeight >= 1080
-                          ? '1080p'
-                          : item.videoHeight >= 720
-                          ? '720p'
-                          : `${item.videoWidth}x${item.videoHeight}`}
-                      </span>
-                    </>
-                  )}
-                  {item.videoCodec && (
-                    <span className="text-[10px] px-1.5 py-0.2 rounded bg-surface-muted text-muted-foreground font-mono max-[600px]:hidden">
-                      {item.videoCodec.split(' ')[0]}
-                    </span>
-                  )}
-                  {item.fps && (
-                    <span className="text-[10px] px-1.5 py-0.2 rounded bg-surface-muted text-muted-foreground font-mono max-[600px]:hidden">
-                      {Math.round(item.fps)} fps
-                    </span>
-                  )}
-                </div>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
-                <button
-                  type="button"
-                  className="p-2 rounded-lg text-muted-foreground hover:text-primary hover:bg-surface-elevated transition-colors cursor-pointer border-none bg-transparent"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onOpenAddToPlaylist(item);
-                  }}
-                  title="Add to Playlist"
-                  aria-label="Add to Playlist"
-                >
-                  <ListMusic size={16} />
-                </button>
-                <button
-                  type="button"
-                  className="p-2 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer border-none bg-transparent"
-                  onClick={(e) => onRemoveMedia(item.id, e)}
-                  title="Remove from Library"
-                  aria-label="Remove from Library"
-                >
-                  <Trash2 size={16} />
-                </button>
-              </div>
-            </div>
-            );
-          })}
-        </div>
+        <AllFoldersPanel
+          allFolders={allFolders}
+          allVideos={liveVideos}
+          roots={roots}
+          openedFolderPath={currentFolder}
+          searchQuery={searchQuery}
+          sortBy={sortBy}
+          sortOrder={sortOrder}
+          layoutMode={layoutMode}
+          showThumbnails={showThumbnails}
+          selectedMediaId={selectedMediaId}
+          currentPlayingFile={currentPlayingFile}
+          refreshVersion={refreshVersion}
+          onOpenFolder={onNavigateFolder}
+          onSelectMedia={onSelectMedia}
+          onOpenVideo={onOpenVideo}
+          onAddToPlaylist={onOpenAddToPlaylist}
+          onVideoContextMenu={onVideoContextMenu}
+          onFolderContextMenu={onFolderContextMenu}
+          onRequestHydrate={onRequestHydrate}
+        />
       )}
     </div>
   );

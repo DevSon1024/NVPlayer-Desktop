@@ -3,6 +3,8 @@ use std::sync::{Arc, Mutex};
 use crate::app::lifecycle::{AppLifecycle, LifecycleSnapshot};
 use crate::db::service::MediaDatabaseService;
 use crate::errors::AppResult;
+use crate::library::watcher::LibraryWatcherService;
+use crate::library::LibraryHydrationWorker;
 use crate::metadata::service::MetadataService;
 use crate::player::engine::PlayerEngine;
 use crate::player::ffi::{resolve_libmpv_path, LibmpvLibrary};
@@ -15,6 +17,8 @@ pub struct AppState {
     diagnostics: Arc<DiagnosticsService>,
     database: Arc<MediaDatabaseService>,
     metadata: Arc<MetadataService>,
+    library_watcher: Arc<LibraryWatcherService>,
+    library_hydrator: Arc<LibraryHydrationWorker>,
     windows: Arc<WindowService>,
     player: Arc<PlayerEngine>,
     lifecycle: AppLifecycle,
@@ -40,14 +44,25 @@ impl AppState {
             .and_then(|p| LibmpvLibrary::load(&p).ok());
 
         let metadata = Arc::new(
-            MetadataService::new(libmpv, Arc::clone(&database), None, 1)
+            MetadataService::new(libmpv.clone(), Arc::clone(&database), None, 1)
                 .expect("MetadataService must initialize with default data directory"),
+        );
+
+        let thumb_dir = metadata.get_thumbnail_dir().to_path_buf();
+        let library_watcher = Arc::new(LibraryWatcherService::new(
+            Arc::clone(&database),
+            thumb_dir.clone(),
+        ));
+        let library_hydrator = Arc::new(
+            LibraryHydrationWorker::new(libmpv, Arc::clone(&database), thumb_dir)
+                .expect("LibraryHydrationWorker must initialize"),
         );
 
         let services: Vec<Arc<dyn ManagedService>> = vec![
             Arc::clone(&diagnostics) as Arc<dyn ManagedService>,
             Arc::clone(&database) as Arc<dyn ManagedService>,
             Arc::clone(&metadata) as Arc<dyn ManagedService>,
+            Arc::clone(&library_watcher) as Arc<dyn ManagedService>,
             Arc::clone(&windows) as Arc<dyn ManagedService>,
         ];
 
@@ -57,6 +72,8 @@ impl AppState {
             diagnostics,
             database,
             metadata,
+            library_watcher,
+            library_hydrator,
             windows,
             player,
             lifecycle,
@@ -73,6 +90,7 @@ impl AppState {
         // releases the Win32 video child HWND prior to DestroyWindow.
         let player_res = self.player.shutdown_engine();
         self.player.set_video_window_hwnd(None);
+        self.library_hydrator.shutdown();
         let lifecycle_res = self.lifecycle.shutdown();
         player_res?;
         lifecycle_res
@@ -100,6 +118,14 @@ impl AppState {
 
     pub fn metadata(&self) -> &Arc<MetadataService> {
         &self.metadata
+    }
+
+    pub fn library_watcher(&self) -> &Arc<LibraryWatcherService> {
+        &self.library_watcher
+    }
+
+    pub fn library_hydrator(&self) -> &Arc<LibraryHydrationWorker> {
+        &self.library_hydrator
     }
 
     pub fn windows(&self) -> &Arc<WindowService> {
@@ -184,16 +210,16 @@ mod tests {
         assert_eq!(init_snap.phase, LifecyclePhase::Initialized);
         assert_eq!(
             init_snap.initialized_services,
-            vec!["diagnostics", "database", "metadata", "window"]
+            vec!["diagnostics", "database", "metadata", "library_watcher", "window"]
         );
-        assert_eq!(init_snap.active_service_count, 4);
+        assert_eq!(init_snap.active_service_count, 5);
         assert!(state.has_active_resources());
 
         let shut_snap = state.shutdown().expect("shutdown should succeed");
         assert_eq!(shut_snap.phase, LifecyclePhase::Shutdown);
         assert_eq!(
             shut_snap.shutdown_order,
-            vec!["window", "metadata", "database", "diagnostics"]
+            vec!["window", "library_watcher", "metadata", "database", "diagnostics"]
         );
         assert_eq!(shut_snap.active_service_count, 0);
         assert!(!state.has_active_resources());

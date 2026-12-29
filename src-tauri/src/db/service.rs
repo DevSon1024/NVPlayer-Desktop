@@ -1,21 +1,22 @@
 use rusqlite::{params, Connection, OptionalExtension, Row, Transaction};
 use serde_json::{Map, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, UNIX_EPOCH};
 use uuid::Uuid;
 
-use crate::app::paths::validate_non_empty_arg;
+use crate::app::paths::{is_network_url, validate_non_empty_arg};
 use crate::db::schema::{
     get_current_migration_version, run_migrations_with_backup, validate_sqlite_file,
     verify_schema_and_integrity, LATEST_SCHEMA_VERSION,
 };
 use crate::db::{
     current_epoch_millis, normalize_media_path, resolve_default_db_path, AddFilesToPlaylistResult,
-    AddOrUpdateMediaMetadata, DatabaseBackupInfo, DatabaseStatusSnapshot, MediaRecord,
-    PlaylistItemRecord, PlaylistRecord, PlaylistWithItems, UpdateMediaMetadataInput,
+    AddOrUpdateMediaMetadata, DatabaseBackupInfo, DatabaseStatusSnapshot, LibraryFolderRecord,
+    MediaRecord, PlaylistItemRecord, PlaylistRecord, PlaylistWithItems, PruneReport,
+    UpdateMediaMetadataInput, VideoCacheEntry, WatchHistoryEntry,
 };
 use crate::errors::{AppError, AppResult};
 use crate::services::ManagedService;
@@ -663,6 +664,15 @@ impl MediaDatabaseService {
         }
         let normalized = normalize_media_path(file_path)?;
         let normalized_str = normalized.to_string_lossy().to_string();
+        let file_name = normalized
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or(file_path)
+            .to_string();
+        let now = current_epoch_millis();
+        let is_watched = duration
+            .map(|d| d > 0.0 && position >= d * 0.92)
+            .unwrap_or(false);
 
         self.with_conn(|conn, _| {
             let mut stmt = conn
@@ -676,6 +686,29 @@ impl MediaDatabaseService {
             let updated = stmt
                 .execute(params![position, duration, normalized_str])
                 .map_err(|err| Self::map_err("executing update_playback_position", err))?;
+
+            let mut wh_stmt = conn
+                .prepare_cached(
+                    "INSERT INTO watch_history (path, file_name, position, duration, last_played_at, watch_count, is_watched)
+                     VALUES (?1, ?2, ?3, ?4, ?5, 1, ?6)
+                     ON CONFLICT(path) DO UPDATE SET
+                       position = excluded.position,
+                       duration = COALESCE(excluded.duration, watch_history.duration),
+                       last_played_at = excluded.last_played_at,
+                       is_watched = CASE WHEN excluded.is_watched = 1 THEN 1 ELSE watch_history.is_watched END;",
+                )
+                .map_err(|err| Self::map_err("preparing watch_history upsert", err))?;
+            wh_stmt
+                .execute(params![
+                    normalized_str,
+                    file_name,
+                    position,
+                    duration,
+                    now,
+                    if is_watched { 1i64 } else { 0i64 }
+                ])
+                .map_err(|err| Self::map_err("executing watch_history upsert", err))?;
+
             Ok(updated > 0)
         })
     }
@@ -697,6 +730,420 @@ impl MediaDatabaseService {
             tx.commit()
                 .map_err(|err| Self::map_err("committing remove_media tx", err))?;
             Ok(deleted > 0)
+        })
+    }
+
+    // --- Live Library Folders, Ephemeral Cache & Self-Healing Prune ---
+
+    pub fn get_library_folders(&self) -> AppResult<Vec<LibraryFolderRecord>> {
+        self.with_conn(|conn, _| {
+            let mut stmt = conn
+                .prepare_cached(
+                    "SELECT id, path, label, added_at, enabled
+                     FROM library_folders
+                     ORDER BY added_at ASC;",
+                )
+                .map_err(|err| Self::map_err("preparing get_library_folders", err))?;
+            let rows = stmt
+                .query_map([], |row| {
+                    Ok(LibraryFolderRecord {
+                        id: row.get(0)?,
+                        path: row.get(1)?,
+                        label: row.get(2)?,
+                        added_at: row.get(3)?,
+                        enabled: row.get::<_, i64>(4)? != 0,
+                    })
+                })
+                .map_err(|err| Self::map_err("querying library_folders", err))?;
+            rows.collect::<Result<Vec<_>, _>>()
+                .map_err(|err| Self::map_err("collecting library_folders", err))
+        })
+    }
+
+    pub fn add_library_folder(
+        &self,
+        raw_path: &str,
+        label_override: Option<&str>,
+    ) -> AppResult<LibraryFolderRecord> {
+        let normalized = normalize_media_path(raw_path)?;
+        let path_str = normalized.to_string_lossy().to_string();
+        let path_lower = path_str.to_lowercase();
+        let label = label_override
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| {
+                normalized
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .map(str::to_string)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or_else(|| path_str.clone())
+            });
+
+        self.with_conn(|conn, _| {
+            let mut stmt = conn
+                .prepare_cached("SELECT id, path, label, added_at, enabled FROM library_folders;")
+                .map_err(|err| Self::map_err("checking existing library_folders", err))?;
+            let existing: Vec<LibraryFolderRecord> = stmt
+                .query_map([], |row| {
+                    Ok(LibraryFolderRecord {
+                        id: row.get(0)?,
+                        path: row.get(1)?,
+                        label: row.get(2)?,
+                        added_at: row.get(3)?,
+                        enabled: row.get::<_, i64>(4)? != 0,
+                    })
+                })
+                .map_err(|err| Self::map_err("iterating library_folders", err))?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|err| Self::map_err("collecting library_folders", err))?;
+
+            for folder in &existing {
+                let existing_lower = folder.path.to_lowercase();
+                if existing_lower == path_lower {
+                    return Ok(folder.clone());
+                }
+                let prefix = if existing_lower.ends_with('\\') || existing_lower.ends_with('/') {
+                    existing_lower.clone()
+                } else {
+                    format!("{existing_lower}\\")
+                };
+                if path_lower.starts_with(&prefix) {
+                    return Err(AppError::ValidationFailed(format!(
+                        "Folder is already covered by root library folder: {}",
+                        folder.path
+                    )));
+                }
+            }
+
+            let id = Uuid::new_v4().to_string();
+            let now = current_epoch_millis();
+            conn.execute(
+                "INSERT INTO library_folders (id, path, label, added_at, enabled)
+                 VALUES (?1, ?2, ?3, ?4, 1);",
+                params![id, path_str, label, now],
+            )
+            .map_err(|err| Self::map_err("inserting library_folder", err))?;
+
+            Ok(LibraryFolderRecord {
+                id,
+                path: path_str,
+                label,
+                added_at: now,
+                enabled: true,
+            })
+        })
+    }
+
+    pub fn remove_library_folder(&self, raw_path: &str) -> AppResult<bool> {
+        let normalized = normalize_media_path(raw_path)?;
+        let path_str = normalized.to_string_lossy().to_string();
+        self.with_conn(|conn, _| {
+            let deleted = conn
+                .execute(
+                    "DELETE FROM library_folders WHERE LOWER(path) = LOWER(?1);",
+                    [&path_str],
+                )
+                .map_err(|err| Self::map_err("removing library_folder", err))?;
+            Ok(deleted > 0)
+        })
+    }
+
+    pub fn get_video_cache_map(&self) -> AppResult<HashMap<String, VideoCacheEntry>> {
+        self.with_conn(|conn, _| {
+            let mut stmt = conn
+                .prepare_cached(
+                    "SELECT path, file_size, modified_at, duration, width, height,
+                            video_codec, audio_codec, fps, thumbnail_key, thumbnail_path, updated_at
+                     FROM video_cache;",
+                )
+                .map_err(|err| Self::map_err("preparing get_video_cache_map", err))?;
+            let rows = stmt
+                .query_map([], |row| {
+                    Ok(VideoCacheEntry {
+                        path: row.get(0)?,
+                        file_size: row.get(1)?,
+                        modified_at: row.get(2)?,
+                        duration: row.get(3)?,
+                        width: row.get(4)?,
+                        height: row.get(5)?,
+                        video_codec: row.get(6)?,
+                        audio_codec: row.get(7)?,
+                        fps: row.get(8)?,
+                        thumbnail_key: row.get(9)?,
+                        thumbnail_path: row.get(10)?,
+                        updated_at: row.get(11)?,
+                    })
+                })
+                .map_err(|err| Self::map_err("querying video_cache", err))?;
+
+            let mut map = HashMap::new();
+            for row in rows {
+                let entry = row.map_err(|err| Self::map_err("reading video_cache row", err))?;
+                map.insert(entry.path.to_lowercase(), entry);
+            }
+            Ok(map)
+        })
+    }
+
+    pub fn upsert_video_cache(&self, entry: &VideoCacheEntry) -> AppResult<()> {
+        let normalized = normalize_media_path(&entry.path)?;
+        let norm_str = normalized.to_string_lossy().to_string();
+        self.with_conn(|conn, _| {
+            let mut stmt = conn
+                .prepare_cached(
+                    "INSERT INTO video_cache (
+                       path, file_size, modified_at, duration, width, height,
+                       video_codec, audio_codec, fps, thumbnail_key, thumbnail_path, updated_at
+                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
+                     ON CONFLICT(path) DO UPDATE SET
+                       file_size = excluded.file_size,
+                       modified_at = excluded.modified_at,
+                       duration = COALESCE(excluded.duration, video_cache.duration),
+                       width = COALESCE(excluded.width, video_cache.width),
+                       height = COALESCE(excluded.height, video_cache.height),
+                       video_codec = COALESCE(excluded.video_codec, video_cache.video_codec),
+                       audio_codec = COALESCE(excluded.audio_codec, video_cache.audio_codec),
+                       fps = COALESCE(excluded.fps, video_cache.fps),
+                       thumbnail_key = COALESCE(excluded.thumbnail_key, video_cache.thumbnail_key),
+                       thumbnail_path = COALESCE(excluded.thumbnail_path, video_cache.thumbnail_path),
+                       updated_at = excluded.updated_at;",
+                )
+                .map_err(|err| Self::map_err("preparing upsert_video_cache", err))?;
+            stmt.execute(params![
+                norm_str,
+                entry.file_size,
+                entry.modified_at,
+                entry.duration,
+                entry.width,
+                entry.height,
+                entry.video_codec,
+                entry.audio_codec,
+                entry.fps,
+                entry.thumbnail_key,
+                entry.thumbnail_path,
+                entry.updated_at,
+            ])
+            .map_err(|err| Self::map_err("executing upsert_video_cache", err))?;
+            Ok(())
+        })
+    }
+
+    pub fn get_watch_history_map(&self) -> AppResult<HashMap<String, WatchHistoryEntry>> {
+        self.with_conn(|conn, _| {
+            let mut stmt = conn
+                .prepare_cached(
+                    "SELECT path, file_name, position, duration, last_played_at, watch_count, is_watched
+                     FROM watch_history;",
+                )
+                .map_err(|err| Self::map_err("preparing get_watch_history_map", err))?;
+            let rows = stmt
+                .query_map([], |row| {
+                    Ok(WatchHistoryEntry {
+                        path: row.get(0)?,
+                        file_name: row.get(1)?,
+                        position: row.get(2)?,
+                        duration: row.get(3)?,
+                        last_played_at: row.get(4)?,
+                        watch_count: row.get(5)?,
+                        is_watched: row.get::<_, i64>(6)? != 0,
+                    })
+                })
+                .map_err(|err| Self::map_err("querying watch_history", err))?;
+
+            let mut map = HashMap::new();
+            for row in rows {
+                let entry = row.map_err(|err| Self::map_err("reading watch_history row", err))?;
+                map.insert(entry.path.to_lowercase(), entry);
+            }
+            Ok(map)
+        })
+    }
+
+    pub fn prune_missing_files(
+        &self,
+        existing_paths: Option<&HashSet<String>>,
+        thumbnails_dir: &Path,
+    ) -> AppResult<PruneReport> {
+        let canonical_thumb_dir = std::fs::canonicalize(thumbnails_dir).ok();
+
+        let (cache_rows, history_rows, media_rows, active_roots): (
+            Vec<(String, Option<String>, Option<String>)>,
+            Vec<String>,
+            Vec<(String, String, Option<String>)>,
+            Vec<String>,
+        ) = self.with_conn(|conn, _| {
+            let cache_rows = {
+                let mut stmt = conn
+                    .prepare_cached("SELECT path, thumbnail_key, thumbnail_path FROM video_cache;")
+                    .map_err(|err| Self::map_err("querying video_cache for prune", err))?;
+                let rows = stmt
+                    .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+                    .map_err(|err| Self::map_err("mapping video_cache for prune", err))?;
+                rows.collect::<Result<Vec<_>, _>>()
+                    .map_err(|err| Self::map_err("collecting video_cache for prune", err))?
+            };
+
+            let history_rows = {
+                let mut stmt = conn
+                    .prepare_cached("SELECT path FROM watch_history;")
+                    .map_err(|err| Self::map_err("querying watch_history for prune", err))?;
+                let rows = stmt
+                    .query_map([], |r| r.get(0))
+                    .map_err(|err| Self::map_err("mapping watch_history for prune", err))?;
+                rows.collect::<Result<Vec<_>, _>>()
+                    .map_err(|err| Self::map_err("collecting watch_history for prune", err))?
+            };
+
+            let media_rows = {
+                let mut stmt = conn
+                    .prepare_cached(
+                        "SELECT m.id, m.file_path, m.thumbnail_key
+                         FROM media m
+                         LEFT JOIN playlist_items pi ON pi.media_id = m.id
+                         WHERE pi.id IS NULL;",
+                    )
+                    .map_err(|err| Self::map_err("querying unreferenced media for prune", err))?;
+                let rows = stmt
+                    .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+                    .map_err(|err| Self::map_err("mapping unreferenced media for prune", err))?;
+                rows.collect::<Result<Vec<_>, _>>()
+                    .map_err(|err| Self::map_err("collecting unreferenced media for prune", err))?
+            };
+
+            let active_roots = {
+                let mut stmt = conn
+                    .prepare_cached("SELECT path FROM library_folders WHERE enabled = 1;")
+                    .map_err(|err| Self::map_err("querying active roots for prune", err))?;
+                let rows = stmt
+                    .query_map([], |r| r.get::<_, String>(0))
+                    .map_err(|err| Self::map_err("mapping active roots for prune", err))?;
+                rows.collect::<Result<Vec<_>, _>>()
+                    .map_err(|err| Self::map_err("collecting active roots for prune", err))?
+            };
+
+            Ok((cache_rows, history_rows, media_rows, active_roots))
+        })?;
+
+        let is_under_active_root = |path_lower: &str| -> bool {
+            if active_roots.is_empty() {
+                return false;
+            }
+            active_roots.iter().any(|root| {
+                let r = root.to_lowercase();
+                let prefix = if r.ends_with('\\') || r.ends_with('/') {
+                    r
+                } else {
+                    format!("{r}\\")
+                };
+                path_lower.starts_with(&prefix)
+            })
+        };
+
+        let should_prune_cache_path = |raw_path: &str| -> bool {
+            if is_network_url(raw_path) {
+                return false;
+            }
+            let lower = raw_path.to_lowercase();
+            if let Some(existing) = existing_paths {
+                if !existing.contains(&lower) {
+                    return true;
+                }
+            } else if !is_under_active_root(&lower) {
+                return true;
+            }
+            !Path::new(raw_path).exists()
+        };
+
+        let should_prune_history_path = |raw_path: &str| -> bool {
+            if is_network_url(raw_path) {
+                return false;
+            }
+            !Path::new(raw_path).exists()
+        };
+
+        let mut cache_to_delete: Vec<String> = Vec::new();
+        let mut thumbs_to_delete: Vec<PathBuf> = Vec::new();
+
+        for (path, thumb_key, thumb_path) in cache_rows {
+            if should_prune_cache_path(&path) {
+                cache_to_delete.push(path);
+                if let Some(tp) = thumb_path {
+                    thumbs_to_delete.push(PathBuf::from(tp));
+                }
+                if let Some(tk) = thumb_key {
+                    if crate::metadata::is_valid_thumbnail_key(&tk) {
+                        thumbs_to_delete.push(thumbnails_dir.join(format!("{}.jpg", tk.to_ascii_lowercase())));
+                    }
+                }
+            }
+        }
+
+        let history_to_delete: Vec<String> = history_rows
+            .into_iter()
+            .filter(|p| should_prune_history_path(p))
+            .collect();
+
+        let mut media_to_delete: Vec<String> = Vec::new();
+        for (id, file_path, thumb_key) in media_rows {
+            if should_prune_history_path(&file_path) {
+                media_to_delete.push(id);
+                if let Some(tk) = thumb_key {
+                    if crate::metadata::is_valid_thumbnail_key(&tk) {
+                        thumbs_to_delete.push(thumbnails_dir.join(format!("{}.jpg", tk.to_ascii_lowercase())));
+                    }
+                }
+            }
+        }
+
+        let mut pruned_thumbnails = 0usize;
+        if let Some(ref canon_dir) = canonical_thumb_dir {
+            let mut seen = HashSet::new();
+            for candidate in thumbs_to_delete {
+                if !seen.insert(candidate.clone()) {
+                    continue;
+                }
+                if let Ok(canon_file) = std::fs::canonicalize(&candidate) {
+                    if canon_file.starts_with(canon_dir) && canon_file.is_file() {
+                        if std::fs::remove_file(&canon_file).is_ok() {
+                            pruned_thumbnails += 1;
+                        }
+                    }
+                }
+            }
+        }
+
+        let pruned_cache = cache_to_delete.len();
+        let pruned_history = history_to_delete.len() + media_to_delete.len();
+
+        if !cache_to_delete.is_empty() || !history_to_delete.is_empty() || !media_to_delete.is_empty() {
+            self.with_conn(|conn, _| {
+                let tx = conn
+                    .transaction()
+                    .map_err(|err| Self::map_err("starting prune tx", err))?;
+                for p in &cache_to_delete {
+                    tx.execute("DELETE FROM video_cache WHERE path = ?1;", [p])
+                        .map_err(|err| Self::map_err("deleting pruned video_cache", err))?;
+                }
+                for p in &history_to_delete {
+                    tx.execute("DELETE FROM watch_history WHERE path = ?1;", [p])
+                        .map_err(|err| Self::map_err("deleting pruned watch_history", err))?;
+                }
+                for id in &media_to_delete {
+                    tx.execute("DELETE FROM media WHERE id = ?1;", [id])
+                        .map_err(|err| Self::map_err("deleting pruned media", err))?;
+                }
+                tx.commit()
+                    .map_err(|err| Self::map_err("committing prune tx", err))?;
+                Ok(())
+            })?;
+        }
+
+        Ok(PruneReport {
+            pruned_cache,
+            pruned_thumbnails,
+            pruned_history,
         })
     }
 

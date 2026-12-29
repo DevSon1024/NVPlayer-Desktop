@@ -5,7 +5,7 @@ use std::path::Path;
 use crate::db::current_epoch_millis;
 use crate::errors::{AppError, AppResult};
 
-pub const LATEST_SCHEMA_VERSION: i64 = 3;
+pub const LATEST_SCHEMA_VERSION: i64 = 4;
 
 const CREATE_SCHEMA_MIGRATIONS_SQL: &str = "
 CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -62,12 +62,52 @@ CREATE TABLE IF NOT EXISTS app_settings (
 );
 ";
 
-const REQUIRED_TABLES: [&str; 5] = [
+const MIGRATION_V4_SQL: &str = "
+CREATE TABLE IF NOT EXISTS library_folders (
+  id TEXT PRIMARY KEY,
+  path TEXT UNIQUE NOT NULL,
+  label TEXT NOT NULL,
+  added_at INTEGER NOT NULL,
+  enabled INTEGER NOT NULL DEFAULT 1
+);
+CREATE INDEX IF NOT EXISTS idx_library_folders_added ON library_folders(added_at ASC);
+
+CREATE TABLE IF NOT EXISTS video_cache (
+  path TEXT PRIMARY KEY,
+  file_size INTEGER NOT NULL,
+  modified_at INTEGER NOT NULL,
+  duration REAL,
+  width INTEGER,
+  height INTEGER,
+  video_codec TEXT,
+  audio_codec TEXT,
+  fps REAL,
+  thumbnail_key TEXT,
+  thumbnail_path TEXT,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS watch_history (
+  path TEXT PRIMARY KEY,
+  file_name TEXT NOT NULL,
+  position REAL NOT NULL DEFAULT 0,
+  duration REAL,
+  last_played_at INTEGER NOT NULL,
+  watch_count INTEGER NOT NULL DEFAULT 1,
+  is_watched INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_watch_history_last_played ON watch_history(last_played_at DESC);
+";
+
+const REQUIRED_TABLES: [&str; 8] = [
     "schema_migrations",
     "media",
     "playlists",
     "playlist_items",
     "app_settings",
+    "library_folders",
+    "video_cache",
+    "watch_history",
 ];
 
 fn map_sqlite_err(context: &str, err: rusqlite::Error) -> AppError {
@@ -215,6 +255,21 @@ where
         .map_err(|err| map_sqlite_err("recording migration V3", err))?;
         tx.commit()
             .map_err(|err| map_sqlite_err("committing V3 migration", err))?;
+    }
+
+    if current_version < 4 {
+        let tx = conn
+            .transaction()
+            .map_err(|err| map_sqlite_err("starting V4 migration transaction", err))?;
+        tx.execute_batch(MIGRATION_V4_SQL)
+            .map_err(|err| map_sqlite_err("applying V4 live library schema", err))?;
+        tx.execute(
+            "INSERT INTO schema_migrations (version, applied_at) VALUES (?1, ?2);",
+            rusqlite::params![4i64, current_epoch_millis()],
+        )
+        .map_err(|err| map_sqlite_err("recording migration V4", err))?;
+        tx.commit()
+            .map_err(|err| map_sqlite_err("committing V4 migration", err))?;
     }
 
     verify_schema_and_integrity(conn)?;

@@ -76,8 +76,14 @@ export function usePlaylists({ activeTab, playbackStatus, onPlayFile }: UsePlayl
     prevMediaStateRef.current = playbackStatus.mediaState;
 
     if (prev !== 'ended' && playbackStatus.mediaState === 'ended' && activePlaylist) {
-      if (activePlaylist.currentIndex < activePlaylist.items.length - 1) {
-        const nextIdx = activePlaylist.currentIndex + 1;
+      let nextIdx = activePlaylist.currentIndex + 1;
+      while (
+        nextIdx < activePlaylist.items.length &&
+        (!activePlaylist.items[nextIdx]?.media || activePlaylist.items[nextIdx]?.media?.isMissing)
+      ) {
+        nextIdx += 1;
+      }
+      if (nextIdx < activePlaylist.items.length) {
         const nextItem = activePlaylist.items[nextIdx];
         if (nextItem && nextItem.media && !nextItem.media.isMissing && nextItem.media.filePath) {
           const targetPath = nextItem.media.filePath;
@@ -179,9 +185,12 @@ export function usePlaylists({ activeTab, playbackStatus, onPlayFile }: UsePlayl
     }
   };
 
-  const handleAddMediaToPlaylist = async (playlistId: string, mediaId: string) => {
+  const handleAddMediaToPlaylist = async (playlistId: string, mediaIdOrPath: string) => {
     try {
-      const success = await desktopAPI.addItemsToPlaylist(playlistId, [mediaId]);
+      const isFilePath = /[\\/]|^[a-zA-Z]:/.test(mediaIdOrPath);
+      const success = isFilePath
+        ? (await desktopAPI.addFilesToPlaylist(playlistId, [mediaIdOrPath])).success
+        : await desktopAPI.addItemsToPlaylist(playlistId, [mediaIdOrPath]);
       setMediaForPlaylistAdd(null);
       if (success) {
         await refreshPlaylists();
@@ -198,7 +207,19 @@ export function usePlaylists({ activeTab, playbackStatus, onPlayFile }: UsePlayl
     if (!selectedPlaylistDetails || selectedLibraryIds.length === 0) return;
     try {
       const plId = selectedPlaylistDetails.playlist.id;
-      const success = await desktopAPI.addItemsToPlaylist(plId, selectedLibraryIds);
+      const filePaths = selectedLibraryIds.filter((val) => /[\\/]|^[a-zA-Z]:/.test(val));
+      const mediaIds = selectedLibraryIds.filter((val) => !/[\\/]|^[a-zA-Z]:/.test(val));
+
+      let success = true;
+      if (filePaths.length > 0) {
+        const res = await desktopAPI.addFilesToPlaylist(plId, filePaths);
+        success = res.success;
+      }
+      if (mediaIds.length > 0) {
+        const ok = await desktopAPI.addItemsToPlaylist(plId, mediaIds);
+        success = success && ok;
+      }
+
       setIsAddFromLibraryOpen(false);
       setSelectedLibraryIds([]);
       if (success) {

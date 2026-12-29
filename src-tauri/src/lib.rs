@@ -2,6 +2,7 @@ pub mod app;
 pub mod commands;
 pub mod db;
 pub mod errors;
+pub mod library;
 pub mod metadata;
 pub mod player;
 pub mod services;
@@ -27,8 +28,12 @@ use commands::diagnostics::{
     app_runtime_diagnostics, app_system_hardware_info,
 };
 use commands::dialogs::{
-    dialog_export_settings_file, dialog_import_settings_file, dialog_pick_files, dialog_save_file,
-    shell_show_item_in_folder,
+    dialog_export_settings_file, dialog_import_settings_file, dialog_pick_files,
+    dialog_pick_folder, dialog_save_file, shell_show_item_in_folder,
+};
+use commands::library::{
+    add_library_root, get_library_roots, hydrate_video_metadata, list_explorer_directory,
+    prune_deleted_library_data, remove_library_root, scan_library, select_library_folder,
 };
 use commands::lifecycle::{
     app_get_lifecycle_status, app_initialize, app_shutdown, app_take_pending_open_file,
@@ -270,6 +275,16 @@ pub fn run() {
                 })),
             );
 
+            let lib_meta_handle = app.handle().clone();
+            state.library_hydrator().set_emitter(Some(Arc::new(move |ev| {
+                let _ = lib_meta_handle.emit("library:metadata-updated", ev);
+            })));
+
+            let lib_fs_handle = app.handle().clone();
+            state.library_watcher().set_emitter(Some(Arc::new(move |ev| {
+                let _ = lib_fs_handle.emit("library:fs-changed", ev);
+            })));
+
             state.diagnostics().record(
                 LogLevel::Info,
                 "core",
@@ -379,10 +394,19 @@ pub fn run() {
             metadata_get_status,
             metadata_get_thumbnail_path,
             dialog_pick_files,
+            dialog_pick_folder,
             dialog_save_file,
             dialog_export_settings_file,
             dialog_import_settings_file,
             shell_show_item_in_folder,
+            select_library_folder,
+            get_library_roots,
+            add_library_root,
+            remove_library_root,
+            scan_library,
+            list_explorer_directory,
+            hydrate_video_metadata,
+            prune_deleted_library_data,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Nosved Player Desktop Tauri application");
