@@ -98,6 +98,7 @@ body {
   height: 100%;
   width: 100%;
   overflow: hidden;
+  overscroll-behavior-x: none;
   background-color: var(--md-sys-color-background);
   color: var(--md-sys-color-on-background);
   font-family: var(--font-family);
@@ -110,6 +111,125 @@ body {
   height: 100%;
   width: 100%;
   display: flex;
+  overflow: hidden;
+  overscroll-behavior-x: none;
+  min-width: 0;
+}
+
+:root {
+  --page-pad-x: 28px;
+  --page-pad-y: 28px;
+  --bottom-nav-height: 64px;
+}
+
+@media (max-width: 1023px) {
+  :root {
+    --page-pad-x: 20px;
+    --page-pad-y: 20px;
+  }
+}
+
+@media (max-width: 639px) {
+  :root {
+    --page-pad-x: 14px;
+    --page-pad-y: 14px;
+  }
+}
+
+@media (max-height: 559px) {
+  :root {
+    --page-pad-y: 14px;
+  }
+}
+
+.main-content-pane {
+  container-type: inline-size;
+  container-name: workspace;
+  min-width: 0;
+  overflow-x: hidden;
+}
+
+.fluid-media-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--card-min, 210px)), 1fr));
+  gap: 1rem;
+}
+
+@container workspace (max-width: 639px) {
+  .fluid-media-grid {
+    --card-min: 156px;
+    gap: 0.75rem;
+  }
+}
+
+@container workspace (max-width: 359px) {
+  .fluid-media-grid {
+    --card-min: 220px;
+  }
+}
+
+.sidebar-width-transition {
+  transition: width 180ms cubic-bezier(0.2, 0, 0, 1), min-width 180ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.sidebar-width-transition[data-resizing="true"] {
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-width-transition {
+    transition: none !important;
+  }
+  .nav-anim-back,
+  .nav-anim-forward,
+  .nav-anim-push,
+  .nav-anim-player {
+    animation: none !important;
+  }
+}
+
+@keyframes navEnterFromLeft {
+  from {
+    opacity: 0.72;
+    transform: translate3d(-18px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes navEnterFromRight {
+  from {
+    opacity: 0.72;
+    transform: translate3d(18px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes navEnterFade {
+  from {
+    opacity: 0.78;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.nav-anim-back {
+  animation: navEnterFromLeft 180ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.nav-anim-forward,
+.nav-anim-push {
+  animation: navEnterFromRight 180ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.nav-anim-player {
+  animation: navEnterFade 150ms cubic-bezier(0.2, 0, 0, 1);
 }
 
 /* ==========================================================================

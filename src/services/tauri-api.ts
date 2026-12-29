@@ -21,6 +21,12 @@ import type {
   CaptureFrameResult,
   VideoBounds,
   OverlaySyncState,
+  NetworkStreamOptions,
+  YtdlpAvailability,
+  YtdlpUpdateResult,
+  SystemHardwareInfo,
+  MediaInfo,
+  DefaultPlayerStatus,
 } from './desktop-types';
 import {
   onPlaybackStatus,
@@ -50,8 +56,16 @@ export const tauriDesktopAPI: DesktopAPI = {
     return invoke<unknown>('app_runtime_diagnostics');
   },
 
+  getSystemHardwareInfo: async (): Promise<SystemHardwareInfo> => {
+    return invoke<SystemHardwareInfo>('app_system_hardware_info');
+  },
+
   ping: async (): Promise<PingResult> => {
     return invoke<PingResult>('app_ping');
+  },
+
+  takePendingOpenFile: async (): Promise<string | null> => {
+    return invoke<string | null>('app_take_pending_open_file');
   },
 
   // Player
@@ -92,6 +106,28 @@ export const tauriDesktopAPI: DesktopAPI = {
 
   loadFile: async (filePath: string): Promise<PlaybackStatus> => {
     return invoke<PlaybackStatus>('player_load_file', { filePath });
+  },
+
+  loadNetworkStream: async (
+    url: string,
+    options?: NetworkStreamOptions
+  ): Promise<PlaybackStatus> => {
+    return invoke<PlaybackStatus>('player_load_network_stream', {
+      url,
+      title: options?.title ?? null,
+      ytdlFormat: options?.ytdlFormat ?? null,
+      userAgent: options?.userAgent ?? null,
+      referrer: options?.referrer ?? null,
+      httpHeaderFields: options?.httpHeaderFields ?? null,
+    });
+  },
+
+  checkYtdlpAvailable: async (): Promise<YtdlpAvailability> => {
+    return invoke<YtdlpAvailability>('player_check_ytdlp_available');
+  },
+
+  updateYtdlp: async (): Promise<YtdlpUpdateResult> => {
+    return invoke<YtdlpUpdateResult>('player_update_ytdlp');
   },
 
   play: async (): Promise<PlaybackStatus> => {
@@ -153,6 +189,10 @@ export const tauriDesktopAPI: DesktopAPI = {
   // Tracks
   getTracks: async (): Promise<PlayerTracksSnapshot> => {
     return invoke<PlayerTracksSnapshot>('player_get_tracks');
+  },
+
+  getMediaInfo: async (): Promise<MediaInfo> => {
+    return invoke<MediaInfo>('player_get_media_info');
   },
 
   setAudioTrack: async (trackId: number | string): Promise<PlayerTracksSnapshot> => {
@@ -258,6 +298,16 @@ export const tauriDesktopAPI: DesktopAPI = {
 
   isMaximized: async (): Promise<boolean> => {
     return invoke<boolean>('window_is_maximized');
+  },
+
+  getDefaultPlayerStatus: async (): Promise<DefaultPlayerStatus> => {
+    return invoke<DefaultPlayerStatus>('window_get_default_player_status');
+  },
+  registerDefaultPlayer: async (): Promise<DefaultPlayerStatus> => {
+    return invoke<DefaultPlayerStatus>('window_register_default_player');
+  },
+  openDefaultAppsSettings: async (): Promise<DefaultPlayerStatus> => {
+    return invoke<DefaultPlayerStatus>('window_open_default_apps_settings');
   },
 
   // Native Fullscreen Overlay

@@ -166,7 +166,7 @@ export const FullscreenFloatingIsland: React.FC<FullscreenFloatingIslandProps> =
   return (
     <div
       style={{ zIndex: 70 }}
-      className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-[70] w-[540px] max-w-[92vw] rounded-2xl bg-[#1c1b22]/95 backdrop-blur-2xl border border-white/10 shadow-[0_24px_60px_rgba(0,0,0,0.75)] px-5 py-3 flex flex-col gap-2 transition-all duration-300 select-none text-foreground ${
+      className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-[70] w-[min(calc(100vw-24px),780px)] rounded-2xl bg-[#1c1b22]/95 backdrop-blur-2xl border border-white/10 shadow-[0_24px_60px_rgba(0,0,0,0.75)] px-5 max-sm:px-3.5 py-3 flex flex-col gap-2 transition-all duration-300 select-none text-foreground ${
         showOverlay
           ? 'opacity-100 translate-y-0 pointer-events-auto'
           : 'opacity-0 translate-y-6 pointer-events-none'
@@ -202,11 +202,11 @@ export const FullscreenFloatingIsland: React.FC<FullscreenFloatingIslandProps> =
               </span>
             )}
             {playbackStatus.fps && playbackStatus.fps > 0 && (
-              <span className="bg-white/10 px-1.5 py-0.5 rounded text-white/70">
+              <span className="bg-white/10 px-1.5 py-0.5 rounded text-white/70 max-[520px]:hidden">
                 {Math.round(playbackStatus.fps)} FPS
               </span>
             )}
-            <span className="bg-primary/20 text-primary px-1.5 py-0.5 rounded font-bold">
+            <span className="bg-primary/20 text-primary px-1.5 py-0.5 rounded font-bold max-[520px]:hidden">
               {playbackStatus.hwdec && playbackStatus.hwdec !== 'no' ? playbackStatus.hwdec.toUpperCase() : 'HW'}
             </span>
           </div>
@@ -425,7 +425,7 @@ export const FullscreenFloatingIsland: React.FC<FullscreenFloatingIslandProps> =
           }}
         >
           {/* Floating Hover Time Badge */}
-          {isHoveringScrubber && hoverX !== null && currentDuration > 0 && (
+          {isHoveringScrubber && hoverX !== null && Number.isFinite(currentDuration) && currentDuration > 0 && (
             <div
               className="absolute -top-7 -translate-x-1/2 px-2 py-0.5 bg-[#18171f] text-white border border-white/15 rounded-md text-[11px] font-mono pointer-events-none shadow-xl z-50 whitespace-nowrap"
               style={{ left: `${hoverX}px` }}
@@ -448,10 +448,17 @@ export const FullscreenFloatingIsland: React.FC<FullscreenFloatingIslandProps> =
           </div>
         </div>
 
-        {/* Total Duration */}
-        <span className="font-mono text-xs text-white/75 font-medium shrink-0 select-none">
-          {formatTime(currentDuration)}
-        </span>
+        {/* Total Duration or LIVE badge */}
+        {Number.isFinite(currentDuration) && currentDuration > 0 ? (
+          <span className="font-mono text-xs text-white/75 font-medium shrink-0 select-none">
+            {formatTime(currentDuration)}
+          </span>
+        ) : (
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-500/20 text-red-400 border border-red-500/30 font-mono text-[10px] font-bold shrink-0 select-none">
+            <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
+            LIVE
+          </span>
+        )}
       </div>
     </div>
   );

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Library,
   FolderPlus,
@@ -7,14 +7,21 @@ import {
   LayoutGrid,
   List,
   Play,
+  Folder,
+  X,
 } from 'lucide-react';
 import type { MediaItem } from '../types/electron';
 import { formatTime, formatBytes, formatDate } from '../utils/formatters';
 import { VideoThumbnail } from './VideoThumbnail';
+import { handleMediaGridKeyDown } from '../utils/mediaNavigation';
 
 interface LibraryViewProps {
   libraryItems: MediaItem[];
   showThumbnails?: boolean;
+  selectedMediaId?: string | null;
+  folderFilter?: string | null;
+  onClearFolderFilter?: () => void;
+  onSelectMedia?: (item: MediaItem | null) => void;
   onImportFiles: () => void;
   onOpenMedia: (filePath: string) => void;
   onRemoveMedia: (id: string, e: React.MouseEvent) => void;
@@ -25,6 +32,10 @@ interface LibraryViewProps {
 export const LibraryView: React.FC<LibraryViewProps> = React.memo(({
   libraryItems,
   showThumbnails = true,
+  selectedMediaId = null,
+  folderFilter = null,
+  onClearFolderFilter,
+  onSelectMedia,
   onImportFiles,
   onOpenMedia,
   onRemoveMedia,
@@ -41,14 +52,24 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo(({
 
   const [visibleCount, setVisibleCount] = useState(48);
 
+  const filteredItems = useMemo(() => {
+    if (!folderFilter) return libraryItems;
+    const target = folderFilter.toLowerCase();
+    return libraryItems.filter((item) => {
+      const idx = Math.max(item.filePath.lastIndexOf('\\'), item.filePath.lastIndexOf('/'));
+      const dir = idx > 0 ? item.filePath.slice(0, idx).toLowerCase() : '';
+      return dir === target;
+    });
+  }, [libraryItems, folderFilter]);
+
   const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
     const el = e.currentTarget;
     if (el.scrollHeight - el.scrollTop - el.clientHeight < 400) {
-      setVisibleCount((prev) => Math.min(prev + 36, libraryItems.length));
+      setVisibleCount((prev) => Math.min(prev + 36, filteredItems.length));
     }
   };
 
-  const displayedItems = libraryItems.slice(0, visibleCount);
+  const displayedItems = filteredItems.slice(0, visibleCount);
 
   const handleSetViewMode = (mode: 'grid' | 'list') => {
     setViewMode(mode);
@@ -60,15 +81,37 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo(({
   return (
     <div
       onScroll={handleScroll}
-      className="flex-1 min-h-0 h-full overflow-y-auto p-7 flex flex-col gap-6 max-w-[1400px] mx-auto w-full select-none"
+      className="flex-1 min-h-0 min-w-0 h-full overflow-y-auto overflow-x-hidden px-[var(--page-pad-x)] py-[var(--page-pad-y)] flex flex-col gap-6 max-w-[1400px] mx-auto w-full select-none"
     >
-      <div className="flex items-center justify-between pb-4 border-b border-border">
-        <div className="flex items-center gap-3">
+      <div className="flex items-center justify-between gap-3 flex-wrap pb-4 border-b border-border">
+        <div className="flex items-center gap-3 flex-wrap">
           <Library size={22} className="text-primary" />
           <h2 className="text-xl font-bold text-foreground">Media Library</h2>
           <span className="text-xs px-2.5 py-0.5 rounded-full bg-primary-container text-on-primary-container font-medium">
-            {libraryItems.length} videos
+            {filteredItems.length} videos
           </span>
+          {folderFilter && (
+            <span
+              className="inline-flex items-center gap-1.5 text-xs px-2.5 py-0.5 rounded-full bg-surface-elevated border border-primary/40 text-foreground font-medium"
+              title={folderFilter}
+            >
+              <Folder size={12} className="text-primary shrink-0" />
+              <span className="max-w-[220px] truncate">
+                {folderFilter.slice(Math.max(folderFilter.lastIndexOf('\\'), folderFilter.lastIndexOf('/')) + 1) || folderFilter}
+              </span>
+              {onClearFolderFilter && (
+                <button
+                  type="button"
+                  onClick={onClearFolderFilter}
+                  className="p-0.5 rounded-full hover:bg-surface-muted text-muted-foreground hover:text-foreground border-none bg-transparent cursor-pointer"
+                  title="Clear folder filter"
+                  aria-label="Clear folder filter"
+                >
+                  <X size={12} />
+                </button>
+              )}
+            </span>
+          )}
         </div>
         <div className="flex items-center gap-3">
           {/* View Mode Toggle */}
@@ -113,7 +156,7 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo(({
         </div>
       </div>
 
-      {libraryItems.length === 0 ? (
+      {filteredItems.length === 0 ? (
         <div className="flex-1 flex flex-col items-center justify-center gap-4 text-center p-12 text-muted-foreground my-auto">
           <div className="w-16 h-16 rounded-2xl bg-surface-muted border border-border flex items-center justify-center text-primary/60">
             <Library size={36} />
@@ -130,15 +173,37 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo(({
           </button>
         </div>
       ) : viewMode === 'grid' ? (
-        <div className="grid grid-cols-4 max-2xl:grid-cols-3 max-lg:grid-cols-2 max-sm:grid-cols-1 gap-4">
-          {displayedItems.map((item) => (
+        <div
+          data-media-nav-container
+          className="fluid-media-grid"
+        >
+          {displayedItems.map((item, idx) => {
+            const isSelected = selectedMediaId === item.id;
+            return (
             <div
               key={item.id}
-              className={`rounded-xl overflow-hidden bg-surface border border-border hover:border-primary/50 hover:shadow-md transition-all duration-200 cursor-pointer group flex flex-col ${
-                item.isMissing ? 'opacity-50' : ''
-              }`}
-              onClick={() => !item.isMissing && onOpenMedia(item.filePath)}
-              onContextMenu={(e) => onMediaContextMenu?.(e, item)}
+              data-media-nav-item
+              tabIndex={0}
+              className={`rounded-xl overflow-hidden bg-surface border hover:border-primary/50 hover:shadow-md transition-all duration-200 cursor-pointer group flex flex-col outline-none ${
+                isSelected
+                  ? 'border-primary ring-2 ring-primary bg-primary-container/15 shadow-md'
+                  : 'border-border'
+              } ${item.isMissing ? 'opacity-50' : ''}`}
+              onClick={() => onSelectMedia?.(item)}
+              onDoubleClick={() => !item.isMissing && onOpenMedia(item.filePath)}
+              onKeyDown={(e) =>
+                handleMediaGridKeyDown(
+                  e,
+                  displayedItems,
+                  idx,
+                  (next) => onSelectMedia?.(next),
+                  (target) => onOpenMedia(target.filePath)
+                )
+              }
+              onContextMenu={(e) => {
+                onSelectMedia?.(item);
+                onMediaContextMenu?.(e, item);
+              }}
             >
               <div className="aspect-video w-full relative bg-surface-dim overflow-hidden flex items-center justify-center">
                 <VideoThumbnail
@@ -227,19 +292,39 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo(({
                 </button>
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       ) : (
         /* List Mode View */
-        <div className="flex flex-col gap-2.5">
-          {displayedItems.map((item) => (
+        <div data-media-nav-container className="flex flex-col gap-2.5">
+          {displayedItems.map((item, idx) => {
+            const isSelected = selectedMediaId === item.id;
+            return (
             <div
               key={item.id}
-              className={`rounded-xl p-3 bg-surface border border-border hover:border-primary/50 hover:bg-surface-elevated transition-all duration-200 cursor-pointer flex items-center gap-4 group ${
-                item.isMissing ? 'opacity-50' : ''
-              }`}
-              onClick={() => !item.isMissing && onOpenMedia(item.filePath)}
-              onContextMenu={(e) => onMediaContextMenu?.(e, item)}
+              data-media-nav-item
+              tabIndex={0}
+              className={`rounded-xl p-3 bg-surface border hover:border-primary/50 hover:bg-surface-elevated transition-all duration-200 cursor-pointer flex items-center gap-4 group outline-none ${
+                isSelected
+                  ? 'border-primary ring-2 ring-primary bg-primary-container/15'
+                  : 'border-border'
+              } ${item.isMissing ? 'opacity-50' : ''}`}
+              onClick={() => onSelectMedia?.(item)}
+              onDoubleClick={() => !item.isMissing && onOpenMedia(item.filePath)}
+              onKeyDown={(e) =>
+                handleMediaGridKeyDown(
+                  e,
+                  displayedItems,
+                  idx,
+                  (next) => onSelectMedia?.(next),
+                  (target) => onOpenMedia(target.filePath)
+                )
+              }
+              onContextMenu={(e) => {
+                onSelectMedia?.(item);
+                onMediaContextMenu?.(e, item);
+              }}
             >
               <div className="w-24 sm:w-28 aspect-video rounded-lg overflow-hidden shrink-0 group-hover:scale-105 transition-transform relative bg-surface-dim flex items-center justify-center">
                 <VideoThumbnail
@@ -271,8 +356,8 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo(({
                   <span>Added {formatDate(item.firstAdded)}</span>
                   {item.videoHeight && (
                     <>
-                      <span className="opacity-50">&bull;</span>
-                      <span className="text-[10px] px-1.5 py-0.2 rounded bg-primary-container text-on-primary-container font-mono font-semibold">
+                      <span className="opacity-50 max-[520px]:hidden">&bull;</span>
+                      <span className="text-[10px] px-1.5 py-0.2 rounded bg-primary-container text-on-primary-container font-mono font-semibold max-[520px]:hidden">
                         {item.videoHeight >= 2160
                           ? '4K'
                           : item.videoHeight >= 1080
@@ -284,12 +369,12 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo(({
                     </>
                   )}
                   {item.videoCodec && (
-                    <span className="text-[10px] px-1.5 py-0.2 rounded bg-surface-muted text-muted-foreground font-mono">
+                    <span className="text-[10px] px-1.5 py-0.2 rounded bg-surface-muted text-muted-foreground font-mono max-[600px]:hidden">
                       {item.videoCodec.split(' ')[0]}
                     </span>
                   )}
                   {item.fps && (
-                    <span className="text-[10px] px-1.5 py-0.2 rounded bg-surface-muted text-muted-foreground font-mono">
+                    <span className="text-[10px] px-1.5 py-0.2 rounded bg-surface-muted text-muted-foreground font-mono max-[600px]:hidden">
                       {Math.round(item.fps)} fps
                     </span>
                   )}
@@ -319,7 +404,8 @@ export const LibraryView: React.FC<LibraryViewProps> = React.memo(({
                 </button>
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

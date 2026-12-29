@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import type { PlaybackStatus, PlayerInitResult } from '../services/desktop-types';
+import type { PlaybackStatus, PlayerInitResult, NetworkStreamOptions } from '../services/desktop-types';
 import type { ResumePromptState } from '../components/PlayerView';
 import { desktopAPI } from '../services/desktop-api';
 
@@ -182,6 +182,30 @@ export function usePlayerState({ resumePlaybackPrompt, onNavigateToPlayer }: Use
     [resumePlaybackPrompt, onNavigateToPlayer]
   );
 
+  const openNetworkStream = useCallback(
+    async (url: string, options?: NetworkStreamOptions) => {
+      setResumePrompt(null);
+      pendingAutoStartRef.current = {
+        filePath: url,
+        position: 0,
+        play: true,
+      };
+      const status = await desktopAPI.loadNetworkStream(url, options);
+      setPlaybackStatus(status);
+      onNavigateToPlayer();
+      if (
+        status.mediaState !== 'idle' &&
+        status.mediaState !== 'loading' &&
+        status.mediaState !== 'error'
+      ) {
+        pendingAutoStartRef.current = null;
+        await desktopAPI.play();
+      }
+      return status;
+    },
+    [onNavigateToPlayer]
+  );
+
   const handleResumePlayback = useCallback(async () => {
     if (!resumePrompt) return;
     const target = resumePrompt.position;
@@ -337,6 +361,7 @@ export function usePlayerState({ resumePlaybackPrompt, onNavigateToPlayer }: Use
     resumePrompt,
     setResumePrompt,
     openMediaWithResumeCheck,
+    openNetworkStream,
     handleResumePlayback,
     handleStartFromBeginning,
     handleOpenFile,

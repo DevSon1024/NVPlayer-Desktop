@@ -448,7 +448,92 @@ impl PlayerEngine {
             self.emit_status(&snap);
         }
 
-        let cmd_res = self.with_handle(|h| h.command(&["loadfile", &path_str, "replace"]));
+        let cmd_res = self.with_handle(|h| {
+            // Reset stream-only properties so custom headers/titles never leak into local playback.
+            let _ = h.set_property_string("user-agent", "");
+            let _ = h.set_property_string("referrer", "");
+            let _ = h.set_property_string("http-header-fields", "");
+            let _ = h.set_property_string("force-media-title", "");
+            h.command(&["loadfile", &path_str, "replace"])
+        });
+        if let Err(err) = cmd_res {
+            let err_snapshot = {
+                let mut st = self
+                    .playback_status
+                    .lock()
+                    .map_err(|_| AppError::Internal("PlaybackStatus mutex poisoned".to_string()))?;
+                st.media_state = MediaPlaybackState::Error;
+                st.error = Some(err.to_string());
+                st.clone()
+            };
+            self.emit_status(&err_snapshot);
+            return Err(err);
+        }
+
+        self.get_playback_status()
+    }
+
+    pub fn load_network_stream(
+        &self,
+        url: &str,
+        title: Option<&str>,
+        ytdl_format: Option<&str>,
+        user_agent: Option<&str>,
+        referrer: Option<&str>,
+        http_header_fields: Option<&[String]>,
+    ) -> AppResult<PlaybackStatus> {
+        let validated_url = crate::app::paths::validate_stream_url(url)?;
+        self.ensure_initialized()?;
+
+        {
+            let mut st = self
+                .playback_status
+                .lock()
+                .map_err(|_| AppError::Internal("PlaybackStatus mutex poisoned".to_string()))?;
+            st.current_file = Some(validated_url.clone());
+            st.media_state = MediaPlaybackState::Loading;
+            st.position = None;
+            st.duration = None;
+            st.error = None;
+        }
+        if let Ok(snap) = self.get_playback_status() {
+            self.emit_status(&snap);
+        }
+
+        let clean_title = title.map(str::trim).filter(|s| !s.is_empty()).unwrap_or("");
+        let clean_ytdl_fmt = ytdl_format
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("bestvideo+bestaudio/best");
+        let clean_ua = user_agent
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("");
+        let clean_ref = referrer
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("");
+        let clean_headers = http_header_fields
+            .map(|fields| {
+                fields
+                    .iter()
+                    .map(|f| f.trim())
+                    .filter(|f| !f.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(",")
+            })
+            .unwrap_or_default();
+
+        let cmd_res = self.with_handle(|h| {
+            let _ = h.set_property_string("ytdl", "yes");
+            let _ = h.set_property_string("ytdl-format", clean_ytdl_fmt);
+            let _ = h.set_property_string("force-media-title", clean_title);
+            let _ = h.set_property_string("user-agent", clean_ua);
+            let _ = h.set_property_string("referrer", clean_ref);
+            let _ = h.set_property_string("http-header-fields", &clean_headers);
+            h.command(&["loadfile", &validated_url, "replace"])
+        });
+
         if let Err(err) = cmd_res {
             let err_snapshot = {
                 let mut st = self
@@ -862,6 +947,26 @@ impl PlayerEngine {
         self.with_handle(|h| Ok(read_tracks_from_handle(h)))
     }
 
+    pub fn get_media_info(&self) -> AppResult<crate::player::state::MediaInfo> {
+        if self.get_status().state != PlayerLifecycleState::Initialized {
+            return Ok(crate::player::state::MediaInfo::default());
+        }
+
+        let (current_file, media_state) = {
+            let st = self
+                .playback_status
+                .lock()
+                .map_err(|_| AppError::Internal("PlaybackStatus mutex poisoned".to_string()))?;
+            (st.current_file.clone(), st.media_state)
+        };
+
+        if current_file.is_none() || media_state == MediaPlaybackState::Idle {
+            return Ok(crate::player::state::MediaInfo::default());
+        }
+
+        self.with_handle(|h| Ok(read_media_info_from_handle(h, current_file.as_deref())))
+    }
+
     pub fn set_audio_track(&self, track_id: &str) -> AppResult<PlayerTracksSnapshot> {
         let clean = validate_non_empty_arg(track_id, "trackId")?;
         self.with_handle(|h| {
@@ -1094,6 +1199,205 @@ fn read_tracks_from_handle(handle: &MpvHandle) -> PlayerTracksSnapshot {
         selected_audio_id: parse_selected("aid"),
         selected_subtitle_id: parse_selected("sid"),
         subtitles_visible: handle.get_property_flag("sub-visibility").unwrap_or(true),
+    }
+}
+
+fn non_empty_prop(handle: &MpvHandle, name: &str) -> Option<String> {
+    handle
+        .get_property_string(name)
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+}
+
+fn finite_f64_prop(handle: &MpvHandle, name: &str) -> Option<f64> {
+    handle.get_property_f64(name).filter(|v| v.is_finite())
+}
+
+fn derive_hdr_format(
+    has_video: bool,
+    primaries: Option<&str>,
+    gamma: Option<&str>,
+    colormatrix: Option<&str>,
+    sig_peak: Option<f64>,
+    light: Option<&str>,
+) -> Option<String> {
+    if !has_video {
+        return None;
+    }
+    let cm = colormatrix.unwrap_or("").to_ascii_lowercase();
+    let gm = gamma.unwrap_or("").to_ascii_lowercase();
+    let pr = primaries.unwrap_or("").to_ascii_lowercase();
+    let lt = light.unwrap_or("").to_ascii_lowercase();
+
+    if cm.contains("dolbyvision") || gm.contains("dolby") {
+        return Some("Dolby Vision".to_string());
+    }
+    if gm == "pq" || gm == "smpte2084" || gm.contains("st2084") {
+        return Some("HDR10 / PQ".to_string());
+    }
+    if gm == "hlg" || gm == "arib-std-b67" {
+        return Some("HLG".to_string());
+    }
+    if pr == "bt.2020" && (sig_peak.unwrap_or(0.0) > 1.5 || lt == "hdr") {
+        return Some("HDR".to_string());
+    }
+    Some("SDR".to_string())
+}
+
+fn read_media_info_from_handle(
+    handle: &MpvHandle,
+    current_file: Option<&str>,
+) -> crate::player::state::MediaInfo {
+    use crate::player::state::{
+        MediaInfo, MediaInfoAudio, MediaInfoColor, MediaInfoGeneral, MediaInfoVideo,
+        MediaTrackDetail,
+    };
+
+    let path = non_empty_prop(handle, "path").or_else(|| current_file.map(str::to_string));
+    let is_network_stream = path
+        .as_deref()
+        .map(crate::app::paths::is_network_url)
+        .unwrap_or(false);
+    let filename = non_empty_prop(handle, "filename").or_else(|| {
+        path.as_deref().and_then(|p| {
+            std::path::Path::new(p)
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+        })
+    });
+
+    let general = MediaInfoGeneral {
+        filename,
+        path,
+        file_format: non_empty_prop(handle, "file-format"),
+        file_size: handle.get_property_i64("file-size").filter(|&s| s >= 0),
+        duration: finite_f64_prop(handle, "duration").filter(|&d| d >= 0.0),
+        is_network_stream,
+        demuxer_cache_duration: finite_f64_prop(handle, "demuxer-cache-duration")
+            .filter(|&d| d >= 0.0),
+    };
+
+    let video_codec = non_empty_prop(handle, "video-codec");
+    let video_format = non_empty_prop(handle, "video-format");
+    let width = handle.get_property_i64("video-params/w").filter(|&v| v > 0);
+    let height = handle.get_property_i64("video-params/h").filter(|&v| v > 0);
+    let has_video = video_codec.is_some() || width.is_some() || height.is_some();
+
+    let video = MediaInfoVideo {
+        codec: video_codec,
+        codec_name: video_format,
+        width,
+        height,
+        display_width: handle
+            .get_property_i64("video-params/dw")
+            .filter(|&v| v > 0),
+        display_height: handle
+            .get_property_i64("video-params/dh")
+            .filter(|&v| v > 0),
+        aspect: finite_f64_prop(handle, "video-params/aspect").filter(|&v| v > 0.0),
+        container_fps: finite_f64_prop(handle, "container-fps").filter(|&v| v > 0.0),
+        estimated_fps: finite_f64_prop(handle, "estimated-vf-fps").filter(|&v| v > 0.0),
+        bitrate: finite_f64_prop(handle, "video-bitrate").filter(|&v| v > 0.0),
+        hwdec_current: non_empty_prop(handle, "hwdec-current"),
+        dropped_frames: handle
+            .get_property_i64("frame-drop-count")
+            .filter(|&v| v >= 0),
+        decoder_dropped_frames: handle
+            .get_property_i64("decoder-frame-drop-count")
+            .filter(|&v| v >= 0),
+    };
+
+    let primaries = non_empty_prop(handle, "video-params/primaries");
+    let gamma = non_empty_prop(handle, "video-params/gamma");
+    let colormatrix = non_empty_prop(handle, "video-params/colormatrix");
+    let sig_peak = finite_f64_prop(handle, "video-params/sig-peak").filter(|&v| v > 0.0);
+    let light = non_empty_prop(handle, "video-params/light");
+    let hdr_format = derive_hdr_format(
+        has_video,
+        primaries.as_deref(),
+        gamma.as_deref(),
+        colormatrix.as_deref(),
+        sig_peak,
+        light.as_deref(),
+    );
+
+    let color = MediaInfoColor {
+        pixel_format: non_empty_prop(handle, "video-params/pixelformat"),
+        hw_pixel_format: non_empty_prop(handle, "video-params/hw-pixelformat"),
+        primaries,
+        gamma,
+        colormatrix,
+        colorlevels: non_empty_prop(handle, "video-params/colorlevels"),
+        sig_peak,
+        light,
+        hdr_format,
+    };
+
+    let audio = MediaInfoAudio {
+        codec: non_empty_prop(handle, "audio-codec"),
+        codec_name: non_empty_prop(handle, "audio-codec-name"),
+        bitrate: finite_f64_prop(handle, "audio-bitrate").filter(|&v| v > 0.0),
+        sample_rate: handle
+            .get_property_i64("audio-params/samplerate")
+            .filter(|&v| v > 0),
+        channels: non_empty_prop(handle, "audio-params/channels"),
+        channel_count: handle
+            .get_property_i64("audio-params/channel-count")
+            .filter(|&v| v > 0),
+        sample_format: non_empty_prop(handle, "audio-params/format"),
+    };
+
+    let count = handle
+        .get_property_i64("track-list/count")
+        .and_then(|c| usize::try_from(c).ok())
+        .unwrap_or(0);
+    let mut tracks = Vec::with_capacity(count);
+    for i in 0..count {
+        let track_type = non_empty_prop(handle, &format!("track-list/{i}/type"))
+            .unwrap_or_else(|| "unknown".to_string());
+        let id = handle
+            .get_property_i64(&format!("track-list/{i}/id"))
+            .unwrap_or((i + 1) as i64);
+        tracks.push(MediaTrackDetail {
+            id,
+            track_type,
+            title: non_empty_prop(handle, &format!("track-list/{i}/title")),
+            lang: non_empty_prop(handle, &format!("track-list/{i}/lang")),
+            codec: non_empty_prop(handle, &format!("track-list/{i}/codec")),
+            selected: handle
+                .get_property_flag(&format!("track-list/{i}/selected"))
+                .unwrap_or(false),
+            is_default: handle
+                .get_property_flag(&format!("track-list/{i}/default"))
+                .unwrap_or(false),
+            forced: handle
+                .get_property_flag(&format!("track-list/{i}/forced"))
+                .unwrap_or(false),
+            external: handle
+                .get_property_flag(&format!("track-list/{i}/external"))
+                .unwrap_or(false),
+            demux_w: handle
+                .get_property_i64(&format!("track-list/{i}/demux-w"))
+                .filter(|&v| v > 0),
+            demux_h: handle
+                .get_property_i64(&format!("track-list/{i}/demux-h"))
+                .filter(|&v| v > 0),
+            demux_fps: finite_f64_prop(handle, &format!("track-list/{i}/demux-fps"))
+                .filter(|&v| v > 0.0),
+            demux_channels: non_empty_prop(handle, &format!("track-list/{i}/demux-channels")),
+            demux_samplerate: handle
+                .get_property_i64(&format!("track-list/{i}/demux-samplerate"))
+                .filter(|&v| v > 0),
+        });
+    }
+
+    MediaInfo {
+        loaded: true,
+        general,
+        video,
+        color,
+        audio,
+        tracks,
     }
 }
 

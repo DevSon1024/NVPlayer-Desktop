@@ -24,33 +24,37 @@ use commands::database::{
 };
 use commands::diagnostics::{
     app_get_info, app_get_logs, app_get_poc_video, app_get_security_state, app_ping,
-    app_runtime_diagnostics,
+    app_runtime_diagnostics, app_system_hardware_info,
 };
 use commands::dialogs::{
     dialog_export_settings_file, dialog_import_settings_file, dialog_pick_files, dialog_save_file,
     shell_show_item_in_folder,
 };
 use commands::lifecycle::{
-    app_get_lifecycle_status, app_initialize, app_shutdown, app_validate_path,
+    app_get_lifecycle_status, app_initialize, app_shutdown, app_take_pending_open_file,
+    app_validate_path,
 };
 use commands::metadata::{
     metadata_cleanup_cache, metadata_clear_cache, metadata_extract_media, metadata_get_status,
     metadata_get_thumbnail_path, metadata_refresh_all,
 };
 use commands::player::{
-    app_test_native_mpv, player_add_subtitle_file, player_capture_frame, player_frame_back_step,
-    player_frame_step, player_get_playback_status, player_get_property, player_get_status,
-    player_get_tracks, player_initialize, player_load_file, player_pause, player_play, player_seek,
-    player_set_audio_delay, player_set_audio_track, player_set_muted, player_set_property,
-    player_set_speed, player_set_subtitle_color, player_set_subtitle_delay,
+    app_test_native_mpv, player_add_subtitle_file, player_capture_frame,
+    player_check_ytdlp_available, player_frame_back_step, player_frame_step, player_get_media_info,
+    player_get_playback_status, player_get_property, player_get_status, player_get_tracks,
+    player_initialize, player_load_file, player_load_network_stream, player_pause, player_play,
+    player_seek, player_set_audio_delay, player_set_audio_track, player_set_muted,
+    player_set_property, player_set_speed, player_set_subtitle_color, player_set_subtitle_delay,
     player_set_subtitle_font_size, player_set_subtitle_track, player_set_subtitles_visible,
     player_set_volume, player_shutdown, player_toggle_mute, player_toggle_pause,
+    player_update_ytdlp,
 };
 use commands::window::{
     overlay_notify_interaction, overlay_send_action, overlay_send_activity,
-    overlay_set_ignore_mouse, overlay_sync_state, window_close, window_get_state,
-    window_get_system_theme, window_get_video_surface_status, window_is_fullscreen,
-    window_is_maximized, window_is_minimized, window_maximize, window_minimize,
+    overlay_set_ignore_mouse, overlay_sync_state, window_close, window_get_default_player_status,
+    window_get_state, window_get_system_theme, window_get_video_surface_status,
+    window_is_fullscreen, window_is_maximized, window_is_minimized, window_maximize,
+    window_minimize, window_open_default_apps_settings, window_register_default_player,
     window_set_fullscreen, window_set_title_bar_theme, window_set_video_bounds,
     window_show_video_context_menu, window_toggle_fullscreen, window_unmaximize,
 };
@@ -124,7 +128,24 @@ pub fn run() {
             }
 
             #[cfg(windows)]
+            {
+                let _ = crate::windows::file_association::register_default_player();
+                for arg in std::env::args().skip(1) {
+                    if arg.starts_with('-') {
+                        continue;
+                    }
+                    if let Ok(valid_path) = crate::app::paths::validate_local_path_syntax(&arg, "cliFile") {
+                        if valid_path.is_file() {
+                            state.set_pending_open_file(Some(valid_path.to_string_lossy().into_owned()));
+                            break;
+                        }
+                    }
+                }
+            }
+
+            #[cfg(windows)]
             if let Some(main_win) = app.get_webview_window("main") {
+                let _ = main_win.set_icon(tauri::include_image!("icons/icon.png"));
                 match main_win.hwnd() {
                     Ok(raw_hwnd) => {
                         let parent_hwnd = raw_hwnd.0 as isize;
@@ -180,52 +201,54 @@ pub fn run() {
                 Some(Arc::new(move |status| {
                     if !skip_poc_persist {
                         if let Some(ref current_file) = status.current_file {
-                            let has_meta = status.duration.is_some()
-                                || status.video_width.is_some()
-                                || status.video_height.is_some();
-                            let pos_to_save = match status.position {
-                                Some(pos) if pos > 1.0 => {
-                                    let now_ms = crate::db::current_epoch_millis();
-                                    let prev_ms = last_saved_pos_ms.load(Ordering::Relaxed);
-                                    let ended = matches!(
-                                        status.media_state,
-                                        crate::player::state::MediaPlaybackState::Ended
-                                    );
-                                    if now_ms - prev_ms > 4000 || status.paused || ended {
-                                        last_saved_pos_ms.store(now_ms, Ordering::Relaxed);
-                                        Some(pos)
-                                    } else {
-                                        None
+                            if !crate::app::paths::is_network_url(current_file) {
+                                let has_meta = status.duration.is_some()
+                                    || status.video_width.is_some()
+                                    || status.video_height.is_some();
+                                let pos_to_save = match status.position {
+                                    Some(pos) if pos > 1.0 => {
+                                        let now_ms = crate::db::current_epoch_millis();
+                                        let prev_ms = last_saved_pos_ms.load(Ordering::Relaxed);
+                                        let ended = matches!(
+                                            status.media_state,
+                                            crate::player::state::MediaPlaybackState::Ended
+                                        );
+                                        if now_ms - prev_ms > 4000 || status.paused || ended {
+                                            last_saved_pos_ms.store(now_ms, Ordering::Relaxed);
+                                            Some(pos)
+                                        } else {
+                                            None
+                                        }
                                     }
-                                }
-                                _ => None,
-                            };
+                                    _ => None,
+                                };
 
-                            if has_meta || pos_to_save.is_some() {
-                                let db_clone = Arc::clone(&db_for_events);
-                                let file_clone = current_file.clone();
-                                let dur = status.duration;
-                                let vw = status.video_width.map(i64::from);
-                                let vh = status.video_height.map(i64::from);
-                                tauri::async_runtime::spawn_blocking(move || {
-                                    if has_meta {
-                                        let _ = db_clone.add_or_update_media(
-                                            &file_clone,
-                                            Some(crate::db::AddOrUpdateMediaMetadata {
-                                                duration: dur,
-                                                video_width: vw,
-                                                video_height: vh,
-                                            }),
-                                        );
-                                    }
-                                    if let Some(pos) = pos_to_save {
-                                        let _ = db_clone.update_playback_position(
-                                            &file_clone,
-                                            pos,
-                                            dur,
-                                        );
-                                    }
-                                });
+                                if has_meta || pos_to_save.is_some() {
+                                    let db_clone = Arc::clone(&db_for_events);
+                                    let file_clone = current_file.clone();
+                                    let dur = status.duration;
+                                    let vw = status.video_width.map(i64::from);
+                                    let vh = status.video_height.map(i64::from);
+                                    tauri::async_runtime::spawn_blocking(move || {
+                                        if has_meta {
+                                            let _ = db_clone.add_or_update_media(
+                                                &file_clone,
+                                                Some(crate::db::AddOrUpdateMediaMetadata {
+                                                    duration: dur,
+                                                    video_width: vw,
+                                                    video_height: vh,
+                                                }),
+                                            );
+                                        }
+                                        if let Some(pos) = pos_to_save {
+                                            let _ = db_clone.update_playback_position(
+                                                &file_clone,
+                                                pos,
+                                                dur,
+                                            );
+                                        }
+                                    });
+                                }
                             }
                         }
                     }
@@ -259,6 +282,7 @@ pub fn run() {
             app_get_info,
             app_get_security_state,
             app_runtime_diagnostics,
+            app_system_hardware_info,
             app_get_logs,
             app_get_poc_video,
             app_test_native_mpv,
@@ -266,10 +290,14 @@ pub fn run() {
             app_shutdown,
             app_get_lifecycle_status,
             app_validate_path,
+            app_take_pending_open_file,
             player_initialize,
             player_get_status,
             player_shutdown,
             player_load_file,
+            player_load_network_stream,
+            player_check_ytdlp_available,
+            player_update_ytdlp,
             player_play,
             player_pause,
             player_toggle_pause,
@@ -283,6 +311,7 @@ pub fn run() {
             player_frame_back_step,
             player_capture_frame,
             player_get_tracks,
+            player_get_media_info,
             player_set_audio_track,
             player_set_subtitle_track,
             player_set_subtitles_visible,
@@ -313,6 +342,9 @@ pub fn run() {
             window_is_maximized,
             window_is_minimized,
             window_get_system_theme,
+            window_get_default_player_status,
+            window_register_default_player,
+            window_open_default_apps_settings,
             db_get_status,
             db_library_get_all,
             db_library_get_recent,
@@ -431,6 +463,9 @@ pub fn run() {
                 format!("Display scale factor changed to {scale_factor}"),
             );
             let _ = app_handle.emit("window:scale-factor-changed", scale_factor);
+            if state.windows().is_fullscreen().unwrap_or(false) {
+                let _ = crate::windows::overlay_window::sync_overlay_bounds(app_handle);
+            }
         }
         tauri::RunEvent::WindowEvent {
             label,

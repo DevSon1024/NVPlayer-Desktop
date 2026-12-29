@@ -22,31 +22,37 @@ export const M3GappedScrubber: React.FC<M3GappedScrubberProps> = ({
   const [hoverTime, setHoverTime] = useState<number>(0);
   const isDraggingRef = useRef(false);
 
-  const clampedPct = duration > 0 ? Math.max(0, Math.min(100, (currentPosition / duration) * 100)) : 0;
+  const safeDuration = Number.isFinite(duration) && duration > 0 ? duration : 0;
+  const safePosition = Number.isFinite(currentPosition) && currentPosition >= 0 ? currentPosition : 0;
+  const isDisabled = disabled || safeDuration <= 0;
+  const clampedPct = safeDuration > 0 ? Math.max(0, Math.min(100, (safePosition / safeDuration) * 100)) : 0;
 
   const calculateAndSeek = useCallback(
     (clientX: number) => {
-      if (!containerRef.current || !duration || duration <= 0) return;
+      if (!containerRef.current || safeDuration <= 0) return;
       const rect = containerRef.current.getBoundingClientRect();
+      if (rect.width <= 0) return;
       const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-      onSeek(ratio * duration);
+      onSeek(ratio * safeDuration);
     },
-    [duration, onSeek]
+    [safeDuration, onSeek]
   );
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (disabled || !duration || duration <= 0) return;
+    if (isDisabled) return;
     isDraggingRef.current = true;
     e.currentTarget.setPointerCapture(e.pointerId);
     calculateAndSeek(e.clientX);
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!containerRef.current || !duration) return;
+    if (!containerRef.current || safeDuration <= 0) return;
     const rect = containerRef.current.getBoundingClientRect();
+    if (rect.width <= 0) return;
     const x = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
-    setHoverX(x);
-    setHoverTime((x / rect.width) * duration);
+    const clampedTooltipX = rect.width > 56 ? Math.max(26, Math.min(rect.width - 26, x)) : rect.width / 2;
+    setHoverX(clampedTooltipX);
+    setHoverTime((x / rect.width) * safeDuration);
 
     if (isDraggingRef.current) {
       calculateAndSeek(e.clientX);
@@ -79,7 +85,7 @@ export const M3GappedScrubber: React.FC<M3GappedScrubberProps> = ({
       }}
     >
       {/* Floating Hover Timestamp Pill */}
-      {isHovering && hoverX !== null && !disabled && (
+      {isHovering && hoverX !== null && !isDisabled && (
         <div
           className="absolute -top-7 -translate-x-1/2 px-2.5 py-0.5 bg-surface-elevated text-foreground border border-border rounded-md text-[11px] font-mono pointer-events-none shadow-xl z-40 whitespace-nowrap"
           style={{ left: `${hoverX}px` }}

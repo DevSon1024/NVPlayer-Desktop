@@ -1,11 +1,32 @@
+use serde::Serialize;
+use std::sync::Arc;
 use tauri::{AppHandle, Manager, State};
 
 use crate::app::state::AppState;
 use crate::errors::{AppError, AppResult};
 use crate::player::state::{
-    CaptureFrameResult, MpvProofOfConceptResult, PlaybackStatus, PlayerServiceStatus,
+    CaptureFrameResult, MediaInfo, MpvProofOfConceptResult, PlaybackStatus, PlayerServiceStatus,
     PlayerTracksSnapshot,
 };
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct YtdlpAvailability {
+    pub available: bool,
+    pub binary: Option<String>,
+    pub version: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct YtdlpUpdateResult {
+    pub success: bool,
+    pub binary: Option<String>,
+    pub previous_version: Option<String>,
+    pub current_version: Option<String>,
+    pub updated: bool,
+    pub message: String,
+}
 
 fn parse_track_id_value(track_id: serde_json::Value) -> AppResult<String> {
     match track_id {
@@ -62,6 +83,193 @@ pub fn player_load_file(
 ) -> AppResult<PlaybackStatus> {
     state.require_active()?;
     state.player().load_media(&file_path)
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn player_load_network_stream(
+    state: State<'_, AppState>,
+    url: String,
+    title: Option<String>,
+    ytdl_format: Option<String>,
+    user_agent: Option<String>,
+    referrer: Option<String>,
+    http_header_fields: Option<Vec<String>>,
+) -> AppResult<PlaybackStatus> {
+    state.require_active()?;
+    let player = Arc::clone(state.player());
+    tauri::async_runtime::spawn_blocking(move || {
+        player.load_network_stream(
+            &url,
+            title.as_deref(),
+            ytdl_format.as_deref(),
+            user_agent.as_deref(),
+            referrer.as_deref(),
+            http_header_fields.as_deref(),
+        )
+    })
+    .await
+    .map_err(|err| AppError::Internal(format!("Stream load task failed: {err}")))?
+}
+
+#[tauri::command]
+pub async fn player_check_ytdlp_available() -> AppResult<YtdlpAvailability> {
+    tauri::async_runtime::spawn_blocking(probe_ytdlp_sync)
+        .await
+        .map_err(|err| AppError::Internal(format!("yt-dlp probe task failed: {err}")))
+}
+
+fn probe_ytdlp_sync() -> YtdlpAvailability {
+    for bin in ["yt-dlp", "youtube-dl"] {
+        let mut cmd = std::process::Command::new(bin);
+        cmd.arg("--version");
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
+        if let Ok(output) = cmd.output() {
+            if output.status.success() {
+                let ver = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                return YtdlpAvailability {
+                    available: true,
+                    binary: Some(bin.to_string()),
+                    version: if ver.is_empty() { None } else { Some(ver) },
+                };
+            }
+        }
+    }
+    YtdlpAvailability {
+        available: false,
+        binary: None,
+        version: None,
+    }
+}
+
+fn run_hidden_command(program: &str, args: &[&str]) -> std::io::Result<std::process::Output> {
+    let mut cmd = std::process::Command::new(program);
+    cmd.args(args);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    cmd.output()
+}
+
+fn combined_output_text(output: &std::process::Output) -> String {
+    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+    if !stdout.is_empty() && !stderr.is_empty() {
+        format!("{stdout}\n{stderr}")
+    } else if !stdout.is_empty() {
+        stdout
+    } else {
+        stderr
+    }
+}
+
+#[tauri::command]
+pub async fn player_update_ytdlp() -> AppResult<YtdlpUpdateResult> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let initial = probe_ytdlp_sync();
+        let Some(bin) = initial.binary.clone() else {
+            return YtdlpUpdateResult {
+                success: false,
+                binary: None,
+                previous_version: None,
+                current_version: None,
+                updated: false,
+                message: "yt-dlp was not found on your system PATH. Install yt-dlp first to enable updates."
+                    .to_string(),
+            };
+        };
+
+        match run_hidden_command(&bin, &["-U"]) {
+            Ok(output) => {
+                let mut final_success = output.status.success();
+                let mut combined = combined_output_text(&output);
+                let lower = combined.to_lowercase();
+
+                // If yt-dlp was installed via pip / PyPI wheel, fall back to pip upgrade automatically
+                if !final_success
+                    && (lower.contains("installed yt-dlp with pip")
+                        || lower.contains("wheel from pypi"))
+                {
+                    let pkg_name = if bin == "youtube-dl" { "youtube-dl" } else { "yt-dlp" };
+                    let pip_candidates: [(&str, [&str; 5]); 3] = [
+                        ("python", ["-m", "pip", "install", "-U", pkg_name]),
+                        ("py", ["-m", "pip", "install", "-U", pkg_name]),
+                        ("pip", ["install", "-U", pkg_name, "--disable-pip-version-check", "--no-input"]),
+                    ];
+
+                    for (prog, args) in pip_candidates {
+                        if let Ok(pip_out) = run_hidden_command(prog, &args) {
+                            let pip_text = combined_output_text(&pip_out);
+                            if pip_out.status.success() {
+                                final_success = true;
+                                combined = pip_text;
+                                break;
+                            } else if !pip_text.is_empty() {
+                                combined = pip_text;
+                            }
+                        }
+                    }
+                }
+
+                let after = probe_ytdlp_sync();
+                let prev_ver = initial.version.clone();
+                let curr_ver = after.version.clone().or_else(|| prev_ver.clone());
+                let lower_final = combined.to_lowercase();
+                let updated = prev_ver != curr_ver
+                    || lower_final.contains("updated yt-dlp")
+                    || lower_final.contains("updating to")
+                    || lower_final.contains("successfully installed");
+
+                let message = if final_success && !updated && lower_final.contains("requirement already satisfied") {
+                    format!(
+                        "{bin} is already up to date ({}).",
+                        curr_ver.as_deref().unwrap_or("latest")
+                    )
+                } else {
+                    combined
+                        .lines()
+                        .map(str::trim)
+                        .filter(|l| !l.is_empty())
+                        .last()
+                        .map(str::to_string)
+                        .unwrap_or_else(|| {
+                            if final_success {
+                                "yt-dlp check completed.".to_string()
+                            } else {
+                                "yt-dlp update command failed.".to_string()
+                            }
+                        })
+                };
+
+                YtdlpUpdateResult {
+                    success: final_success,
+                    binary: Some(bin),
+                    previous_version: prev_ver,
+                    current_version: curr_ver,
+                    updated,
+                    message,
+                }
+            }
+            Err(err) => YtdlpUpdateResult {
+                success: false,
+                binary: Some(bin),
+                previous_version: initial.version,
+                current_version: None,
+                updated: false,
+                message: format!("Failed to launch yt-dlp updater: {err}"),
+            },
+        }
+    })
+    .await
+    .map_err(|err| AppError::Internal(format!("yt-dlp update task failed: {err}")))
 }
 
 #[tauri::command]
@@ -146,6 +354,12 @@ pub fn player_capture_frame(
 pub fn player_get_tracks(state: State<'_, AppState>) -> AppResult<PlayerTracksSnapshot> {
     state.require_active()?;
     state.player().get_tracks()
+}
+
+#[tauri::command]
+pub fn player_get_media_info(state: State<'_, AppState>) -> AppResult<MediaInfo> {
+    state.require_active()?;
+    state.player().get_media_info()
 }
 
 #[tauri::command]

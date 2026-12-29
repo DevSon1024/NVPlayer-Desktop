@@ -42,3 +42,33 @@ export function formatCleanTitle(filePath: string | null | undefined): string {
   const nameWithoutExt = fileName.replace(/\.[^/.]+$/, '');
   return nameWithoutExt.replace(/[._]/g, ' ');
 }
+
+export function formatBitrate(bps: number | null | undefined): string {
+  if (bps === null || bps === undefined || !Number.isFinite(bps) || bps <= 0) {
+    return '—';
+  }
+  if (bps >= 1_000_000) {
+    return `${(bps / 1_000_000).toFixed(2)} Mbps`;
+  }
+  return `${Math.round(bps / 1_000)} kbps`;
+}
+
+export function formatSampleRate(hz: number | null | undefined): string {
+  if (hz === null || hz === undefined || !Number.isFinite(hz) || hz <= 0) {
+    return '—';
+  }
+  return `${(hz / 1000).toFixed(1).replace(/\.0$/, '')} kHz`;
+}
+
+export function formatFps(fps: number | null | undefined): string {
+  if (fps === null || fps === undefined || !Number.isFinite(fps) || fps <= 0) {
+    return '—';
+  }
+  return `${Number.isInteger(fps) ? fps : fps.toFixed(2)} fps`;
+}
+
+export function formatOrDash(value: string | number | null | undefined): string {
+  if (value === null || value === undefined) return '—';
+  if (typeof value === 'string' && value.trim().length === 0) return '—';
+  return String(value);
+}

@@ -18,6 +18,7 @@ interface FloatingIslandProps {
   activePlaylist: ActivePlaylistState | null;
   thumbnailKey?: string | null;
   showThumbnails?: boolean;
+  isCompact?: boolean;
   onNavigateToPlayer: () => void;
   onTogglePlayPause: () => void;
   onToggleMute: () => void;
@@ -31,6 +32,7 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
   activePlaylist,
   thumbnailKey,
   showThumbnails = true,
+  isCompact = false,
   onNavigateToPlayer,
   onTogglePlayPause,
   onToggleMute,
@@ -51,7 +53,11 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
 
   return (
     <aside
-      className="fixed bottom-6 right-6 left-[284px] max-md:left-[216px] max-w-[620px] ml-auto z-50 rounded-2xl bg-surface/90 backdrop-blur-xl border border-border shadow-2xl overflow-hidden cursor-pointer transition-all duration-200 hover:-translate-y-0.5 select-none"
+      className={
+        isCompact
+          ? 'fixed bottom-[64px] left-0 right-0 z-40 bg-surface/95 backdrop-blur-xl border-t border-border shadow-lg overflow-hidden cursor-pointer select-none'
+          : 'fixed bottom-6 right-6 max-w-[min(620px,calc(100vw-24px))] w-[min(560px,calc(100vw-110px))] z-50 rounded-2xl bg-surface/90 backdrop-blur-xl border border-border shadow-2xl overflow-hidden cursor-pointer transition-all duration-200 hover:-translate-y-0.5 select-none'
+      }
       onClick={onNavigateToPlayer}
       onContextMenu={onContextMenu}
       title="Click to expand player view"
@@ -109,10 +115,10 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
           className="flex items-center gap-1.5 shrink-0"
           onClick={(e) => e.stopPropagation()}
         >
-          {activePlaylist && onPlayPrev && (
+          {!isCompact && activePlaylist && onPlayPrev && (
             <button
               type="button"
-              className="w-7 h-7 rounded-full bg-surface-muted hover:bg-surface-elevated text-foreground border border-border flex items-center justify-center cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              className="w-7 h-7 rounded-full bg-surface-muted hover:bg-surface-elevated text-foreground border border-border flex items-center justify-center cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed outline-none focus-visible:ring-2 focus-visible:ring-primary max-[520px]:hidden"
               onClick={onPlayPrev}
               disabled={activePlaylist.currentIndex <= 0}
               title="Previous playlist item"
@@ -132,10 +138,10 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
             {playbackStatus.paused ? <Play size={16} /> : <Pause size={16} />}
           </button>
 
-          {activePlaylist && onPlayNext && (
+          {!isCompact && activePlaylist && onPlayNext && (
             <button
               type="button"
-              className="w-7 h-7 rounded-full bg-surface-muted hover:bg-surface-elevated text-foreground border border-border flex items-center justify-center cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              className="w-7 h-7 rounded-full bg-surface-muted hover:bg-surface-elevated text-foreground border border-border flex items-center justify-center cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed outline-none focus-visible:ring-2 focus-visible:ring-primary max-[520px]:hidden"
               onClick={onPlayNext}
               disabled={activePlaylist.currentIndex >= activePlaylist.items.length - 1}
               title="Next playlist item"
@@ -145,15 +151,17 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
             </button>
           )}
 
-          <button
-            type="button"
-            className="w-7 h-7 rounded-full bg-surface-muted hover:bg-surface-elevated text-foreground border border-border flex items-center justify-center cursor-pointer transition-colors outline-none focus-visible:ring-2 focus-visible:ring-primary"
-            onClick={onToggleMute}
-            title={playbackStatus.muted ? 'Unmute (M)' : 'Mute (M)'}
-            aria-label={playbackStatus.muted ? 'Unmute' : 'Mute'}
-          >
-            {playbackStatus.muted ? <VolumeX size={15} /> : <Volume2 size={15} />}
-          </button>
+          {!isCompact && (
+            <button
+              type="button"
+              className="w-7 h-7 rounded-full bg-surface-muted hover:bg-surface-elevated text-foreground border border-border flex items-center justify-center cursor-pointer transition-colors outline-none focus-visible:ring-2 focus-visible:ring-primary max-[480px]:hidden"
+              onClick={onToggleMute}
+              title={playbackStatus.muted ? 'Unmute (M)' : 'Mute (M)'}
+              aria-label={playbackStatus.muted ? 'Unmute' : 'Mute'}
+            >
+              {playbackStatus.muted ? <VolumeX size={15} /> : <Volume2 size={15} />}
+            </button>
+          )}
 
           <button
             type="button"

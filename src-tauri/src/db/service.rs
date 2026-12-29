@@ -281,6 +281,10 @@ impl MediaDatabaseService {
     }
 
     fn populate_missing_flag(record: &mut MediaRecord) {
+        if crate::app::paths::is_network_url(&record.file_path) {
+            record.is_missing = false;
+            return;
+        }
         record.is_missing = !Path::new(&record.file_path).is_file();
     }
 
@@ -291,6 +295,9 @@ impl MediaDatabaseService {
     }
 
     fn stat_file_best_effort(path: &Path) -> (Option<i64>, Option<i64>) {
+        if crate::app::paths::is_network_url(&path.to_string_lossy()) {
+            return (None, None);
+        }
         let Ok(meta) = std::fs::metadata(path) else {
             return (None, None);
         };

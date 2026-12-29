@@ -3,10 +3,13 @@ import { History, Play, FolderOpen, LayoutGrid, List } from 'lucide-react';
 import type { MediaItem } from '../types/electron';
 import { formatTime, formatDate } from '../utils/formatters';
 import { VideoThumbnail } from './VideoThumbnail';
+import { handleMediaGridKeyDown } from '../utils/mediaNavigation';
 
 interface RecentViewProps {
   recentItems: MediaItem[];
   showThumbnails?: boolean;
+  selectedMediaId?: string | null;
+  onSelectMedia?: (item: MediaItem | null) => void;
   onOpenMedia: (filePath: string) => void;
   onOpenFile: () => void;
   onMediaContextMenu?: (e: React.MouseEvent, item: MediaItem) => void;
@@ -15,6 +18,8 @@ interface RecentViewProps {
 export const RecentView: React.FC<RecentViewProps> = React.memo(({
   recentItems,
   showThumbnails = true,
+  selectedMediaId = null,
+  onSelectMedia,
   onOpenMedia,
   onOpenFile,
   onMediaContextMenu,
@@ -35,8 +40,8 @@ export const RecentView: React.FC<RecentViewProps> = React.memo(({
   };
 
   return (
-    <div className="flex-1 min-h-0 h-full overflow-y-auto p-7 flex flex-col gap-6 max-w-[1400px] mx-auto w-full select-none">
-      <div className="flex items-center justify-between pb-4 border-b border-border">
+    <div className="flex-1 min-h-0 min-w-0 h-full overflow-y-auto overflow-x-hidden px-[var(--page-pad-x)] py-[var(--page-pad-y)] flex flex-col gap-6 max-w-[1400px] mx-auto w-full select-none">
+      <div className="flex items-center justify-between gap-3 flex-wrap pb-4 border-b border-border">
         <div className="flex items-center gap-3">
           <History size={22} className="text-primary" />
           <h2 className="text-xl font-bold text-foreground">Recently Played</h2>
@@ -104,20 +109,38 @@ export const RecentView: React.FC<RecentViewProps> = React.memo(({
           </button>
         </div>
       ) : viewMode === 'list' ? (
-        <div className="flex flex-col gap-2.5">
-          {recentItems.map((item) => {
+        <div data-media-nav-container className="flex flex-col gap-2.5">
+          {recentItems.map((item, idx) => {
             const progressPercent =
               item.duration && item.lastPosition
                 ? Math.min(100, Math.round((item.lastPosition / item.duration) * 100))
                 : 0;
+            const isSelected = selectedMediaId === item.id;
             return (
               <div
                 key={item.id}
-                className={`rounded-xl p-3.5 bg-surface border border-border hover:border-primary/50 hover:bg-surface-elevated transition-all duration-200 cursor-pointer flex items-center gap-4 group ${
-                  item.isMissing ? 'opacity-50' : ''
-                }`}
-                onClick={() => !item.isMissing && onOpenMedia(item.filePath)}
-                onContextMenu={(e) => onMediaContextMenu?.(e, item)}
+                data-media-nav-item
+                tabIndex={0}
+                className={`rounded-xl p-3.5 bg-surface border hover:border-primary/50 hover:bg-surface-elevated transition-all duration-200 cursor-pointer flex items-center gap-4 group outline-none ${
+                  isSelected
+                    ? 'border-primary ring-2 ring-primary bg-primary-container/15'
+                    : 'border-border'
+                } ${item.isMissing ? 'opacity-50' : ''}`}
+                onClick={() => onSelectMedia?.(item)}
+                onDoubleClick={() => !item.isMissing && onOpenMedia(item.filePath)}
+                onKeyDown={(e) =>
+                  handleMediaGridKeyDown(
+                    e,
+                    recentItems,
+                    idx,
+                    (next) => onSelectMedia?.(next),
+                    (target) => onOpenMedia(target.filePath)
+                  )
+                }
+                onContextMenu={(e) => {
+                  onSelectMedia?.(item);
+                  onMediaContextMenu?.(e, item);
+                }}
               >
                 <div className="w-24 sm:w-28 aspect-video rounded-lg overflow-hidden shrink-0 group-hover:scale-105 transition-transform relative bg-surface-dim flex items-center justify-center">
                   <VideoThumbnail
@@ -168,6 +191,10 @@ export const RecentView: React.FC<RecentViewProps> = React.memo(({
                     type="button"
                     className="w-9 h-9 rounded-full bg-primary text-primary-foreground flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform disabled:opacity-40 disabled:cursor-not-allowed border-none outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer shadow"
                     disabled={item.isMissing}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (!item.isMissing) onOpenMedia(item.filePath);
+                    }}
                     title="Play video"
                   >
                     <Play size={16} />
@@ -179,20 +206,41 @@ export const RecentView: React.FC<RecentViewProps> = React.memo(({
         </div>
       ) : (
         /* Grid Mode View */
-        <div className="grid grid-cols-4 max-2xl:grid-cols-3 max-lg:grid-cols-2 max-sm:grid-cols-1 gap-4">
-          {recentItems.map((item) => {
+        <div
+          data-media-nav-container
+          className="fluid-media-grid"
+        >
+          {recentItems.map((item, idx) => {
             const progressPercent =
               item.duration && item.lastPosition
                 ? Math.min(100, Math.round((item.lastPosition / item.duration) * 100))
                 : 0;
+            const isSelected = selectedMediaId === item.id;
             return (
               <div
                 key={item.id}
-                className={`rounded-xl overflow-hidden bg-surface border border-border hover:border-primary/50 hover:shadow-md transition-all duration-200 cursor-pointer group flex flex-col ${
-                  item.isMissing ? 'opacity-50' : ''
-                }`}
-                onClick={() => !item.isMissing && onOpenMedia(item.filePath)}
-                onContextMenu={(e) => onMediaContextMenu?.(e, item)}
+                data-media-nav-item
+                tabIndex={0}
+                className={`rounded-xl overflow-hidden bg-surface border hover:border-primary/50 hover:shadow-md transition-all duration-200 cursor-pointer group flex flex-col outline-none ${
+                  isSelected
+                    ? 'border-primary ring-2 ring-primary bg-primary-container/15 shadow-md'
+                    : 'border-border'
+                } ${item.isMissing ? 'opacity-50' : ''}`}
+                onClick={() => onSelectMedia?.(item)}
+                onDoubleClick={() => !item.isMissing && onOpenMedia(item.filePath)}
+                onKeyDown={(e) =>
+                  handleMediaGridKeyDown(
+                    e,
+                    recentItems,
+                    idx,
+                    (next) => onSelectMedia?.(next),
+                    (target) => onOpenMedia(target.filePath)
+                  )
+                }
+                onContextMenu={(e) => {
+                  onSelectMedia?.(item);
+                  onMediaContextMenu?.(e, item);
+                }}
               >
                 <div className="aspect-video w-full relative bg-surface-dim overflow-hidden flex items-center justify-center">
                   <VideoThumbnail

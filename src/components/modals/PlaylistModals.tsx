@@ -20,8 +20,8 @@ export const NewPlaylistModal: React.FC<NewPlaylistModalProps> = ({
 }) => {
   if (!isOpen) return null;
   return (
-    <div className="fixed inset-0 bg-black/65 backdrop-blur-sm flex items-center justify-center z-50 p-4 select-none" onClick={onClose}>
-      <div className="bg-surface border border-border rounded-2xl p-6 shadow-2xl flex flex-col gap-4 w-full max-w-[420px]" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 bg-black/65 backdrop-blur-sm flex items-center justify-center z-50 p-3 select-none" onClick={onClose}>
+      <div className="bg-surface border border-border rounded-2xl p-6 max-sm:p-4 shadow-2xl flex flex-col gap-4 w-[min(calc(100vw-24px),420px)] max-h-[calc(100vh-24px)] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between pb-2 border-b border-border">
           <span className="text-base font-bold text-foreground">New Playlist</span>
           <button type="button" className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-surface-elevated transition-colors cursor-pointer border-none bg-transparent" onClick={onClose} aria-label="Close">
@@ -81,8 +81,8 @@ export const RenamePlaylistModal: React.FC<RenamePlaylistModalProps> = ({
 }) => {
   if (!playlist) return null;
   return (
-    <div className="fixed inset-0 bg-black/65 backdrop-blur-sm flex items-center justify-center z-50 p-4 select-none" onClick={onClose}>
-      <div className="bg-surface border border-border rounded-2xl p-6 shadow-2xl flex flex-col gap-4 w-full max-w-[420px]" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 bg-black/65 backdrop-blur-sm flex items-center justify-center z-50 p-3 select-none" onClick={onClose}>
+      <div className="bg-surface border border-border rounded-2xl p-6 max-sm:p-4 shadow-2xl flex flex-col gap-4 w-[min(calc(100vw-24px),420px)] max-h-[calc(100vh-24px)] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between pb-2 border-b border-border">
           <span className="text-base font-bold text-foreground">Rename Playlist</span>
           <button type="button" className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-surface-elevated transition-colors cursor-pointer border-none bg-transparent" onClick={onClose} aria-label="Close">
@@ -137,8 +137,8 @@ export const DeletePlaylistModal: React.FC<DeletePlaylistModalProps> = ({
 }) => {
   if (!playlist) return null;
   return (
-    <div className="fixed inset-0 bg-black/65 backdrop-blur-sm flex items-center justify-center z-50 p-4 select-none" onClick={onClose}>
-      <div className="bg-surface border border-border rounded-2xl p-6 shadow-2xl flex flex-col gap-4 w-full max-w-[420px]" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 bg-black/65 backdrop-blur-sm flex items-center justify-center z-50 p-3 select-none" onClick={onClose}>
+      <div className="bg-surface border border-border rounded-2xl p-6 max-sm:p-4 shadow-2xl flex flex-col gap-4 w-[min(calc(100vw-24px),420px)] max-h-[calc(100vh-24px)] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between pb-2 border-b border-border">
           <span className="text-base font-bold text-foreground">Delete Playlist</span>
           <button type="button" className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-surface-elevated transition-colors cursor-pointer border-none bg-transparent" onClick={onClose} aria-label="Close">
@@ -185,8 +185,8 @@ export const AddToPlaylistModal: React.FC<AddToPlaylistModalProps> = ({
 }) => {
   if (!media) return null;
   return (
-    <div className="fixed inset-0 bg-black/65 backdrop-blur-sm flex items-center justify-center z-50 p-4 select-none" onClick={onClose}>
-      <div className="bg-surface border border-border rounded-2xl p-6 shadow-2xl flex flex-col gap-4 w-full max-w-[420px]" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 bg-black/65 backdrop-blur-sm flex items-center justify-center z-50 p-3 select-none" onClick={onClose}>
+      <div className="bg-surface border border-border rounded-2xl p-6 max-sm:p-4 shadow-2xl flex flex-col gap-4 w-[min(calc(100vw-24px),420px)] max-h-[calc(100vh-24px)] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between pb-2 border-b border-border">
           <span className="text-base font-bold text-foreground">Add to Playlist</span>
           <button type="button" className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-surface-elevated transition-colors cursor-pointer border-none bg-transparent" onClick={onClose} aria-label="Close">
@@ -266,9 +266,9 @@ export const AddFromLibraryModal: React.FC<AddFromLibraryModalProps> = ({
 }) => {
   if (!isOpen) return null;
   return (
-    <div className="fixed inset-0 bg-black/65 backdrop-blur-sm flex items-center justify-center z-50 p-4 select-none" onClick={onClose}>
+    <div className="fixed inset-0 bg-black/65 backdrop-blur-sm flex items-center justify-center z-50 p-3 select-none" onClick={onClose}>
       <div
-        className="bg-surface border border-border rounded-2xl p-6 shadow-2xl flex flex-col gap-4 w-full max-w-[560px] max-h-[80vh]"
+        className="bg-surface border border-border rounded-2xl p-6 max-sm:p-4 shadow-2xl flex flex-col gap-4 w-[min(calc(100vw-24px),560px)] max-h-[calc(100vh-24px)]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between pb-2 border-b border-border">

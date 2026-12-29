@@ -27,6 +27,12 @@ pub fn app_validate_path(state: State<'_, AppState>, file_path: String) -> AppRe
     Ok(validated.to_string_lossy().into_owned())
 }
 
+#[tauri::command]
+pub fn app_take_pending_open_file(state: State<'_, AppState>) -> AppResult<Option<String>> {
+    state.require_active()?;
+    Ok(state.take_pending_open_file())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

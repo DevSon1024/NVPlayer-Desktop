@@ -27,6 +27,7 @@ export function useAppSettings() {
     apiVersion?: { formatted: string };
   } | null>(null);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [systemAccentColor, setSystemAccentColor] = useState<string | null>(null);
   const [tauriDiagnostics, setTauriDiagnostics] = useState<TauriRuntimeDiagnostics | null>(null);
   const [tauriPing, setTauriPing] = useState<TauriPingResponse | null>(null);
@@ -98,6 +99,8 @@ export function useAppSettings() {
         syncNativeTitleBar(parsed.themeMode, parsed.isAmoledTheme);
       } catch (err) {
         console.error('[useAppSettings] Failed to fetch settings:', err);
+      } finally {
+        setSettingsLoaded(true);
       }
     };
 
@@ -143,29 +146,44 @@ export function useAppSettings() {
 
   const handleUpdateSetting = useCallback(
     async <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => {
-      const next = { ...settings, [key]: value };
-      setSettings(next);
-      applyThemeToDom(
-        next.themeMode,
-        next.accentPalette,
-        next.highContrast,
-        next.compactUi,
-        next.dynamicColor,
-        systemAccentColor,
-        next.isAmoledTheme
-      );
-      if (
-        key === 'themeMode' ||
-        key === 'isAmoledTheme' ||
-        key === 'accentPalette' ||
-        key === 'highContrast' ||
-        key === 'dynamicColor'
-      ) {
-        syncNativeTitleBar(next.themeMode, next.isAmoledTheme);
-      }
-      await desktopAPI.setSetting(String(key), String(value)).catch(console.error);
+      setSettings((prev) => {
+        const next = { ...prev, [key]: value };
+        applyThemeToDom(
+          next.themeMode,
+          next.accentPalette,
+          next.highContrast,
+          next.compactUi,
+          next.dynamicColor,
+          systemAccentColor,
+          next.isAmoledTheme
+        );
+        if (
+          key === 'themeMode' ||
+          key === 'isAmoledTheme' ||
+          key === 'accentPalette' ||
+          key === 'highContrast' ||
+          key === 'dynamicColor'
+        ) {
+          syncNativeTitleBar(next.themeMode, next.isAmoledTheme);
+        }
+        return next;
+      });
+      const serialized =
+        typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value);
+      await desktopAPI.setSetting(String(key), serialized).catch(console.error);
     },
-    [settings, systemAccentColor, syncNativeTitleBar]
+    [systemAccentColor, syncNativeTitleBar]
+  );
+
+  const handleUpdateSettingsBatch = useCallback(
+    async (patch: Partial<AppSettings>) => {
+      setSettings((prev) => ({ ...prev, ...patch }));
+      for (const [k, v] of Object.entries(patch)) {
+        const serialized = typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v);
+        await desktopAPI.setSetting(k, serialized).catch(console.error);
+      }
+    },
+    []
   );
 
   const handleResetSettings = useCallback(async () => {
@@ -239,12 +257,14 @@ export function useAppSettings() {
     setNativePoc,
     settings,
     setSettings,
+    settingsLoaded,
     systemAccentColor,
     isIsolated,
     tauriDiagnostics,
     tauriPing,
     handleTauriPingTest,
     handleUpdateSetting,
+    handleUpdateSettingsBatch,
     handleResetSettings,
     handleClearThumbnailCache,
     handleExportSettings,

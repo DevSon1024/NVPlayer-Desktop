@@ -4,6 +4,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use crate::app::state::AppState;
 use crate::errors::{AppError, AppResult};
 use crate::services::diagnostics::LogLevel;
+use crate::windows::file_association::DefaultPlayerStatus;
 use crate::windows::{TitleBarThemeMode, WindowStateSnapshot, WindowSurfaceBounds};
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -30,6 +31,10 @@ pub fn apply_fullscreen_state(
 
     win.set_fullscreen(fullscreen)
         .map_err(|err| AppError::Internal(format!("Failed to set fullscreen: {err}")))?;
+    crate::windows::overlay_window::set_main_fullscreen_zorder(app, fullscreen);
+    if fullscreen {
+        let _ = win.set_focus();
+    }
 
     let updated = state.windows().set_fullscreen(fullscreen)?;
     state.diagnostics().record(
@@ -102,7 +107,10 @@ pub fn window_set_fullscreen(
 #[tauri::command]
 pub fn window_toggle_fullscreen(app: AppHandle, state: State<'_, AppState>) -> AppResult<bool> {
     state.require_active()?;
-    let current = state.windows().is_fullscreen()?;
+    let current = app
+        .get_webview_window("main")
+        .and_then(|w| w.is_fullscreen().ok())
+        .unwrap_or_else(|| state.windows().is_fullscreen().unwrap_or(false));
     apply_fullscreen_state(&app, &state, !current)
 }
 
@@ -274,6 +282,14 @@ pub fn overlay_sync_state(
                 }
             }
         }
+        if is_player_fs {
+            let show_overlay = state
+                .get("showOverlay")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(true);
+            let _ =
+                crate::windows::overlay_window::set_overlay_ignore_mouse(&app, !show_overlay, None);
+        }
     }
     let _ = app.emit("overlay:state-update", state);
     Ok(true)
@@ -296,6 +312,42 @@ pub fn overlay_send_action(
 pub fn overlay_send_activity(app: AppHandle) -> AppResult<bool> {
     let _ = app.emit("window:user-active", ());
     Ok(true)
+}
+
+#[tauri::command]
+pub fn window_get_default_player_status(
+    state: State<'_, AppState>,
+) -> AppResult<DefaultPlayerStatus> {
+    state.require_active()?;
+    Ok(crate::windows::file_association::get_default_player_status())
+}
+
+#[tauri::command]
+pub fn window_register_default_player(
+    state: State<'_, AppState>,
+) -> AppResult<DefaultPlayerStatus> {
+    state.require_active()?;
+    let status = crate::windows::file_association::register_default_player()?;
+    state.diagnostics().record(
+        LogLevel::Info,
+        "window",
+        "Registered Nosved Player Desktop file associations and Explorer thumbnail icon",
+    );
+    Ok(status)
+}
+
+#[tauri::command]
+pub fn window_open_default_apps_settings(
+    state: State<'_, AppState>,
+) -> AppResult<DefaultPlayerStatus> {
+    state.require_active()?;
+    let status = crate::windows::file_association::open_windows_default_apps_settings()?;
+    state.diagnostics().record(
+        LogLevel::Info,
+        "window",
+        "Opened Windows Default Apps settings for file association selection",
+    );
+    Ok(status)
 }
 
 #[cfg(test)]

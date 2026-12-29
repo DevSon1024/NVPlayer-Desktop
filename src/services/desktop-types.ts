@@ -34,6 +34,80 @@ export interface PlayerTracksSnapshot {
   subtitlesVisible: boolean;
 }
 
+export interface MediaTrackDetail {
+  id: number;
+  type: string;
+  title: string | null;
+  lang: string | null;
+  codec: string | null;
+  selected: boolean;
+  isDefault: boolean;
+  forced: boolean;
+  external: boolean;
+  demuxW: number | null;
+  demuxH: number | null;
+  demuxFps: number | null;
+  demuxChannels: string | null;
+  demuxSamplerate: number | null;
+}
+
+export interface MediaInfoGeneral {
+  filename: string | null;
+  path: string | null;
+  fileFormat: string | null;
+  fileSize: number | null;
+  duration: number | null;
+  isNetworkStream: boolean;
+  demuxerCacheDuration: number | null;
+}
+
+export interface MediaInfoVideo {
+  codec: string | null;
+  codecName: string | null;
+  width: number | null;
+  height: number | null;
+  displayWidth: number | null;
+  displayHeight: number | null;
+  aspect: number | null;
+  containerFps: number | null;
+  estimatedFps: number | null;
+  bitrate: number | null;
+  hwdecCurrent: string | null;
+  droppedFrames: number | null;
+  decoderDroppedFrames: number | null;
+}
+
+export interface MediaInfoColor {
+  pixelFormat: string | null;
+  hwPixelFormat: string | null;
+  primaries: string | null;
+  gamma: string | null;
+  colormatrix: string | null;
+  colorlevels: string | null;
+  sigPeak: number | null;
+  light: string | null;
+  hdrFormat: string | null;
+}
+
+export interface MediaInfoAudio {
+  codec: string | null;
+  codecName: string | null;
+  bitrate: number | null;
+  sampleRate: number | null;
+  channels: string | null;
+  channelCount: number | null;
+  sampleFormat: string | null;
+}
+
+export interface MediaInfo {
+  loaded: boolean;
+  general: MediaInfoGeneral;
+  video: MediaInfoVideo;
+  color: MediaInfoColor;
+  audio: MediaInfoAudio;
+  tracks: MediaTrackDetail[];
+}
+
 export interface MediaItem {
   id: string;
   filePath: string;
@@ -51,6 +125,53 @@ export interface MediaItem {
   audioCodec?: string | null;
   fps?: number | null;
   thumbnailKey?: string | null;
+}
+
+export interface NetworkStreamOptions {
+  title?: string;
+  ytdlFormat?: string;
+  userAgent?: string;
+  referrer?: string;
+  httpHeaderFields?: string[];
+}
+
+export interface YtdlpAvailability {
+  available: boolean;
+  binary: string | null;
+  version: string | null;
+}
+
+export interface YtdlpUpdateResult {
+  success: boolean;
+  binary: string | null;
+  previousVersion: string | null;
+  currentVersion: string | null;
+  updated: boolean;
+  message: string;
+}
+
+export interface SystemHardwareInfo {
+  osName: string;
+  osVersion: string;
+  osBuild: string;
+  osArch: string;
+  cpuName: string;
+  cpuCores: number;
+  totalMemoryMb: number;
+  gpuAdapters: string[];
+  webviewVersion: string | null;
+  appName: string;
+  appVersion: string;
+  tauriVersion: string;
+  identifier: string;
+  buildMode: string;
+}
+
+export interface RecentStreamEntry {
+  url: string;
+  title?: string;
+  protocol: string;
+  lastPlayed: number;
 }
 
 export interface Playlist {
@@ -177,12 +298,22 @@ export interface VideoBounds {
   visible?: boolean;
 }
 
+export interface DefaultPlayerStatus {
+  registered: boolean;
+  isDefault: boolean;
+  defaultExtensions: string[];
+  totalExtensions: number;
+  executablePath?: string | null;
+}
+
 export interface DesktopAPI {
   // Application
   getAppInfo: () => Promise<AppInfo>;
   getSecurityState: () => Promise<SecurityState>;
   getDiagnostics: () => Promise<unknown>;
+  getSystemHardwareInfo: () => Promise<SystemHardwareInfo>;
   ping: () => Promise<PingResult>;
+  takePendingOpenFile?: () => Promise<string | null>;
 
   // Player
   testNativeMpv?: () => Promise<{
@@ -197,6 +328,9 @@ export interface DesktopAPI {
   shutdownPlayer: () => Promise<PlayerInitResult>;
   openFileDialog: () => Promise<OpenFileDialogResult>;
   loadFile: (filePath: string) => Promise<PlaybackStatus>;
+  loadNetworkStream: (url: string, options?: NetworkStreamOptions) => Promise<PlaybackStatus>;
+  checkYtdlpAvailable: () => Promise<YtdlpAvailability>;
+  updateYtdlp: () => Promise<YtdlpUpdateResult>;
   play: () => Promise<PlaybackStatus>;
   pause: () => Promise<PlaybackStatus>;
   togglePause: () => Promise<PlaybackStatus>;
@@ -212,8 +346,9 @@ export interface DesktopAPI {
   setSpeed: (speed: number) => Promise<PlaybackStatus>;
   showItemInFolder: (filePath: string) => Promise<void>;
 
-  // Tracks
+  // Tracks & Media Info
   getTracks: () => Promise<PlayerTracksSnapshot>;
+  getMediaInfo: () => Promise<MediaInfo>;
   setAudioTrack: (trackId: number | string) => Promise<PlayerTracksSnapshot>;
   setSubtitleTrack: (trackId: number | string) => Promise<PlayerTracksSnapshot>;
   setSubtitlesVisible: (visible: boolean) => Promise<PlayerTracksSnapshot>;
@@ -233,6 +368,9 @@ export interface DesktopAPI {
     captionColor?: string,
     textColor?: string
   ) => Promise<boolean>;
+  getDefaultPlayerStatus?: () => Promise<DefaultPlayerStatus>;
+  registerDefaultPlayer?: () => Promise<DefaultPlayerStatus>;
+  openDefaultAppsSettings?: () => Promise<DefaultPlayerStatus>;
 
   showVideoContextMenu?: (
     items: Array<{

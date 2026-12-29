@@ -20,6 +20,7 @@ import {
   SkipBack,
   SkipForward,
   FolderPlus,
+  Info,
 } from 'lucide-react';
 import type { ContextMenuItem, ContextMenuState } from '../components/ContextMenu';
 import type { MediaItem, Playlist, PlaybackStatus } from '../types/electron';
@@ -48,6 +49,7 @@ interface UseContextMenuProps {
   onPlayPrevPlaylistItem: () => void;
   onToggleAppFullscreen: () => void;
   onToggleThemeMode: () => void;
+  onOpenMediaInfo?: (item: MediaItem) => void;
 }
 
 export function useContextMenu({
@@ -69,6 +71,7 @@ export function useContextMenu({
   onPlayPrevPlaylistItem,
   onToggleAppFullscreen,
   onToggleThemeMode,
+  onOpenMediaInfo,
 }: UseContextMenuProps) {
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
 
@@ -141,6 +144,15 @@ export function useContextMenu({
           onClick: () => {
             desktopAPI.extractMetadata(item.id, true, 1).catch(console.error);
           },
+        },
+        {
+          id: 'media-info',
+          label: 'Properties',
+          icon: <Info size={14} />,
+          shortcut: 'Alt+Enter',
+          onClick: () => {
+            onOpenMediaInfo?.(item);
+          },
         }
       );
 
@@ -170,7 +182,7 @@ export function useContextMenu({
 
       openMenu(e.clientX, e.clientY, items);
     },
-    [onOpenMedia, onOpenAddToPlaylist, onRemoveMedia, openMenu]
+    [onOpenMedia, onOpenAddToPlaylist, onRemoveMedia, onOpenMediaInfo, openMenu]
   );
 
   const handlePlaylistContextMenu = useCallback(

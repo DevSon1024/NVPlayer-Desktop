@@ -9,6 +9,7 @@ interface UseFullscreenProps {
   playbackStatus: PlaybackStatus;
   isScrubbing: boolean;
   isTrackModalOpen: boolean;
+  isExternalModalOpen?: boolean;
   modalDock?: 'right' | 'left';
   resumePrompt: ResumePromptState | null;
   hideControlsTimeoutMs?: number;
@@ -20,6 +21,7 @@ export function useFullscreen({
   playbackStatus,
   isScrubbing,
   isTrackModalOpen,
+  isExternalModalOpen = false,
   modalDock,
   resumePrompt,
   hideControlsTimeoutMs = 3000,
@@ -74,7 +76,8 @@ export function useFullscreen({
       playbackStatus.mediaState !== 'idle' &&
       playbackStatus.mediaState !== 'error' &&
       (activeTab === 'player' || isPlayerFullscreen) &&
-      (!isPlayerFullscreen || !resumePrompt)
+      (!isPlayerFullscreen || !resumePrompt) &&
+      !isExternalModalOpen
     );
 
     if (!shouldBeVisible || !videoViewportEl) {
@@ -92,12 +95,28 @@ export function useFullscreen({
 
     const rect = videoViewportEl.getBoundingClientRect();
     const dpr = window.devicePixelRatio || 1;
+    const width = Math.round(rect.width * dpr);
+    const height = Math.round(rect.height * dpr);
+
+    if (width < 1 || height < 1) {
+      desktopAPI
+        .setVideoBounds({
+          x: 0,
+          y: 0,
+          width: 0,
+          height: 0,
+          visible: false,
+        })
+        .catch(console.error);
+      return;
+    }
+
     desktopAPI
       .setVideoBounds({
         x: Math.round(rect.left * dpr),
         y: Math.round(rect.top * dpr),
-        width: Math.max(0, Math.round(rect.width * dpr)),
-        height: Math.max(0, Math.round(rect.height * dpr)),
+        width,
+        height,
         visible: true,
       })
       .catch(console.error);
@@ -108,6 +127,7 @@ export function useFullscreen({
     isPlayerFullscreen,
     videoViewportEl,
     isTrackModalOpen,
+    isExternalModalOpen,
     modalDock,
     resumePrompt,
   ]);
@@ -122,7 +142,7 @@ export function useFullscreen({
       return () => cancelAnimationFrame(raf2);
     });
     return () => cancelAnimationFrame(raf1);
-  }, [updateVideoBounds, isPlayerFullscreen, isAppFullscreen, showOverlay, activeTab, resumePrompt, isTrackModalOpen, modalDock]);
+  }, [updateVideoBounds, isPlayerFullscreen, isAppFullscreen, showOverlay, activeTab, resumePrompt, isTrackModalOpen, isExternalModalOpen, modalDock]);
 
   useEffect(() => {
     if (!videoViewportEl) {
@@ -130,28 +150,32 @@ export function useFullscreen({
       return;
     }
 
-    const ro = new ResizeObserver(() => {
-      updateVideoBounds();
-    });
+    let resizeRafId: number | null = null;
+    const scheduleBoundsUpdate = () => {
+      if (resizeRafId !== null) return;
+      resizeRafId = requestAnimationFrame(() => {
+        resizeRafId = null;
+        updateVideoBounds();
+      });
+    };
+
+    const ro = new ResizeObserver(scheduleBoundsUpdate);
     ro.observe(videoViewportEl);
 
-    const handleResize = () => {
-      updateVideoBounds();
-    };
-    window.addEventListener('resize', handleResize);
+    window.addEventListener('resize', scheduleBoundsUpdate, { passive: true });
 
     const mediaQuery = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
-    const handleDprChange = () => {
-      updateVideoBounds();
-    };
-    mediaQuery.addEventListener?.('change', handleDprChange);
+    mediaQuery.addEventListener?.('change', scheduleBoundsUpdate);
 
     updateVideoBounds();
 
     return () => {
       ro.disconnect();
-      window.removeEventListener('resize', handleResize);
-      mediaQuery.removeEventListener?.('change', handleDprChange);
+      window.removeEventListener('resize', scheduleBoundsUpdate);
+      mediaQuery.removeEventListener?.('change', scheduleBoundsUpdate);
+      if (resizeRafId !== null) {
+        cancelAnimationFrame(resizeRafId);
+      }
     };
   }, [videoViewportEl, updateVideoBounds]);
 
@@ -217,6 +241,8 @@ export function useFullscreen({
         clearTimeout(inactivityTimerRef.current);
         inactivityTimerRef.current = null;
       }
+      isInteractingWithControlsRef.current = false;
+      isControlsFocusedRef.current = false;
       setShowOverlay(true);
     }
     return () => {

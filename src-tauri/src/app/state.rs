@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use crate::app::lifecycle::{AppLifecycle, LifecycleSnapshot};
 use crate::db::service::MediaDatabaseService;
@@ -18,6 +18,7 @@ pub struct AppState {
     windows: Arc<WindowService>,
     player: Arc<PlayerEngine>,
     lifecycle: AppLifecycle,
+    pending_open_file: Mutex<Option<String>>,
 }
 
 impl AppState {
@@ -59,6 +60,7 @@ impl AppState {
             windows,
             player,
             lifecycle,
+            pending_open_file: Mutex::new(None),
         }
     }
 
@@ -106,6 +108,19 @@ impl AppState {
 
     pub fn player(&self) -> &Arc<PlayerEngine> {
         &self.player
+    }
+
+    pub fn set_pending_open_file(&self, file_path: Option<String>) {
+        if let Ok(mut guard) = self.pending_open_file.lock() {
+            *guard = file_path;
+        }
+    }
+
+    pub fn take_pending_open_file(&self) -> Option<String> {
+        self.pending_open_file
+            .lock()
+            .ok()
+            .and_then(|mut guard| guard.take())
     }
 }
 

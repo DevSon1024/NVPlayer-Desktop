@@ -17,10 +17,18 @@ import {
   Headphones,
   Subtitles,
   Camera,
+  Info,
+  MoreHorizontal,
 } from 'lucide-react';
+import { useContainerWidth } from '../hooks/useResponsiveLayout';
 import type { PlaybackStatus, PlaylistItem, PlayerTracksSnapshot } from '../types/electron';
 import type { AppSettings } from '../types/settings';
 import { formatTime } from '../utils/formatters';
+import {
+  isEditableTarget,
+  matchesShortcut,
+  resolveShortcuts,
+} from '../utils/shortcuts';
 import { M3GappedScrubber } from './M3GappedScrubber';
 import { FrameCaptureModal } from './FrameCaptureModal';
 import { AudioSubtitleModal, TrackModalTab } from './modals/AudioSubtitleModal';
@@ -81,6 +89,8 @@ export interface PlayerViewProps {
   settings?: AppSettings;
   onUpdateSetting?: <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => Promise<void> | void;
   onPageContextMenu?: (e: React.MouseEvent) => void;
+  onOpenMediaInfo?: () => void;
+  isExternalModalOpen?: boolean;
 }
 
 const SPEED_STEPS = [0.5, 1.0, 1.25, 1.5, 2.0];
@@ -127,6 +137,8 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
   settings,
   onUpdateSetting,
   onPageContextMenu,
+  onOpenMediaInfo,
+  isExternalModalOpen = false,
 }) => {
   const [tracks, setTracks] = useState<PlayerTracksSnapshot | null>(null);
   const [internalModalOpen, setInternalModalOpen] = useState(false);
@@ -158,6 +170,11 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
   const [audioDelay, setAudioDelay] = useState(0);
   const [subtitleDelay, setSubtitleDelay] = useState(0);
   const [isIslandMoreOpen, setIsIslandMoreOpen] = useState(false);
+  const [isCompactMoreOpen, setIsCompactMoreOpen] = useState(false);
+  const playerRootRef = useRef<HTMLDivElement>(null);
+  const playerContainerWidth = useContainerWidth(playerRootRef);
+  const isCompactPlayer = playerContainerWidth > 0 && playerContainerWidth < 520;
+  const isMediumPlayer = playerContainerWidth >= 520 && playerContainerWidth < 840;
 
   useEffect(() => {
     if (!showOverlay) {
@@ -432,23 +449,24 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
 
   // Keyboard navigation & playback shortcuts
   useEffect(() => {
+    const shortcuts = resolveShortcuts(settings?.shortcuts);
+
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement)?.tagName)) {
+      if (isExternalModalOpen) {
+        return;
+      }
+      if (isEditableTarget(e.target)) {
         return;
       }
 
-      const isCtrlF = (e.ctrlKey || e.metaKey) && e.code === 'KeyF';
-
-      // Toggle Frame Capture mode via Ctrl+F (or Cmd+F)
-      if (isCtrlF) {
+      if (matchesShortcut(e, shortcuts.frameCapture)) {
         e.preventDefault();
         e.stopPropagation();
         handleToggleFrameCapture();
         return;
       }
 
-      // Standard Cinema Fullscreen Toggle via 'F' (without Ctrl/Meta/Shift/Alt)
-      if (e.code === 'KeyF' && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {
+      if (matchesShortcut(e, shortcuts.playerFullscreen)) {
         e.preventDefault();
         e.stopPropagation();
         onTriggerFullscreenToggle();
@@ -480,7 +498,10 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
         return;
       }
 
-      if (e.code === 'Space' || e.code === 'KeyK') {
+      if (
+        matchesShortcut(e, shortcuts.playPause) ||
+        matchesShortcut(e, shortcuts.playPauseAlt)
+      ) {
         e.preventDefault();
         e.stopPropagation();
         onTogglePlayPause();
@@ -490,7 +511,16 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
         return;
       }
 
-      if (e.code === 'KeyJ') {
+      if (
+        matchesShortcut(e, shortcuts.navigateBack) ||
+        matchesShortcut(e, shortcuts.navigateForward) ||
+        e.key === 'BrowserBack' ||
+        e.key === 'BrowserForward'
+      ) {
+        return;
+      }
+
+      if (matchesShortcut(e, shortcuts.seekBackwardLong)) {
         e.preventDefault();
         e.stopPropagation();
         if (playbackStatus.position !== null) {
@@ -501,7 +531,7 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
         return;
       }
 
-      if (e.code === 'KeyL') {
+      if (matchesShortcut(e, shortcuts.seekForwardLong)) {
         e.preventDefault();
         e.stopPropagation();
         if (playbackStatus.position !== null) {
@@ -513,7 +543,7 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
         return;
       }
 
-      if (e.code === 'ArrowLeft') {
+      if (!e.altKey && !e.ctrlKey && !e.metaKey && matchesShortcut(e, shortcuts.seekBackward)) {
         e.preventDefault();
         e.stopPropagation();
         if (playbackStatus.position !== null) {
@@ -524,7 +554,7 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
         return;
       }
 
-      if (e.code === 'ArrowRight') {
+      if (!e.altKey && !e.ctrlKey && !e.metaKey && matchesShortcut(e, shortcuts.seekForward)) {
         e.preventDefault();
         e.stopPropagation();
         if (playbackStatus.position !== null) {
@@ -536,7 +566,7 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
         return;
       }
 
-      if (e.code === 'ArrowUp') {
+      if (matchesShortcut(e, shortcuts.volumeUp)) {
         e.preventDefault();
         e.stopPropagation();
         const newVol = Math.min(100, Math.round(playbackStatus.volume + 5));
@@ -547,7 +577,7 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
         return;
       }
 
-      if (e.code === 'ArrowDown') {
+      if (matchesShortcut(e, shortcuts.volumeDown)) {
         e.preventDefault();
         e.stopPropagation();
         const newVol = Math.max(0, Math.round(playbackStatus.volume - 5));
@@ -558,7 +588,7 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
         return;
       }
 
-      if (e.code === 'KeyM') {
+      if (matchesShortcut(e, shortcuts.mute)) {
         e.preventDefault();
         e.stopPropagation();
         onToggleMute();
@@ -569,7 +599,7 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
         return;
       }
 
-      if (e.code === 'KeyA') {
+      if (matchesShortcut(e, shortcuts.audioTracks)) {
         e.preventDefault();
         e.stopPropagation();
         if (isTrackModalOpen && activeTab === 'audio') {
@@ -582,7 +612,7 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
         return;
       }
 
-      if (e.code === 'KeyS') {
+      if (matchesShortcut(e, shortcuts.subtitleTracks)) {
         e.preventDefault();
         e.stopPropagation();
         if (isTrackModalOpen && activeTab === 'subtitles') {
@@ -595,21 +625,21 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
         return;
       }
 
-      if (e.code === 'KeyO') {
+      if (matchesShortcut(e, shortcuts.openFile)) {
         e.preventDefault();
         e.stopPropagation();
         onOpenFile();
         return;
       }
 
-      if (e.code === 'KeyN' && activePlaylist) {
+      if (matchesShortcut(e, shortcuts.nextTrack) && activePlaylist) {
         e.preventDefault();
         e.stopPropagation();
         onPlayNextPlaylistItem();
         return;
       }
 
-      if (e.code === 'KeyP' && activePlaylist) {
+      if (matchesShortcut(e, shortcuts.prevTrack) && activePlaylist) {
         e.preventDefault();
         e.stopPropagation();
         onPlayPrevPlaylistItem();
@@ -618,8 +648,9 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
     };
 
     window.addEventListener('keydown', handleKeyDown);
-  return () => window.removeEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
   }, [
+    settings?.shortcuts,
     isFrameCaptureOpen,
     handleToggleFrameCapture,
     playbackStatus.paused,
@@ -631,6 +662,7 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
     playbackStatus.fps,
     isFullscreen,
     isTrackModalOpen,
+    isExternalModalOpen,
     activeTab,
     activePlaylist,
     onOpenFile,
@@ -847,6 +879,10 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
             id: 'capture',
             label: 'Capture Frame...',
           },
+          {
+            id: 'media-info',
+            label: 'Media Info / Properties...\tCtrl+I',
+          },
           { id: 'sep-2', label: '', separator: true },
           {
             id: 'fullscreen',
@@ -888,6 +924,8 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
           onTriggerFullscreenToggle();
         }
         setIsFrameCaptureOpen(true);
+      } else if (selected === 'media-info') {
+        onOpenMediaInfo?.();
       } else if (selected === 'fullscreen') {
         onTriggerFullscreenToggle();
       } else if (selected === 'open-file') {
@@ -916,6 +954,7 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
       onTriggerFullscreenToggle,
       fetchTracks,
       setModalOpen,
+      onOpenMediaInfo,
       onOpenFile,
       onNavigateBack,
     ]
@@ -923,6 +962,7 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
 
   return (
     <div
+      ref={playerRootRef}
       className={
         isFullscreen
           ? `player-fullscreen-active fixed inset-0 z-50 h-screen w-screen p-0 m-0 border-none bg-black overflow-hidden select-none flex flex-col ${
@@ -1263,7 +1303,9 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
       {/* Standard 2-Tier Bottom Control Deck when in windowed mode (hidden while Frame Capture is open) */}
       {!isFrameCaptureOpen && !isFullscreen && (
         <div
-          className="w-full bg-surface/90 backdrop-blur-xl border border-border rounded-2xl p-4 shadow-xl shrink-0 z-30 transition-all text-foreground"
+          className={`w-full bg-surface/90 backdrop-blur-xl border border-border rounded-2xl ${
+            isCompactPlayer ? 'p-3' : 'p-4'
+          } shadow-xl shrink-0 z-30 transition-all text-foreground`}
           onClick={(e) => e.stopPropagation()}
           onDoubleClick={(e) => e.stopPropagation()}
           onTouchEnd={(e) => e.stopPropagation()}
@@ -1272,17 +1314,227 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
           onFocus={onControlsFocus}
           onBlur={onControlsBlur}
         >
-          {/* Standard 2-Tier Bottom Control Deck */}
+          {isCompactPlayer ? (
+            /* COMPACT TIER (< 520px): Full-width scrubber + essential row + inline expandable secondary strip */
+            <div className="flex flex-col gap-2.5 w-full">
+              <div className="flex items-center gap-2.5 w-full">
+                <span className="font-mono text-[11px] text-foreground shrink-0">
+                  {formatTime(currentPos)}
+                </span>
+                <div className="flex-1 min-w-0">
+                  <M3GappedScrubber
+                    currentPosition={currentPos}
+                    duration={currentDuration}
+                    isThick={false}
+                    onSeek={(targetSec) => onCommitSeek(targetSec)}
+                    disabled={!playbackStatus.currentFile || !Number.isFinite(currentDuration) || currentDuration <= 0}
+                  />
+                </div>
+                {Number.isFinite(currentDuration) && currentDuration > 0 ? (
+                  <span className="font-mono text-[11px] text-muted-foreground shrink-0">
+                    {formatTime(currentDuration)}
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-red-500/20 text-red-400 border border-red-500/30 font-mono text-[10px] font-bold shrink-0">
+                    <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
+                    LIVE
+                  </span>
+                )}
+              </div>
+
+              <div className="flex items-center justify-between gap-2 w-full">
+                <button
+                  type="button"
+                  onClick={onToggleMute}
+                  className="p-2 rounded-full bg-surface-muted hover:bg-surface-elevated text-foreground border border-border transition cursor-pointer"
+                  title={playbackStatus.muted || playbackStatus.volume === 0 ? 'Unmute (M)' : 'Mute (M)'}
+                  aria-label="Toggle Mute"
+                >
+                  {playbackStatus.muted || playbackStatus.volume === 0 ? <VolumeX size={16} /> : <Volume2 size={16} />}
+                </button>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      activePlaylist && activePlaylist.currentIndex > 0
+                        ? onPlayPrevPlaylistItem()
+                        : onCommitSeek(Math.max(0, (playbackStatus.position ?? 0) - 10))
+                    }
+                    className="p-2 rounded-full bg-surface-muted hover:bg-surface-elevated text-foreground border border-border transition cursor-pointer"
+                    title={activePlaylist ? 'Previous Video (P)' : 'Rewind 10s (J)'}
+                  >
+                    <SkipBack size={16} />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={onTogglePlayPause}
+                    disabled={!playbackStatus.currentFile || playbackStatus.mediaState === 'loading'}
+                    className={`w-10 h-10 bg-primary hover:brightness-105 active:scale-90 text-primary-foreground flex items-center justify-center transition-all duration-200 shadow-md cursor-pointer border-none ${
+                      playbackStatus.paused ? 'rounded-full' : 'rounded-2xl'
+                    }`}
+                    title={playbackStatus.paused ? 'Play (Space)' : 'Pause (Space)'}
+                  >
+                    {playbackStatus.mediaState === 'ended' ? (
+                      <RotateCcw size={17} />
+                    ) : playbackStatus.paused ? (
+                      <Play size={17} className="ml-0.5" />
+                    ) : (
+                      <Pause size={17} />
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (activePlaylist && activePlaylist.currentIndex < activePlaylist.items.length - 1) {
+                        onPlayNextPlaylistItem();
+                      } else {
+                        const max = currentDuration || (playbackStatus.position ?? 0) + 10;
+                        onCommitSeek(Math.min(max, (playbackStatus.position ?? 0) + 10));
+                      }
+                    }}
+                    className="p-2 rounded-full bg-surface-muted hover:bg-surface-elevated text-foreground border border-border transition cursor-pointer"
+                    title={activePlaylist ? 'Next Video (N)' : 'Forward 10s (L)'}
+                  >
+                    <SkipForward size={16} />
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setIsCompactMoreOpen((prev) => !prev)}
+                    className={`p-2 rounded-full border transition cursor-pointer ${
+                      isCompactMoreOpen
+                        ? 'bg-primary-container text-primary border-primary/40'
+                        : 'bg-surface-muted hover:bg-surface-elevated text-foreground border-border'
+                    }`}
+                    title="More Controls"
+                    aria-expanded={isCompactMoreOpen}
+                    aria-label="More Controls"
+                  >
+                    <MoreHorizontal size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onTriggerFullscreenToggle();
+                    }}
+                    className="p-2 rounded-full bg-surface-muted hover:bg-surface-elevated text-foreground border border-border transition cursor-pointer"
+                    title="Enter Fullscreen (F)"
+                    aria-label="Fullscreen"
+                  >
+                    <Maximize2 size={16} />
+                  </button>
+                </div>
+              </div>
+
+              {/* Inline Expandable Secondary Strip (unoccluded by Win32 video HWND) */}
+              {isCompactMoreOpen && (
+                <div className="pt-2 border-t border-border/60 flex flex-col gap-2">
+                  <div className="flex items-center gap-2">
+                    <Volume2 size={14} className="text-muted-foreground shrink-0" />
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={1}
+                      value={playbackStatus.muted ? 0 : playbackStatus.volume}
+                      onChange={onVolumeChange}
+                      className="flex-1 h-1.5 rounded-lg appearance-none bg-surface-muted accent-primary cursor-pointer"
+                    />
+                    <span className="font-mono text-[11px] text-muted-foreground w-8 text-right">
+                      {playbackStatus.muted ? '0%' : `${Math.round(playbackStatus.volume)}%`}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-1.5 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={handleCycleSpeed}
+                      className="px-2.5 py-1 rounded-lg bg-surface-muted hover:bg-surface-elevated border border-border text-[11px] font-mono font-semibold cursor-pointer"
+                    >
+                      {currentSpeed.toFixed(currentSpeed % 1 === 0 ? 1 : 2)}x
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        fetchTracks();
+                        setActiveTab('audio');
+                        setModalOpen(true);
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-surface-muted hover:bg-surface-elevated border border-border text-[11px] font-semibold cursor-pointer"
+                    >
+                      <Headphones size={12} />
+                      <span>Audio</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        fetchTracks();
+                        setActiveTab('subtitles');
+                        setModalOpen(true);
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-surface-muted hover:bg-surface-elevated border border-border text-[11px] font-semibold cursor-pointer"
+                    >
+                      <Subtitles size={12} />
+                      <span>Subs</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleToggleFrameCapture}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-surface-muted hover:bg-surface-elevated border border-border text-[11px] font-semibold cursor-pointer"
+                    >
+                      <Camera size={12} />
+                      <span>Capture</span>
+                    </button>
+                    {onOpenMediaInfo && (
+                      <button
+                        type="button"
+                        onClick={onOpenMediaInfo}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-surface-muted hover:bg-surface-elevated border border-border text-[11px] font-semibold cursor-pointer"
+                      >
+                        <Info size={12} />
+                        <span>Info</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={onOpenFile}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-surface-muted hover:bg-surface-elevated border border-border text-[11px] font-semibold cursor-pointer"
+                    >
+                      <FolderOpen size={12} />
+                      <span>Open</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : (
+          /* MEDIUM (520-839px) & WIDE (>= 840px) TIERS */
           <div className="flex flex-col gap-3 w-full">
             {/* Tier 1: Balanced Timestamps + M3 Expressive Gapped Scrubber */}
-            <div className="flex items-center gap-4 w-full">
+            <div className="flex items-center gap-3 w-full">
               {/* Left Timestamp Pill */}
-              <span className="font-mono text-xs text-foreground bg-surface-muted px-3 py-1 rounded-full border border-border shrink-0">
-                {formatTime(currentPos)} / {formatTime(currentDuration)}
-              </span>
+              {Number.isFinite(currentDuration) && currentDuration > 0 ? (
+                <span className="font-mono text-xs text-foreground bg-surface-muted px-3 py-1 rounded-full border border-border shrink-0">
+                  {formatTime(currentPos)} / {formatTime(currentDuration)}
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 font-mono text-xs text-foreground bg-surface-muted px-3 py-1 rounded-full border border-border shrink-0">
+                  <span className="inline-flex items-center gap-1 text-[10px] font-bold text-red-400">
+                    <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
+                    LIVE
+                  </span>
+                  <span className="opacity-40">|</span>
+                  <span>{formatTime(currentPos)}</span>
+                </span>
+              )}
 
               {/* M3 Expressive Gapped Scrubber */}
-              <div className="flex-1 min-w-[200px]">
+              <div className="flex-1 min-w-[120px]">
                 <M3GappedScrubber
                   currentPosition={currentPos}
                   duration={currentDuration}
@@ -1290,15 +1542,19 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
                   onSeek={(targetSec) => {
                     onCommitSeek(targetSec);
                   }}
-                  disabled={!playbackStatus.currentFile || !currentDuration}
+                  disabled={!playbackStatus.currentFile || !Number.isFinite(currentDuration) || currentDuration <= 0}
                 />
               </div>
 
               {/* Right Timestamp & Speed Pill Group */}
               <div className="flex items-center gap-2 shrink-0">
-                <span className="font-mono text-xs text-foreground bg-surface-muted px-3 py-1 rounded-full border border-border">
-                  -{formatTime(remainingSec)}
-                </span>
+                {!isMediumPlayer && (
+                  <span className="font-mono text-xs text-foreground bg-surface-muted px-3 py-1 rounded-full border border-border">
+                    {Number.isFinite(currentDuration) && currentDuration > 0
+                      ? `-${formatTime(remainingSec)}`
+                      : 'STREAM'}
+                  </span>
+                )}
                 <button
                   type="button"
                   onClick={handleCycleSpeed}
@@ -1311,9 +1567,9 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
             </div>
 
             {/* Tier 2: 3-Zone Expressive Capsule Controls */}
-            <div className="flex items-center justify-between gap-4 w-full">
+            <div className="flex items-center justify-between gap-2.5 w-full">
               {/* Left Zone: Utility Capsule */}
-              <div className="bg-surface-elevated border border-border rounded-full p-1 px-1.5 flex items-center gap-1.5 shrink-0 shadow-sm">
+              <div className="bg-surface-elevated border border-border rounded-full p-1 px-1.5 flex items-center gap-1 shrink-0 shadow-sm">
                 <button
                   type="button"
                   onClick={onOpenFile}
@@ -1326,12 +1582,18 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
                 <button
                   type="button"
                   onClick={handleToggleFrameCapture}
-                  className="px-3 py-1.5 rounded-full hover:bg-surface-muted text-foreground hover:text-primary flex items-center gap-1.5 text-xs font-semibold cursor-pointer transition"
-                  title="Frame Capture & Surfer Mode (Ctrl+F)"
+                  className={`${
+                    isMediumPlayer ? 'p-2' : 'px-3 py-1.5 gap-1.5'
+                  } rounded-full hover:bg-surface-muted text-foreground hover:text-primary flex items-center text-xs font-semibold cursor-pointer transition`}
+                  title="Frame Capture & Surfer Mode (Ctrl+Shift+F)"
                 >
                   <Camera size={15} className="text-primary" />
-                  <span>Frame Capture</span>
-                  <kbd className="text-[10px] font-mono bg-surface-muted px-1.5 py-0.5 rounded text-muted-foreground border border-border">Ctrl+F</kbd>
+                  {!isMediumPlayer && <span>Frame Capture</span>}
+                  {!isMediumPlayer && (
+                    <kbd className="text-[10px] font-mono bg-surface-muted px-1.5 py-0.5 rounded text-muted-foreground border border-border">
+                      Ctrl+Shift+F
+                    </kbd>
+                  )}
                 </button>
 
                 {activePlaylist && (
@@ -1362,15 +1624,17 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
               </div>
 
               {/* Center Zone: Transport Dock */}
-              <div className="bg-surface-elevated border border-border rounded-full px-4 py-1.5 flex items-center gap-3 shadow-lg shrink-0">
-                <button
-                  type="button"
-                  onClick={() => onCommitSeek(Math.max(0, (playbackStatus.position ?? 0) - 30))}
-                  className="p-2 rounded-full hover:bg-surface-muted text-foreground transition cursor-pointer"
-                  title="Rewind 30s"
-                >
-                  <SkipBack size={16} />
-                </button>
+              <div className={`bg-surface-elevated border border-border rounded-full ${isMediumPlayer ? 'px-2.5 gap-1.5' : 'px-4 gap-3'} py-1.5 flex items-center shadow-lg shrink-0`}>
+                {!isMediumPlayer && (
+                  <button
+                    type="button"
+                    onClick={() => onCommitSeek(Math.max(0, (playbackStatus.position ?? 0) - 30))}
+                    className="p-2 rounded-full hover:bg-surface-muted text-foreground transition cursor-pointer"
+                    title="Rewind 30s"
+                  >
+                    <SkipBack size={16} />
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -1414,21 +1678,23 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
                   <span>10s</span>
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    const max = currentDuration || (playbackStatus.position ?? 0) + 30;
-                    onCommitSeek(Math.min(max, (playbackStatus.position ?? 0) + 30));
-                  }}
-                  className="p-2 rounded-full hover:bg-surface-muted text-foreground transition cursor-pointer"
-                  title="Forward 30s"
-                >
-                  <SkipForward size={16} />
-                </button>
+                {!isMediumPlayer && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const max = currentDuration || (playbackStatus.position ?? 0) + 30;
+                      onCommitSeek(Math.min(max, (playbackStatus.position ?? 0) + 30));
+                    }}
+                    className="p-2 rounded-full hover:bg-surface-muted text-foreground transition cursor-pointer"
+                    title="Forward 30s"
+                  >
+                    <SkipForward size={16} />
+                  </button>
+                )}
               </div>
 
               {/* Right Zone: Audio, Subtitles, Volume, Fullscreen Capsule */}
-              <div className="bg-surface-elevated border border-border rounded-full px-3.5 py-1.5 flex items-center gap-3 shrink-0 shadow-sm">
+              <div className={`bg-surface-elevated border border-border rounded-full ${isMediumPlayer ? 'px-2.5 gap-1.5' : 'px-3.5 gap-3'} py-1.5 flex items-center shrink-0 shadow-sm`}>
                 {/* Volume Slider */}
                 <div className="flex items-center gap-1.5">
                   <button
@@ -1446,12 +1712,14 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
                     step={1}
                     value={playbackStatus.muted ? 0 : playbackStatus.volume}
                     onChange={onVolumeChange}
-                    className="w-16 h-1.5 rounded-lg appearance-none bg-surface-muted accent-primary cursor-pointer"
+                    className={`${isMediumPlayer ? 'w-12' : 'w-16'} h-1.5 rounded-lg appearance-none bg-surface-muted accent-primary cursor-pointer`}
                     title={`Volume: ${playbackStatus.muted ? 0 : Math.round(playbackStatus.volume)}%`}
                   />
-                  <span className="font-mono text-[11px] text-foreground w-7 text-right select-none">
-                    {playbackStatus.muted ? '0%' : `${Math.round(playbackStatus.volume)}%`}
-                  </span>
+                  {!isMediumPlayer && (
+                    <span className="font-mono text-[11px] text-foreground w-7 text-right select-none">
+                      {playbackStatus.muted ? '0%' : `${Math.round(playbackStatus.volume)}%`}
+                    </span>
+                  )}
                 </div>
 
                 {/* Audio Selector */}
@@ -1463,7 +1731,7 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
                     setActiveTab('audio');
                     setModalOpen(true);
                   }}
-                  className={`px-2.5 py-1 rounded-full text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer border ${
+                  className={`px-2 py-1 rounded-full text-xs font-semibold flex items-center gap-1 transition cursor-pointer border ${
                     tracks && tracks.audioTracks.length > 1
                       ? 'bg-primary-container text-on-primary-container border-primary/30'
                       : 'bg-surface-muted hover:bg-surface text-foreground border-border'
@@ -1471,10 +1739,10 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
                   title="Audio Tracks (A)"
                 >
                   <Headphones size={13} />
-                  {selectedAudioTrack?.lang ? (
-                    <span className="uppercase text-[10px] font-mono">{selectedAudioTrack.lang}</span>
-                  ) : (
-                    <span className="text-[10px]">AUD</span>
+                  {!isMediumPlayer && (
+                    <span className="uppercase text-[10px] font-mono">
+                      {selectedAudioTrack?.lang || 'AUD'}
+                    </span>
                   )}
                 </button>
 
@@ -1487,7 +1755,7 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
                     setActiveTab('subtitles');
                     setModalOpen(true);
                   }}
-                  className={`px-2.5 py-1 rounded-full text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer border ${
+                  className={`px-2 py-1 rounded-full text-xs font-semibold flex items-center gap-1 transition cursor-pointer border ${
                     selectedSubTrack
                       ? 'bg-primary-container text-on-primary-container border-primary/30'
                       : 'bg-surface-muted hover:bg-surface text-foreground border-border'
@@ -1495,12 +1763,27 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
                   title="Subtitle Tracks (S)"
                 >
                   <Subtitles size={13} />
-                  {selectedSubTrack?.lang ? (
-                    <span className="uppercase text-[10px] font-mono">{selectedSubTrack.lang}</span>
-                  ) : (
-                    <span className="text-[10px]">SUB</span>
+                  {!isMediumPlayer && (
+                    <span className="uppercase text-[10px] font-mono">
+                      {selectedSubTrack?.lang || 'SUB'}
+                    </span>
                   )}
                 </button>
+
+                {onOpenMediaInfo && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onOpenMediaInfo();
+                    }}
+                    className="p-1.5 rounded-full text-xs font-semibold flex items-center justify-center transition cursor-pointer border bg-surface-muted hover:bg-surface text-foreground border-border"
+                    title="Media Info / Properties (Ctrl+I)"
+                    aria-label="Media Info"
+                  >
+                    <Info size={14} />
+                  </button>
+                )}
 
                 {/* Fullscreen Toggle */}
                 <button
@@ -1517,6 +1800,7 @@ export const PlayerView: React.FC<PlayerViewProps> = ({
               </div>
             </div>
           </div>
+          )}
         </div>
       )}
     </div>

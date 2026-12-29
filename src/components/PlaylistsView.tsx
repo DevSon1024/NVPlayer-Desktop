@@ -12,11 +12,14 @@ import {
   ArrowDown,
   LayoutGrid,
   List,
+  ArrowLeft,
 } from 'lucide-react';
+import { useContainerWidth } from '../hooks/useResponsiveLayout';
 import type { Playlist, PlaylistItem } from '../types/electron';
 import type { ActivePlaylistState } from './PlayerView';
 import { formatTime } from '../utils/formatters';
 import { VideoThumbnail } from './VideoThumbnail';
+import { handleMediaGridKeyDown } from '../utils/mediaNavigation';
 
 interface PlaylistsViewProps {
   playlists: Playlist[];
@@ -34,6 +37,8 @@ interface PlaylistsViewProps {
   onReorderItem: (playlistId: string, fromIndex: number, toIndex: number) => void;
   onRemovePlaylistItem: (playlistId: string, mediaId: string) => void;
   showThumbnails?: boolean;
+  selectedMediaId?: string | null;
+  onSelectMedia?: (item: NonNullable<PlaylistItem['media']> | null) => void;
   onPlaylistContextMenu?: (e: React.MouseEvent, pl: Playlist) => void;
   onMediaContextMenu?: (
     e: React.MouseEvent,
@@ -85,6 +90,8 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = React.memo(({
   selectedPlaylistDetails,
   activePlaylist,
   showThumbnails = true,
+  selectedMediaId = null,
+  onSelectMedia,
   onSelectPlaylist,
   onOpenNewPlaylistModal,
   onOpenRenamePlaylistModal,
@@ -100,6 +107,10 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = React.memo(({
 }) => {
   const [isDraggingOverDetails, setIsDraggingOverDetails] = useState(false);
   const [dragOverPlaylistId, setDragOverPlaylistId] = useState<string | null>(null);
+  const [mobilePane, setMobilePane] = useState<'list' | 'detail'>('list');
+  const containerRef = useRef<HTMLDivElement>(null);
+  const containerWidth = useContainerWidth(containerRef);
+  const isSinglePane = containerWidth > 0 && containerWidth < 768;
   const dragCounterRef = useRef(0);
 
   const [itemsViewMode, setItemsViewMode] = useState<'grid' | 'list'>(() => {
@@ -156,9 +167,14 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = React.memo(({
   };
 
   return (
-    <div className="flex-1 min-h-0 overflow-hidden flex h-full w-full select-none">
+    <div ref={containerRef} className="flex-1 min-h-0 min-w-0 overflow-hidden flex h-full w-full select-none">
       {/* Playlists Sidebar */}
-      <div className="w-[280px] min-w-[280px] bg-surface-muted/50 border-r border-border flex flex-col p-4 gap-4 overflow-y-auto shrink-0 h-full">
+      {(!isSinglePane || mobilePane === 'list') && (
+      <div
+        className={`${
+          isSinglePane ? 'w-full' : 'w-[280px] min-w-[280px] border-r border-border'
+        } bg-surface-muted/50 flex flex-col p-4 gap-4 overflow-y-auto shrink-0 h-full`}
+      >
         <div className="flex items-center justify-between">
           <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
             Playlists ({playlists.length})
@@ -195,7 +211,10 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = React.memo(({
                       ? 'bg-primary-container text-on-primary-container border-primary/30 shadow-sm'
                       : 'bg-surface border-border hover:bg-surface-elevated text-foreground'
                   }`}
-                  onClick={() => onSelectPlaylist(pl.id)}
+                  onClick={() => {
+                    onSelectPlaylist(pl.id);
+                    if (isSinglePane) setMobilePane('detail');
+                  }}
                   onContextMenu={(e) => onPlaylistContextMenu?.(e, pl)}
                   onDragOver={(e) => {
                     e.preventDefault();
@@ -266,10 +285,12 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = React.memo(({
           </div>
         )}
       </div>
+      )}
 
       {/* Playlist Details Pane */}
+      {(!isSinglePane || mobilePane === 'detail') && (
       <div
-        className="flex-1 flex flex-col overflow-y-auto p-7 gap-6 max-w-[1200px] relative"
+        className="flex-1 min-w-0 min-h-0 flex flex-col overflow-y-auto overflow-x-hidden px-[var(--page-pad-x)] py-[var(--page-pad-y)] gap-6 max-w-[1200px] relative"
         onDragEnter={handleDetailsDragEnter}
         onDragOver={handleDetailsDragOver}
         onDragLeave={handleDetailsDragLeave}
@@ -302,10 +323,23 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = React.memo(({
           </div>
         ) : (
           <>
-            <div className="flex items-center justify-between pb-4 border-b border-border">
-              <div>
-                <h3 className="text-2xl font-bold text-foreground">{selectedPlaylistDetails.playlist.name}</h3>
-                <div className="flex items-center gap-2 text-xs text-muted-foreground mt-1">
+            <div className="flex items-center justify-between gap-3 flex-wrap pb-4 border-b border-border">
+              <div className="flex items-center gap-3 min-w-0">
+                {isSinglePane && (
+                  <button
+                    type="button"
+                    onClick={() => setMobilePane('list')}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface-elevated hover:bg-surface-muted text-foreground border border-border text-xs font-semibold cursor-pointer shrink-0"
+                  >
+                    <ArrowLeft size={14} />
+                    <span>Playlists</span>
+                  </button>
+                )}
+                <div className="min-w-0">
+                  <h3 className="text-2xl max-sm:text-lg font-bold text-foreground truncate">
+                    {selectedPlaylistDetails.playlist.name}
+                  </h3>
+                  <div className="flex items-center gap-2 text-xs text-muted-foreground mt-1 flex-wrap">
                   <span>{selectedPlaylistDetails.items.length} videos</span>
                   <span>&bull;</span>
                   <span>
@@ -319,7 +353,8 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = React.memo(({
                   </span>
                 </div>
               </div>
-              <div className="flex items-center gap-2.5">
+              </div>
+              <div className="flex items-center gap-2 flex-wrap">
                 <div className="flex items-center bg-surface-dim p-0.5 rounded-xl border border-border">
                   <button
                     type="button"
@@ -418,19 +453,60 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = React.memo(({
                 </div>
               </div>
             ) : itemsViewMode === 'list' ? (
-              <div className="flex flex-col gap-2">
+              <div data-media-nav-container className="flex flex-col gap-2">
                 {selectedPlaylistDetails.items.map((item, idx) => {
                   const isCurrentlyPlaying =
                     activePlaylist?.playlistId === selectedPlaylistDetails.playlist.id &&
                     activePlaylist?.currentIndex === idx;
+                  const isSelected = Boolean(item.media && selectedMediaId === item.media.id);
+                  const navMediaList = selectedPlaylistDetails.items
+                    .map((p) => p.media)
+                    .filter((m): m is NonNullable<PlaylistItem['media']> => Boolean(m));
                   return (
                     <div
                       key={item.id}
-                      className={`rounded-xl p-3 bg-surface border border-border hover:border-primary/50 transition-all flex items-center gap-3.5 group ${
-                        isCurrentlyPlaying ? 'border-primary ring-1 ring-primary/40 bg-primary-container/20' : ''
+                      data-media-nav-item
+                      tabIndex={0}
+                      className={`rounded-xl p-3 bg-surface border hover:border-primary/50 transition-all flex items-center gap-3.5 group cursor-pointer outline-none ${
+                        isSelected
+                          ? 'border-primary ring-2 ring-primary bg-primary-container/15'
+                          : isCurrentlyPlaying
+                          ? 'border-primary ring-1 ring-primary/40 bg-primary-container/20'
+                          : 'border-border'
                       } ${item.media?.isMissing ? 'opacity-50' : ''}`}
+                      onClick={() => item.media && onSelectMedia?.(item.media)}
+                      onDoubleClick={() => {
+                        if (!item.media?.isMissing) {
+                          onPlayPlaylistItem(
+                            selectedPlaylistDetails.playlist,
+                            selectedPlaylistDetails.items,
+                            idx
+                          );
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        if (!item.media) return;
+                        const mediaIdx = navMediaList.findIndex((m) => m.id === item.media?.id);
+                        if (mediaIdx === -1) return;
+                        handleMediaGridKeyDown(
+                          e,
+                          navMediaList,
+                          mediaIdx,
+                          (next) => onSelectMedia?.(next),
+                          () => {
+                            if (!item.media?.isMissing) {
+                              onPlayPlaylistItem(
+                                selectedPlaylistDetails.playlist,
+                                selectedPlaylistDetails.items,
+                                idx
+                              );
+                            }
+                          }
+                        );
+                      }}
                       onContextMenu={(e) => {
                         if (item.media) {
+                          onSelectMedia?.(item.media);
                           onMediaContextMenu?.(e, item.media, () =>
                             onRemovePlaylistItem(selectedPlaylistDetails.playlist.id, item.mediaId)
                           );
@@ -542,19 +618,63 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = React.memo(({
               </div>
             ) : (
               /* Grid Mode View */
-              <div className="grid grid-cols-4 max-2xl:grid-cols-3 max-lg:grid-cols-2 max-sm:grid-cols-1 gap-4">
+              <div
+                data-media-nav-container
+                className="fluid-media-grid"
+              >
                 {selectedPlaylistDetails.items.map((item, idx) => {
                   const isCurrentlyPlaying =
                     activePlaylist?.playlistId === selectedPlaylistDetails.playlist.id &&
                     activePlaylist?.currentIndex === idx;
+                  const isSelected = Boolean(item.media && selectedMediaId === item.media.id);
+                  const navMediaList = selectedPlaylistDetails.items
+                    .map((p) => p.media)
+                    .filter((m): m is NonNullable<PlaylistItem['media']> => Boolean(m));
                   return (
                     <div
                       key={item.id}
-                      className={`rounded-xl overflow-hidden bg-surface border border-border hover:border-primary/50 hover:shadow-md transition-all duration-200 group flex flex-col relative ${
-                        isCurrentlyPlaying ? 'border-primary ring-2 ring-primary/60 bg-primary-container/10' : ''
+                      data-media-nav-item
+                      tabIndex={0}
+                      className={`rounded-xl overflow-hidden bg-surface border hover:border-primary/50 hover:shadow-md transition-all duration-200 group flex flex-col relative cursor-pointer outline-none ${
+                        isSelected
+                          ? 'border-primary ring-2 ring-primary bg-primary-container/15 shadow-md'
+                          : isCurrentlyPlaying
+                          ? 'border-primary ring-2 ring-primary/60 bg-primary-container/10'
+                          : 'border-border'
                       } ${item.media?.isMissing ? 'opacity-50' : ''}`}
+                      onClick={() => item.media && onSelectMedia?.(item.media)}
+                      onDoubleClick={() => {
+                        if (!item.media?.isMissing) {
+                          onPlayPlaylistItem(
+                            selectedPlaylistDetails.playlist,
+                            selectedPlaylistDetails.items,
+                            idx
+                          );
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        if (!item.media) return;
+                        const mediaIdx = navMediaList.findIndex((m) => m.id === item.media?.id);
+                        if (mediaIdx === -1) return;
+                        handleMediaGridKeyDown(
+                          e,
+                          navMediaList,
+                          mediaIdx,
+                          (next) => onSelectMedia?.(next),
+                          () => {
+                            if (!item.media?.isMissing) {
+                              onPlayPlaylistItem(
+                                selectedPlaylistDetails.playlist,
+                                selectedPlaylistDetails.items,
+                                idx
+                              );
+                            }
+                          }
+                        );
+                      }}
                       onContextMenu={(e) => {
                         if (item.media) {
+                          onSelectMedia?.(item.media);
                           onMediaContextMenu?.(e, item.media, () =>
                             onRemovePlaylistItem(selectedPlaylistDetails.playlist.id, item.mediaId)
                           );
@@ -676,6 +796,7 @@ export const PlaylistsView: React.FC<PlaylistsViewProps> = React.memo(({
           </>
         )}
       </div>
+      )}
     </div>
   );
 });
