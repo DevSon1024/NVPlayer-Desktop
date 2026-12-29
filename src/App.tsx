@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Search, Globe, Home, Library, ListMusic, History, Settings } from 'lucide-react';
+import { NosvedLogo } from './components/NosvedLogo';
+import { useResponsiveLayout } from './hooks/useResponsiveLayout';
 import { desktopAPI } from './services/desktop-api';
 import { TauriVideoSurfacePoc } from './components/TauriVideoSurfacePoc';
 import { isTauriRuntime } from './utils/tauriDiagnostics';
@@ -43,6 +45,14 @@ import { useContextMenu } from './hooks/useContextMenu';
 const MainApp: React.FC = () => {
   const [activeTab, setActiveTab] = useState<TabType>('home');
   const [previousTab, setPreviousTab] = useState<TabType>('home');
+  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const { layoutMode, isCompact } = useResponsiveLayout();
+
+  useEffect(() => {
+    if (layoutMode !== 'medium' && isDrawerOpen) {
+      setIsDrawerOpen(false);
+    }
+  }, [layoutMode, isDrawerOpen]);
 
   const handleNavigateTab = (tab: TabType) => {
     if (activeTab !== 'player') {
@@ -546,7 +556,10 @@ const MainApp: React.FC = () => {
           }
         }
       } else if (e.key === 'Escape') {
-        if (resumePrompt) {
+        if (isDrawerOpen) {
+          e.preventDefault();
+          setIsDrawerOpen(false);
+        } else if (resumePrompt) {
           e.preventDefault();
           setResumePrompt(null);
         } else if (isTrackModalOpen) {
@@ -652,6 +665,7 @@ const MainApp: React.FC = () => {
     isGlobalSearchOpen,
     isShortcutsModalOpen,
     isRecordingShortcut,
+    isDrawerOpen,
   ]);
 
   const isDesktopBridge = typeof window !== 'undefined' && typeof window.nosvedAPI !== 'undefined';
@@ -759,7 +773,7 @@ const MainApp: React.FC = () => {
       onMouseMove={resetInactivityTimer}
       onContextMenu={handlePageContextMenu}
     >
-      {/* Navigation Rail / Sidebar: Hidden in Now Playing view and in Player Fullscreen */}
+      {/* Navigation Rail / Sidebar: Hidden in Now Playing view, Compact mode, and Player Fullscreen */}
       {!isFullscreenMode && activeTab !== 'player' && (
         <Navbar
           activeTab={activeTab}
@@ -768,6 +782,9 @@ const MainApp: React.FC = () => {
           onOpenGlobalSearch={() => setIsGlobalSearchOpen(true)}
           isIsolated={isIsolated}
           isElectron={isDesktopBridge}
+          layoutMode={layoutMode}
+          isDrawerOpen={isDrawerOpen}
+          onDrawerOpenChange={setIsDrawerOpen}
           sidebarWidth={settings.sidebarWidth}
           sidebarCollapsed={settings.sidebarCollapsed}
           toggleShortcutDisplay={formatShortcutForDisplay(
@@ -781,7 +798,38 @@ const MainApp: React.FC = () => {
       )}
 
       {/* Main Viewport Content */}
-      <main className={`flex-1 min-w-0 flex flex-col h-full overflow-hidden bg-background main-viewport ${isFullscreenMode ? 'player-fullscreen-mode bg-black border-none' : ''}`}>
+      <main className={`flex-1 min-w-0 flex flex-col h-full overflow-hidden bg-background main-viewport main-content-pane ${isFullscreenMode ? 'player-fullscreen-mode bg-black border-none' : ''}`}>
+        {/* Compact Top Bar (< 640px) */}
+        {!isFullscreenMode && activeTab !== 'player' && isCompact && (
+          <header className="flex items-center justify-between h-12 min-h-12 px-3.5 border-b border-border bg-surface/90 backdrop-blur-xl shrink-0 z-20">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <NosvedLogo size={28} title="Nosved Player" />
+              <span className="text-sm font-bold tracking-tight text-foreground truncate">
+                Nosved Player
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setIsGlobalSearchOpen(true)}
+                className="p-2 rounded-xl bg-surface-muted/80 hover:bg-surface-elevated text-foreground border border-border cursor-pointer"
+                title="Global Search (Ctrl+F)"
+                aria-label="Global Search"
+              >
+                <Search size={16} />
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsOpenUrlModalOpen(true)}
+                className="p-2 rounded-xl bg-surface-muted/80 hover:bg-surface-elevated text-foreground border border-border cursor-pointer"
+                title="Open URL (Ctrl+U)"
+                aria-label="Open URL"
+              >
+                <Globe size={16} />
+              </button>
+            </div>
+          </header>
+        )}
         {/* Viewport Top Header: Only shown on Now Playing screen; hidden on all dashboard workspaces */}
         {!isFullscreenMode && activeTab === 'player' && (
           <header className="flex items-center justify-between border-b border-border bg-surface/85 backdrop-blur-xl sticky top-0 z-10 viewport-header h-12 min-h-12 px-5 transition-all text-foreground">
@@ -823,7 +871,18 @@ const MainApp: React.FC = () => {
           </header>
         )}
 
-        <section className={`viewport-body flex-1 min-h-0 w-full flex flex-col overflow-hidden relative ${isFullscreenMode ? 'p-0 m-0 max-w-none bg-black border-none' : ''}`}>
+        <section
+          className={`viewport-body flex-1 min-h-0 min-w-0 w-full flex flex-col overflow-hidden relative ${
+            isFullscreenMode
+              ? 'p-0 m-0 max-w-none bg-black border-none'
+              : isCompact && activeTab !== 'player'
+              ? settings.showHoverIsland &&
+                Boolean(playbackStatus.currentFile && playbackStatus.mediaState !== 'idle')
+                ? 'pb-[128px]'
+                : 'pb-[64px]'
+              : ''
+          }`}
+        >
           {/* Tab Content: Home Landing View */}
           {activeTab === 'home' && !isFullscreenMode && (
             <HomeView
@@ -1115,6 +1174,7 @@ const MainApp: React.FC = () => {
               activePlaylist={activePlaylist}
               thumbnailKey={currentThumbnailKey}
               showThumbnails={settings.showThumbnails}
+              isCompact={isCompact}
               onNavigateToPlayer={() => {
                 setPreviousTab(activeTab);
                 setActiveTab('player');
@@ -1126,6 +1186,52 @@ const MainApp: React.FC = () => {
               onContextMenu={handleFloatingIslandContextMenu}
             />
           )}
+
+        {/* Material 3 Bottom Navigation Bar (Compact Mode < 640px) */}
+        {!isFullscreenMode && activeTab !== 'player' && isCompact && (
+          <nav
+            aria-label="Primary navigation"
+            className="fixed bottom-0 left-0 right-0 h-[64px] bg-surface/95 backdrop-blur-xl border-t border-border z-50 flex items-center justify-around px-1 select-none"
+          >
+            {(
+              [
+                { id: 'home', label: 'Home', icon: Home },
+                { id: 'library', label: 'Library', icon: Library },
+                { id: 'playlists', label: 'Playlists', icon: ListMusic },
+                { id: 'recent', label: 'Recent', icon: History },
+                { id: 'settings', label: 'Settings', icon: Settings },
+              ] as const
+            ).map(({ id, label, icon: Icon }) => {
+              const active = activeTab === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => handleNavigateTab(id)}
+                  aria-label={label}
+                  className="flex flex-col items-center justify-center gap-0.5 flex-1 h-full bg-transparent border-none cursor-pointer outline-none"
+                >
+                  <span
+                    className={`px-3.5 py-1 rounded-full transition-colors ${
+                      active
+                        ? 'bg-primary-container text-primary'
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    <Icon size={18} strokeWidth={active ? 2.4 : 1.75} />
+                  </span>
+                  <span
+                    className={`text-[10px] leading-tight ${
+                      active ? 'font-bold text-primary' : 'font-medium text-muted-foreground'
+                    }`}
+                  >
+                    {label}
+                  </span>
+                </button>
+              );
+            })}
+          </nav>
+        )}
       </main>
       <ContextMenu menu={contextMenu} onClose={closeContextMenu} />
     </div>

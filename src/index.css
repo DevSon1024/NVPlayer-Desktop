@@ -110,6 +110,41 @@ body {
   height: 100%;
   width: 100%;
   display: flex;
+  overflow: hidden;
+  min-width: 0;
+}
+
+:root {
+  --page-pad-x: 28px;
+  --page-pad-y: 28px;
+  --bottom-nav-height: 64px;
+}
+
+@media (max-width: 1023px) {
+  :root {
+    --page-pad-x: 20px;
+    --page-pad-y: 20px;
+  }
+}
+
+@media (max-width: 639px) {
+  :root {
+    --page-pad-x: 14px;
+    --page-pad-y: 14px;
+  }
+}
+
+@media (max-height: 559px) {
+  :root {
+    --page-pad-y: 14px;
+  }
+}
+
+.main-content-pane {
+  container-type: inline-size;
+  container-name: workspace;
+  min-width: 0;
+  overflow-x: hidden;
 }
 
 .sidebar-width-transition {
