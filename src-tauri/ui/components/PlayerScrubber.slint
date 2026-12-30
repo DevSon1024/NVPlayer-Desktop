@@ -3,62 +3,128 @@ import { FluentTokens } from "../tokens.slint";
 export component PlayerScrubber inherits Rectangle {
     in property <float> position: 0.0;
     in property <float> duration: 0.0;
+    in property <float> buffered-progress: 0.0;
+    in property <bool> is-live: false;
+    in property <bool> thick: false;
     in-out property <bool> is-scrubbing: false;
 
     callback seek-to(float);
     callback scrub-state-changed(bool);
 
-    height: 20px;
+    height: thick ? 36px : 32px;
     background: transparent;
 
-    property <float> progress: duration > 0.0 ? Math.clamp(position / duration, 0.0, 1.0) : 0.0;
+    property <bool> seekable: !is-live && duration > 0.0;
+    property <float> progress: seekable ? Math.clamp(position / duration, 0.0, 1.0) : (is-live ? 1.0 : 0.0);
     property <bool> active-hover: touch.has-hover || is-scrubbing;
+    property <float> hover-ratio: root.width > 0px ? Math.clamp(touch.mouse-x / root.width, 0.0, 1.0) : 0.0;
+    property <float> hover-seconds: seekable ? hover-ratio * duration : 0.0;
+    property <length> track-h: active-hover ? (thick ? 12px : 10px) : (thick ? 10px : 7px);
+    property <length> thumb-x: Math.clamp(root.width * progress - 3px, 0px, max(0px, root.width - 6px));
 
-    // Track background
+    pure function pad2(n: int) -> string {
+        return n < 10 ? "0" + n : "" + n;
+    }
+
+    pure function format-time(sec: float) -> string {
+        let total = Math.max(0, Math.floor(sec));
+        let h = Math.floor(total / 3600);
+        let m = Math.floor(Math.mod(total, 3600) / 60);
+        let s = Math.mod(total, 60);
+        return h > 0 ? (h + ":" + pad2(m) + ":" + pad2(s)) : (pad2(m) + ":" + pad2(s));
+    }
+
+    // Left Active Track (with M3 gap before thumb)
     Rectangle {
         x: 0;
         y: (parent.height - self.height) / 2;
-        width: parent.width;
-        height: active-hover ? 6px : 4px;
+        width: root.seekable ? max(0px, root.thumb-x - 4px) : root.width;
+        height: root.track-h;
         border-radius: self.height / 2;
-        background: #ffffff28;
+        background: root.is-live ? #ef4444 : FluentTokens.accent;
+
+        animate height { duration: 120ms; easing: ease-out; }
+    }
+
+    // Right Inactive Track (after M3 gap) + Buffered Indicator + End-cap Dot
+    if root.seekable : Rectangle {
+        x: root.thumb-x + 10px;
+        y: (parent.height - self.height) / 2;
+        width: max(0px, root.width - self.x);
+        height: root.track-h;
+        border-radius: self.height / 2;
+        background: #ffffff26;
+        clip: true;
 
         animate height { duration: 120ms; easing: ease-out; }
 
-        // Filled progress
-        Rectangle {
+        if root.buffered-progress > root.progress : Rectangle {
             x: 0;
             y: 0;
-            width: parent.width * progress;
+            width: parent.width * Math.clamp((root.buffered-progress - root.progress) / max(0.001, 1.0 - root.progress), 0.0, 1.0);
             height: parent.height;
             border-radius: parent.border-radius;
-            background: FluentTokens.accent;
+            background: #ffffff38;
+        }
+
+        // M3 end-cap dot
+        if parent.width > 12px : Rectangle {
+            x: parent.width - 7px;
+            y: (parent.height - self.height) / 2;
+            width: 5px;
+            height: 5px;
+            border-radius: 2.5px;
+            background: #ffffff66;
         }
     }
 
-    // Thumb
-    Rectangle {
-        x: Math.clamp(parent.width * progress - self.width / 2, 0px, parent.width - self.width);
+    // M3 Pill Thumb
+    if root.seekable : Rectangle {
+        x: root.thumb-x;
         y: (parent.height - self.height) / 2;
-        width: active-hover ? 14px : 10px;
-        height: self.width;
-        border-radius: self.width / 2;
+        width: 6px;
+        height: active-hover ? (thick ? 28px : 24px) : (thick ? 24px : 20px);
+        border-radius: 3px;
         background: #ffffff;
-        border-width: 2px;
-        border-color: FluentTokens.accent;
+        border-width: 1px;
+        border-color: #00000040;
 
-        animate width { duration: 120ms; easing: ease-out; }
+        animate height { duration: 120ms; easing: ease-out; }
+    }
+
+    // Horizontally Clamped Hover Timestamp Preview Tooltip
+    if root.seekable && (touch.has-hover || root.is-scrubbing) && root.width > 40px : Rectangle {
+        width: 56px;
+        height: 22px;
+        x: Math.clamp(touch.mouse-x - self.width / 2, 0px, max(0px, root.width - self.width));
+        y: -26px;
+        border-radius: 6px;
+        background: #141418f2;
+        border-width: 1px;
+        border-color: #ffffff26;
+
+        Text {
+            text: root.format-time(root.hover-seconds);
+            font-size: 11px;
+            font-weight: 600;
+            color: #ffffff;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
     }
 
     touch := TouchArea {
-        mouse-cursor: pointer;
+        mouse-cursor: root.seekable ? pointer : default;
 
         pointer-event(ev) => {
+            if (!root.seekable) {
+                return;
+            }
             if (ev.button == PointerEventButton.left) {
                 if (ev.kind == PointerEventKind.down) {
                     root.is-scrubbing = true;
                     root.scrub-state-changed(true);
-                    if (root.duration > 0.0 && root.width > 0px) {
+                    if (root.width > 0px) {
                         root.seek-to(Math.clamp(self.mouse-x / root.width, 0.0, 1.0) * root.duration);
                     }
                 } else if (ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel) {
@@ -69,7 +135,7 @@ export component PlayerScrubber inherits Rectangle {
         }
 
         moved => {
-            if (root.is-scrubbing && root.duration > 0.0 && root.width > 0px) {
+            if (root.is-scrubbing && root.seekable && root.width > 0px) {
                 root.seek-to(Math.clamp(self.mouse-x / root.width, 0.0, 1.0) * root.duration);
             }
         }

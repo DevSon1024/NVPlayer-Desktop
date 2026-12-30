@@ -256,9 +256,9 @@ impl PlayerEngine {
                     handle.set_property_string("wid", &wid.to_string())?;
                     handle.set_property_string("vo", "gpu")?;
                     let _ = handle.set_property_string("gpu-api", "d3d11");
-                    let _ = handle.set_property_string("hwdec", "d3d11va,auto-safe");
-                    let _ = handle.set_property_string("d3d11va-zero-copy", "yes");
-                    let _ = handle.set_property_string("vd-lavc-dr", "yes");
+                    // Use d3d11va-copy/auto-copy so non-mod-16 10-bit HEVC (e.g. 1280x536) avoids green bottom strips.
+                    // Never enable d3d11-flip=yes on a WS_CHILD HWND (causes black frames).
+                    let _ = handle.set_property_string("hwdec", "d3d11va-copy,auto-copy");
                     let _ = handle.set_property_string("scale", "bilinear");
                     let _ = handle.set_property_string("cscale", "bilinear");
                     let _ = handle.set_property_string("dscale", "bilinear");
@@ -275,6 +275,7 @@ impl PlayerEngine {
                 }
                 let _ = handle.set_property_string("demuxer-max-bytes", "33554432");
                 let _ = handle.set_property_string("demuxer-max-back-bytes", "16777216");
+                let _ = handle.set_property_string("cache-secs", "10");
                 if headless {
                     let _ = handle.set_property_string("ao", "null");
                 }

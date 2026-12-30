@@ -715,6 +715,8 @@ export component MainWindow inherits Window {
                     speed: root.playback-speed;
                     looping: root.playback-looping;
                     is-fullscreen: root.is-fullscreen;
+                    is-short-viewport: root.is-short-viewport;
+                    is-live: root.has-active-media && root.playback-duration <= 0.0;
 
                     back-clicked => { root.player-back(); }
                     toggle-pause => { root.player-toggle-pause(); }

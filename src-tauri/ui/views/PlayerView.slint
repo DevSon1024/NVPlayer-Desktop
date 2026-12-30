@@ -7,6 +7,7 @@ component IconBtn inherits Rectangle {
     in property <string> label: "";
     in property <bool> active: false;
     in property <bool> primary: false;
+    in property <bool> pill: false;
     in property <length> btn-width: 34px;
     in property <length> btn-height: 32px;
     in property <float> font-sz: 12;
@@ -14,16 +15,21 @@ component IconBtn inherits Rectangle {
 
     width: btn-width;
     height: btn-height;
-    border-radius: primary ? btn-height / 2 : FluentTokens.radius-md;
+    border-radius: primary ? (pill ? btn-height / 2 : FluentTokens.radius-lg) : (pill ? btn-height / 2 : FluentTokens.radius-md);
     background: primary
-        ? (touch.has-hover ? FluentTokens.accent.brighter(0.12) : FluentTokens.accent)
+        ? (touch.has-hover ? FluentTokens.accent-hover : FluentTokens.accent)
         : active
-            ? FluentTokens.bg-subtle-active
+            ? FluentTokens.accent-container
             : (touch.has-hover ? FluentTokens.bg-subtle-hover : transparent);
+    border-width: active && !primary ? 1px : 0px;
+    border-color: FluentTokens.accent-border;
+
+    animate border-radius { duration: 150ms; easing: ease-out; }
+    animate background { duration: 120ms; easing: ease-out; }
 
     if icon-name != "" : AppIcon {
         name: icon-name;
-        size: primary ? 16px : 15px;
+        size: primary ? 17px : 15px;
         icon-color: primary
             ? FluentTokens.text-on-accent
             : active
@@ -36,7 +42,7 @@ component IconBtn inherits Rectangle {
     if icon-name == "" : Text {
         text: label;
         font-size: font-sz * 1px;
-        font-weight: primary ? 700 : 500;
+        font-weight: primary ? 700 : 600;
         color: primary
             ? FluentTokens.text-on-accent
             : active
@@ -59,6 +65,7 @@ export component PlayerView inherits Rectangle {
     in property <string> hwdec-badge: "";
     in property <float> position: 0.0;
     in property <float> duration: 0.0;
+    in property <float> buffered-progress: 0.0;
     in property <string> elapsed-text: "00:00";
     in property <string> duration-text: "00:00";
     in property <bool> paused: false;
@@ -67,6 +74,12 @@ export component PlayerView inherits Rectangle {
     in property <float> speed: 1.0;
     in property <bool> looping: false;
     in property <bool> is-fullscreen: false;
+    in property <bool> is-short-viewport: false;
+    in property <bool> is-live: false;
+    in property <bool> show-resume-prompt: false;
+    in property <string> resume-prompt-text: "";
+
+    in-out property <bool> compact-more-open: false;
 
     // Live stage geometry for Win32 child HWND synchronization
     out property <length> stage-x: stage.absolute-position.x;
@@ -88,6 +101,12 @@ export component PlayerView inherits Rectangle {
     callback open-file-clicked();
     callback audio-sub-clicked();
     callback media-info-clicked();
+    callback resume-from-saved();
+    callback dismiss-resume-prompt();
+
+    property <bool> is-wide: root.width >= 840px;
+    property <bool> is-medium: root.width >= 520px && root.width < 840px;
+    property <bool> is-compact: root.width < 520px;
 
     background: #000000;
 
@@ -99,7 +118,7 @@ export component PlayerView inherits Rectangle {
 
         // Top Bar (hidden in fullscreen; fullscreen uses floating overlay)
         if !is-fullscreen : Rectangle {
-            height: 48px;
+            height: root.is-short-viewport ? 40px : 48px;
             background: FluentTokens.bg-sidebar;
 
             Rectangle {
@@ -110,8 +129,8 @@ export component PlayerView inherits Rectangle {
             }
 
             HorizontalLayout {
-                padding-left: 12px;
-                padding-right: 12px;
+                padding-left: 10px;
+                padding-right: 10px;
                 spacing: 8px;
                 alignment: space-between;
 
@@ -139,7 +158,27 @@ export component PlayerView inherits Rectangle {
                 HorizontalLayout {
                     spacing: 6px;
 
-                    if resolution-badge != "" : Rectangle {
+                    if root.is-live : Rectangle {
+                        height: 22px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: 11px;
+                        background: #ef444428;
+                        border-width: 1px;
+                        border-color: #ef444480;
+                        HorizontalLayout {
+                            padding-left: 8px;
+                            padding-right: 8px;
+                            Text {
+                                text: "LIVE";
+                                font-size: 10px;
+                                font-weight: 700;
+                                color: #f87171;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+
+                    if resolution-badge != "" && root.width >= 440px : Rectangle {
                         height: 22px;
                         y: (parent.height - self.height) / 2;
                         border-radius: FluentTokens.radius-sm;
@@ -158,7 +197,26 @@ export component PlayerView inherits Rectangle {
                         }
                     }
 
-                    if hwdec-badge != "" : Rectangle {
+                    if fps-badge != "" && root.width >= 560px : Rectangle {
+                        height: 22px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: FluentTokens.radius-sm;
+                        background: FluentTokens.bg-card;
+                        border-width: 1px;
+                        border-color: FluentTokens.border-card;
+                        HorizontalLayout {
+                            padding-left: 8px;
+                            padding-right: 8px;
+                            Text {
+                                text: fps-badge;
+                                font-size: 11px;
+                                color: FluentTokens.text-secondary;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+
+                    if hwdec-badge != "" && root.width >= 560px : Rectangle {
                         height: 22px;
                         y: (parent.height - self.height) / 2;
                         border-radius: FluentTokens.radius-sm;
@@ -178,23 +236,23 @@ export component PlayerView inherits Rectangle {
                         }
                     }
 
-                    IconBtn {
+                    if !root.is-compact : IconBtn {
                         icon-name: "subtitles";
                         btn-width: 34px;
                         y: (parent.height - self.height) / 2;
                         clicked => { root.audio-sub-clicked(); }
                     }
 
-                    IconBtn {
+                    if !root.is-compact : IconBtn {
                         icon-name: "info";
                         btn-width: 34px;
                         y: (parent.height - self.height) / 2;
                         clicked => { root.media-info-clicked(); }
                     }
 
-                    IconBtn {
+                    if !root.is-compact : IconBtn {
                         label: "Open";
-                        btn-width: 54px;
+                        btn-width: 52px;
                         font-sz: 12;
                         y: (parent.height - self.height) / 2;
                         clicked => { root.open-file-clicked(); }
@@ -203,16 +261,62 @@ export component PlayerView inherits Rectangle {
             }
         }
 
-        // Native Win32 Child HWND Video Stage
+        // Native Win32 Child HWND Video Stage (zero-padding flex container)
         stage := Rectangle {
             vertical-stretch: 1;
             horizontal-stretch: 1;
             background: #000000;
         }
 
-        // Bottom Control Dock (hidden in fullscreen; fullscreen uses floating overlay)
+        // Occlusion-Proof Inline Resume Prompt Banner
+        if !is-fullscreen && root.show-resume-prompt : Rectangle {
+            height: 40px;
+            background: FluentTokens.accent-container;
+
+            HorizontalLayout {
+                padding-left: 14px;
+                padding-right: 14px;
+                spacing: 10px;
+                alignment: space-between;
+
+                Text {
+                    text: root.resume-prompt-text != "" ? root.resume-prompt-text : "Resume from previous position?";
+                    font-size: 12px;
+                    font-weight: 600;
+                    color: FluentTokens.text-primary;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    IconBtn {
+                        label: "Resume";
+                        primary: true;
+                        pill: true;
+                        btn-width: 72px;
+                        btn-height: 28px;
+                        font-sz: 11;
+                        y: (parent.height - self.height) / 2;
+                        clicked => { root.resume-from-saved(); }
+                    }
+                    IconBtn {
+                        icon-name: "close";
+                        btn-width: 28px;
+                        btn-height: 28px;
+                        y: (parent.height - self.height) / 2;
+                        clicked => { root.dismiss-resume-prompt(); }
+                    }
+                }
+            }
+        }
+
+        // 3-Tier Responsive Bottom Control Dock (hidden in fullscreen)
         if !is-fullscreen : Rectangle {
-            height: 88px;
+            height: root.is-compact
+                ? (root.compact-more-open ? 156px : 96px)
+                : (root.is-short-viewport ? 84px : 94px);
             background: FluentTokens.bg-sidebar;
 
             Rectangle {
@@ -223,53 +327,66 @@ export component PlayerView inherits Rectangle {
             }
 
             VerticalLayout {
-                padding-left: 16px;
-                padding-right: 16px;
-                padding-top: 8px;
-                padding-bottom: 10px;
-                spacing: 6px;
+                padding-left: root.is-compact ? 10px : 16px;
+                padding-right: root.is-compact ? 10px : 16px;
+                padding-top: 6px;
+                padding-bottom: 8px;
+                spacing: 4px;
 
-                // Timeline Row
+                // Tier 1: Timeline Scrubber Row
                 HorizontalLayout {
-                    spacing: 10px;
-                    height: 22px;
+                    spacing: 8px;
+                    height: 32px;
 
                     Text {
                         text: root.elapsed-text;
                         font-size: 11px;
+                        font-weight: 600;
                         color: FluentTokens.text-secondary;
                         vertical-alignment: center;
-                        width: 52px;
+                        width: 48px;
                     }
 
                     PlayerScrubber {
                         horizontal-stretch: 1;
                         position: root.position;
                         duration: root.duration;
+                        buffered-progress: root.buffered-progress;
+                        is-live: root.is-live;
                         seek-to(pos) => { root.seek-to(pos); }
                     }
 
                     Text {
-                        text: root.duration-text;
+                        text: root.is-live ? "LIVE" : root.duration-text;
                         font-size: 11px;
-                        color: FluentTokens.text-secondary;
+                        font-weight: 600;
+                        color: root.is-live ? #f87171 : FluentTokens.text-secondary;
                         vertical-alignment: center;
                         horizontal-alignment: right;
-                        width: 52px;
+                        width: 48px;
+                    }
+
+                    if !root.is-compact : IconBtn {
+                        label: root.speed + "x";
+                        btn-width: 44px;
+                        btn-height: 26px;
+                        font-sz: 11;
+                        y: (parent.height - self.height) / 2;
+                        clicked => { root.cycle-speed(); }
                     }
                 }
 
-                // Transport & Utility Row
+                // Tier 2: Transport & Utility Row (Wide / Medium / Compact)
                 HorizontalLayout {
                     alignment: space-between;
-                    height: 40px;
+                    height: 44px;
 
-                    // Left: Loop + Volume
+                    // Left Zone
                     HorizontalLayout {
-                        spacing: 6px;
-                        width: 190px;
+                        spacing: 4px;
+                        width: root.is-wide ? 210px : (root.is-medium ? 136px : 44px);
 
-                        IconBtn {
+                        if !root.is-compact : IconBtn {
                             icon-name: "repeat";
                             active: root.looping;
                             y: (parent.height - self.height) / 2;
@@ -282,15 +399,14 @@ export component PlayerView inherits Rectangle {
                             clicked => { root.toggle-mute(); }
                         }
 
-                        // Volume bar
-                        Rectangle {
-                            width: 84px;
-                            height: 20px;
+                        if !root.is-compact : Rectangle {
+                            width: root.is-wide ? 84px : 52px;
+                            height: 22px;
                             y: (parent.height - self.height) / 2;
                             background: transparent;
 
                             Rectangle {
-                                y: 8px;
+                                y: 9px;
                                 width: parent.width;
                                 height: 4px;
                                 border-radius: 2px;
@@ -318,65 +434,186 @@ export component PlayerView inherits Rectangle {
                                 }
                             }
                         }
+
+                        if root.is-wide : Text {
+                            text: (root.muted ? 0 : root.volume) + "%";
+                            font-size: 11px;
+                            color: FluentTokens.text-secondary;
+                            vertical-alignment: center;
+                            width: 34px;
+                        }
                     }
 
-                    // Center: Transport
+                    // Center Transport Capsule
                     HorizontalLayout {
-                        spacing: 8px;
+                        spacing: root.is-compact ? 4px : 6px;
                         alignment: center;
+
+                        if root.is-wide : IconBtn {
+                            label: "-30s";
+                            btn-width: 38px;
+                            font-sz: 11;
+                            y: (parent.height - self.height) / 2;
+                            clicked => { root.seek-relative(-30.0); }
+                        }
 
                         IconBtn {
                             icon-name: "prev";
                             y: (parent.height - self.height) / 2;
                             clicked => { root.prev-clicked(); }
                         }
+
                         IconBtn {
                             label: "-10s";
-                            btn-width: 42px;
+                            btn-width: root.is-compact ? 36px : 40px;
                             font-sz: 11;
                             y: (parent.height - self.height) / 2;
                             clicked => { root.seek-relative(-10.0); }
                         }
+
                         IconBtn {
                             icon-name: root.paused ? "play" : "pause";
                             primary: true;
-                            btn-width: 46px;
-                            btn-height: 36px;
+                            pill: root.paused;
+                            btn-width: root.is-compact ? 40px : 44px;
+                            btn-height: root.is-compact ? 40px : 44px;
                             y: (parent.height - self.height) / 2;
                             clicked => { root.toggle-pause(); }
                         }
+
                         IconBtn {
                             label: "+10s";
-                            btn-width: 42px;
+                            btn-width: root.is-compact ? 36px : 40px;
                             font-sz: 11;
                             y: (parent.height - self.height) / 2;
                             clicked => { root.seek-relative(10.0); }
                         }
+
                         IconBtn {
                             icon-name: "next";
                             y: (parent.height - self.height) / 2;
                             clicked => { root.next-clicked(); }
                         }
+
+                        if root.is-wide : IconBtn {
+                            label: "+30s";
+                            btn-width: 38px;
+                            font-sz: 11;
+                            y: (parent.height - self.height) / 2;
+                            clicked => { root.seek-relative(30.0); }
+                        }
                     }
 
-                    // Right: Speed + Fullscreen
+                    // Right Zone
                     HorizontalLayout {
                         spacing: 6px;
                         alignment: end;
-                        width: 190px;
+                        width: root.is-wide ? 210px : (root.is-medium ? 136px : 74px);
 
-                        IconBtn {
-                            label: root.speed + "x";
-                            btn-width: 46px;
+                        if root.is-compact : IconBtn {
+                            label: "•••";
+                            active: root.compact-more-open;
+                            btn-width: 34px;
                             font-sz: 12;
                             y: (parent.height - self.height) / 2;
-                            clicked => { root.cycle-speed(); }
+                            clicked => { root.compact-more-open = !root.compact-more-open; }
                         }
 
                         IconBtn {
                             icon-name: "fullscreen";
                             y: (parent.height - self.height) / 2;
                             clicked => { root.toggle-fullscreen(); }
+                        }
+                    }
+                }
+
+                // Compact Inline Expandable Secondary Strip (Occlusion-Proof!)
+                if root.is-compact && root.compact-more-open : Rectangle {
+                    height: 54px;
+                    border-radius: FluentTokens.radius-lg;
+                    background: FluentTokens.bg-card;
+                    border-width: 1px;
+                    border-color: FluentTokens.border-card;
+
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        spacing: 8px;
+                        alignment: space-between;
+
+                        HorizontalLayout {
+                            spacing: 6px;
+                            IconBtn {
+                                label: root.speed + "x";
+                                btn-width: 40px;
+                                btn-height: 30px;
+                                font-sz: 11;
+                                y: (parent.height - self.height) / 2;
+                                clicked => { root.cycle-speed(); }
+                            }
+                            IconBtn {
+                                icon-name: "repeat";
+                                active: root.looping;
+                                btn-width: 30px;
+                                btn-height: 30px;
+                                y: (parent.height - self.height) / 2;
+                                clicked => { root.toggle-loop(); }
+                            }
+                            IconBtn {
+                                icon-name: "subtitles";
+                                btn-width: 30px;
+                                btn-height: 30px;
+                                y: (parent.height - self.height) / 2;
+                                clicked => { root.audio-sub-clicked(); }
+                            }
+                            IconBtn {
+                                icon-name: "info";
+                                btn-width: 30px;
+                                btn-height: 30px;
+                                y: (parent.height - self.height) / 2;
+                                clicked => { root.media-info-clicked(); }
+                            }
+                            IconBtn {
+                                label: "Open";
+                                btn-width: 44px;
+                                btn-height: 30px;
+                                font-sz: 11;
+                                y: (parent.height - self.height) / 2;
+                                clicked => { root.open-file-clicked(); }
+                            }
+                        }
+
+                        // Compact Volume Slider
+                        Rectangle {
+                            width: 68px;
+                            height: 22px;
+                            y: (parent.height - self.height) / 2;
+                            Rectangle {
+                                y: 9px;
+                                width: parent.width;
+                                height: 4px;
+                                border-radius: 2px;
+                                background: #ffffff24;
+                                Rectangle {
+                                    width: parent.width * (root.muted ? 0.0 : Math.clamp(root.volume / 100.0, 0.0, 1.0));
+                                    height: 4px;
+                                    border-radius: 2px;
+                                    background: FluentTokens.accent;
+                                }
+                            }
+                            cvol-touch := TouchArea {
+                                mouse-cursor: pointer;
+                                pointer-event(ev) => {
+                                    if (ev.button == PointerEventButton.left && ev.kind == PointerEventKind.down) {
+                                        root.set-volume(Math.round(Math.clamp(self.mouse-x / parent.width, 0.0, 1.0) * 100.0));
+                                    }
+                                }
+                                moved => {
+                                    if (self.pressed) {
+                                        root.set-volume(Math.round(Math.clamp(self.mouse-x / parent.width, 0.0, 1.0) * 100.0));
+                                    }
+                                }
+                            }
                         }
                     }
                 }

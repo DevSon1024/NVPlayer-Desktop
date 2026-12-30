@@ -325,12 +325,25 @@ mod win32 {
 }
 
 /// Manages the single native Win32 child HWND attached to the Tauri main window.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct NativeVideoSurface {
     parent_hwnd: isize,
     child_hwnd: isize,
     visible: bool,
+    visibility_gate: std::sync::atomic::AtomicBool,
     bounds: WindowSurfaceBounds,
+}
+
+impl Default for NativeVideoSurface {
+    fn default() -> Self {
+        Self {
+            parent_hwnd: 0,
+            child_hwnd: 0,
+            visible: false,
+            visibility_gate: std::sync::atomic::AtomicBool::new(true),
+            bounds: WindowSurfaceBounds::default(),
+        }
+    }
 }
 
 impl NativeVideoSurface {
@@ -395,12 +408,21 @@ impl NativeVideoSurface {
             ));
         }
 
-        let shown = win32::apply_bounds(self.parent_hwnd, self.child_hwnd, validated)?;
+        let mut effective = validated;
+        if !self
+            .visibility_gate
+            .load(std::sync::atomic::Ordering::SeqCst)
+        {
+            effective.visible = false;
+        }
+        let shown = win32::apply_bounds(self.parent_hwnd, self.child_hwnd, effective)?;
         self.visible = shown;
         Ok(validated)
     }
 
     pub fn set_visible(&mut self, visible: bool) -> AppResult<bool> {
+        self.visibility_gate
+            .store(visible, std::sync::atomic::Ordering::SeqCst);
         if self.child_hwnd == 0 || !win32::is_valid_hwnd(self.child_hwnd) {
             self.child_hwnd = 0;
             self.visible = false;
@@ -412,6 +434,14 @@ impl NativeVideoSurface {
         let shown = win32::set_visible(self.parent_hwnd, self.child_hwnd, effective_visible)?;
         self.visible = shown;
         Ok(shown)
+    }
+
+    pub fn hide_video_surface(&mut self) -> AppResult<bool> {
+        self.set_visible(false)
+    }
+
+    pub fn show_video_surface(&mut self) -> AppResult<bool> {
+        self.set_visible(true)
     }
 
     pub fn ensure_sibling_clipping(&self) -> (usize, bool) {

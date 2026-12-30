@@ -2,39 +2,92 @@ import { FluentTokens } from "tokens.slint";
 import { PlayerScrubber } from "components/PlayerScrubber.slint";
 import { AppIcon } from "components/Icons.slint";
 
+component OverlayBtn inherits Rectangle {
+    in property <string> icon-name: "";
+    in property <string> label: "";
+    in property <bool> active: false;
+    in property <bool> primary: false;
+    in property <length> btn-width: 32px;
+    in property <length> btn-height: 30px;
+    callback clicked();
+
+    width: btn-width;
+    height: btn-height;
+    border-radius: primary ? btn-height / 2 : 8px;
+    background: primary
+        ? (touch.has-hover ? FluentTokens.accent-hover : FluentTokens.accent)
+        : active
+            ? FluentTokens.accent-container
+            : (touch.has-hover ? #ffffff1a : transparent);
+
+    if icon-name != "" : AppIcon {
+        name: icon-name;
+        size: primary ? 16px : 15px;
+        icon-color: primary
+            ? FluentTokens.text-on-accent
+            : active
+                ? FluentTokens.accent
+                : #ffffff;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+
+    if icon-name == "" : Text {
+        text: label;
+        font-size: 11px;
+        font-weight: 600;
+        color: active ? FluentTokens.accent : #ffffff;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
 export component FullscreenOverlay inherits Window {
     title: "Nosved Fullscreen Controls";
     no-frame: true;
     always-on-top: true;
-    width: 560px;
-    height: 112px;
+    width: 760px;
+    height: 124px;
     background: transparent;
 
     in property <string> media-title: "";
     in property <string> resolution-badge: "";
+    in property <string> fps-badge: "";
     in property <string> hwdec-badge: "";
+    in property <bool> is-live: false;
     in property <float> position: 0.0;
     in property <float> duration: 0.0;
     in property <string> elapsed-text: "00:00";
     in property <string> duration-text: "00:00";
     in property <bool> paused: false;
     in property <bool> muted: false;
+    in property <bool> looping: false;
     in property <float> speed: 1.0;
 
     callback toggle-pause();
     callback seek-to(float);
+    callback seek-relative(float);
     callback prev-clicked();
     callback next-clicked();
     callback toggle-mute();
+    callback toggle-loop();
     callback cycle-speed();
+    callback audio-sub-clicked();
     callback exit-fullscreen();
     callback user-interacting(bool);
+
+    property <bool> is-compact: root.width < 560px;
 
     Rectangle {
         width: parent.width;
         height: parent.height;
-        border-radius: 14px;
-        background: #1c1c1ef2;
+        border-radius: 16px;
+        background: #1c1b22f2;
         border-width: 1px;
         border-color: #ffffff1f;
 
@@ -43,13 +96,17 @@ export component FullscreenOverlay inherits Window {
         }
 
         VerticalLayout {
-            padding: 12px;
-            spacing: 8px;
+            padding-left: root.is-compact ? 12px : 18px;
+            padding-right: root.is-compact ? 12px : 18px;
+            padding-top: 10px;
+            padding-bottom: 10px;
+            spacing: 6px;
 
             // Title & Badges
             HorizontalLayout {
                 spacing: 8px;
                 alignment: space-between;
+                height: 20px;
 
                 Text {
                     text: root.media-title;
@@ -61,97 +118,122 @@ export component FullscreenOverlay inherits Window {
                     vertical-alignment: center;
                 }
 
-                if hwdec-badge != "" : Text {
-                    text: hwdec-badge;
-                    font-size: 10px;
-                    font-weight: 600;
-                    color: FluentTokens.accent;
-                    vertical-alignment: center;
+                HorizontalLayout {
+                    spacing: 6px;
+
+                    if root.is-live : Text {
+                        text: "LIVE";
+                        font-size: 10px;
+                        font-weight: 700;
+                        color: #f87171;
+                        vertical-alignment: center;
+                    }
+
+                    if resolution-badge != "" && !root.is-compact : Text {
+                        text: resolution-badge;
+                        font-size: 10px;
+                        color: #cbd5e1;
+                        vertical-alignment: center;
+                    }
+
+                    if fps-badge != "" && !root.is-compact : Text {
+                        text: fps-badge;
+                        font-size: 10px;
+                        color: #cbd5e1;
+                        vertical-alignment: center;
+                    }
+
+                    if hwdec-badge != "" : Text {
+                        text: hwdec-badge;
+                        font-size: 10px;
+                        font-weight: 600;
+                        color: FluentTokens.accent;
+                        vertical-alignment: center;
+                    }
                 }
             }
 
             // Transport Row
             HorizontalLayout {
                 alignment: space-between;
+                height: 38px;
 
                 HorizontalLayout {
-                    spacing: 6px;
-                    Rectangle {
-                        width: 30px;
-                        height: 28px;
-                        border-radius: 6px;
-                        background: mute-t.has-hover ? #ffffff18 : transparent;
-                        AppIcon {
-                            name: root.muted ? "mute" : "volume";
-                            size: 15px;
-                            icon-color: #ffffff;
-                            x: (parent.width - self.width) / 2;
-                            y: (parent.height - self.height) / 2;
-                        }
-                        mute-t := TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { root.toggle-mute(); }
-                        }
+                    spacing: 4px;
+
+                    if !root.is-compact : OverlayBtn {
+                        icon-name: "repeat";
+                        active: root.looping;
+                        y: (parent.height - self.height) / 2;
+                        clicked => { root.toggle-loop(); }
+                    }
+
+                    OverlayBtn {
+                        icon-name: root.muted ? "mute" : "volume";
+                        y: (parent.height - self.height) / 2;
+                        clicked => { root.toggle-mute(); }
                     }
                 }
 
                 HorizontalLayout {
-                    spacing: 10px;
-                    Rectangle {
-                        width: 30px;
-                        height: 28px;
-                        border-radius: 6px;
-                        background: prev-t.has-hover ? #ffffff18 : transparent;
-                        AppIcon { name: "prev"; size: 15px; icon-color: #ffffff; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
-                        prev-t := TouchArea { mouse-cursor: pointer; clicked => { root.prev-clicked(); } }
+                    spacing: root.is-compact ? 4px : 8px;
+
+                    OverlayBtn {
+                        icon-name: "prev";
+                        y: (parent.height - self.height) / 2;
+                        clicked => { root.prev-clicked(); }
                     }
-                    Rectangle {
-                        width: 44px;
-                        height: 32px;
-                        border-radius: 16px;
-                        background: FluentTokens.accent;
-                        AppIcon {
-                            name: root.paused ? "play" : "pause";
-                            size: 15px;
-                            icon-color: FluentTokens.text-on-accent;
-                            x: (parent.width - self.width) / 2;
-                            y: (parent.height - self.height) / 2;
-                        }
-                        play-t := TouchArea { mouse-cursor: pointer; clicked => { root.toggle-pause(); } }
+
+                    if !root.is-compact : OverlayBtn {
+                        label: "-10s";
+                        btn-width: 38px;
+                        y: (parent.height - self.height) / 2;
+                        clicked => { root.seek-relative(-10.0); }
                     }
-                    Rectangle {
-                        width: 30px;
-                        height: 28px;
-                        border-radius: 6px;
-                        background: next-t.has-hover ? #ffffff18 : transparent;
-                        AppIcon { name: "next"; size: 15px; icon-color: #ffffff; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
-                        next-t := TouchArea { mouse-cursor: pointer; clicked => { root.next-clicked(); } }
+
+                    OverlayBtn {
+                        icon-name: root.paused ? "play" : "pause";
+                        primary: true;
+                        btn-width: 44px;
+                        btn-height: 36px;
+                        y: (parent.height - self.height) / 2;
+                        clicked => { root.toggle-pause(); }
+                    }
+
+                    if !root.is-compact : OverlayBtn {
+                        label: "+10s";
+                        btn-width: 38px;
+                        y: (parent.height - self.height) / 2;
+                        clicked => { root.seek-relative(10.0); }
+                    }
+
+                    OverlayBtn {
+                        icon-name: "next";
+                        y: (parent.height - self.height) / 2;
+                        clicked => { root.next-clicked(); }
                     }
                 }
 
                 HorizontalLayout {
-                    spacing: 6px;
-                    Rectangle {
-                        width: 42px;
-                        height: 28px;
-                        border-radius: 6px;
-                        background: spd-t.has-hover ? #ffffff18 : transparent;
-                        Text {
-                            text: root.speed + "x";
-                            font-size: 11px;
-                            color: #ffffff;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
-                        }
-                        spd-t := TouchArea { mouse-cursor: pointer; clicked => { root.cycle-speed(); } }
+                    spacing: 4px;
+
+                    OverlayBtn {
+                        label: root.speed + "x";
+                        btn-width: 42px;
+                        y: (parent.height - self.height) / 2;
+                        clicked => { root.cycle-speed(); }
                     }
-                    Rectangle {
-                        width: 30px;
-                        height: 28px;
-                        border-radius: 6px;
-                        background: fs-t.has-hover ? #ffffff18 : transparent;
-                        AppIcon { name: "fullscreen"; size: 14px; icon-color: #ffffff; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
-                        fs-t := TouchArea { mouse-cursor: pointer; clicked => { root.exit-fullscreen(); } }
+
+                    if !root.is-compact : OverlayBtn {
+                        icon-name: "subtitles";
+                        y: (parent.height - self.height) / 2;
+                        clicked => { root.audio-sub-clicked(); }
+                    }
+
+                    OverlayBtn {
+                        icon-name: "fullscreen";
+                        y: (parent.height - self.height) / 2;
+                        clicked => { root.exit-fullscreen(); }
                     }
                 }
             }
@@ -159,24 +241,31 @@ export component FullscreenOverlay inherits Window {
             // Scrubber Row
             HorizontalLayout {
                 spacing: 8px;
+                height: 32px;
+
                 Text {
                     text: root.elapsed-text;
                     font-size: 11px;
-                    color: #b4bcc8;
+                    font-weight: 600;
+                    color: #cbd5e1;
                     width: 46px;
                     vertical-alignment: center;
                 }
+
                 PlayerScrubber {
                     horizontal-stretch: 1;
                     position: root.position;
                     duration: root.duration;
+                    is-live: root.is-live;
                     seek-to(pos) => { root.seek-to(pos); }
                     scrub-state-changed(active) => { root.user-interacting(active); }
                 }
+
                 Text {
-                    text: root.duration-text;
+                    text: root.is-live ? "LIVE" : root.duration-text;
                     font-size: 11px;
-                    color: #b4bcc8;
+                    font-weight: 600;
+                    color: root.is-live ? #f87171 : #cbd5e1;
                     width: 46px;
                     horizontal-alignment: right;
                     vertical-alignment: center;

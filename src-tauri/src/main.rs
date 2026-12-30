@@ -359,7 +359,13 @@ fn sync_video_modal_occlusion(ui: &MainWindow, state: &AppState) {
         || ui.get_show_context_menu()
         || ui.get_is_drawer_open();
     let should_show = ui.get_active_nav() == NavDestination::Player && !any_modal;
-    let _ = state.windows().set_video_visible(should_show);
+    if should_show {
+        let _ = state.windows().show_video_surface();
+        let bounds = compute_player_bounds(ui);
+        let _ = state.windows().set_video_bounds(bounds);
+    } else {
+        let _ = state.windows().hide_video_surface();
+    }
 }
 
 fn to_nav_view(dest: NavDestination) -> nosved_player_desktop_lib::ui_bridge::navigation::NavView {
@@ -482,7 +488,7 @@ fn apply_nav_entry(
     let dest = to_nav_destination(entry.view);
     ui.set_active_nav(dest);
     if entry.view != NavView::Player {
-        let _ = state.windows().set_video_visible(false);
+        let _ = state.windows().hide_video_surface();
         if entry.view == NavView::Recent {
             refresh_recent_ui(ui, state);
         } else if entry.view == NavView::Playlists {
@@ -987,6 +993,7 @@ fn load_and_play_file(ui: &MainWindow, state: &Arc<AppState>, path: &str, start_
     ui.set_has_active_media(true);
     ui.set_mini_player_dismissed(false);
     ui.set_active_nav(NavDestination::Player);
+    let _ = state.windows().show_video_surface();
     let bounds = compute_player_bounds(ui);
     let _ = state.windows().set_video_bounds(bounds);
 
@@ -1071,7 +1078,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let ui = MainWindow::new()?;
-    let overlay = FullscreenOverlay::new()?;
+    let overlay_slot: Rc<RefCell<Option<FullscreenOverlay>>> = Rc::new(RefCell::new(None));
+    let overlay_weak_ref: Arc<Mutex<Option<slint::Weak<FullscreenOverlay>>>> =
+        Arc::new(Mutex::new(None));
     // Show the window; winit realizes the Win32 HWND when ui.run() enters the event loop.
     ui.show()?;
     ensure_native_window_attached(&ui, &state);
@@ -1198,7 +1207,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Playback status emitter -> Slint UI thread
     let ui_weak_status = ui.as_weak();
-    let overlay_weak_status = overlay.as_weak();
+    let overlay_weak_status = Arc::clone(&overlay_weak_ref);
     let state_for_db = Arc::clone(&state);
     let last_saved_pos_ms = Arc::new(AtomicI64::new(0));
     let queue_for_eof = Arc::clone(&active_queue);
@@ -1246,7 +1255,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
 
             let ui_w = ui_weak_status.clone();
-            let ov_w = overlay_weak_status.clone();
+            let ov_w_ref = Arc::clone(&overlay_weak_status);
             let _ = slint::invoke_from_event_loop(move || {
                 let pos = status_clone.position.unwrap_or(0.0) as f32;
                 let dur = status_clone.duration.unwrap_or(0.0) as f32;
@@ -1256,6 +1265,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     (Some(w), Some(h)) if w > 0 && h > 0 => format!("{w}x{h}"),
                     _ => String::new(),
                 };
+                let fps = status_clone
+                    .fps
+                    .filter(|f| *f > 0.0)
+                    .map(|f| format!("{f:.0} FPS"))
+                    .unwrap_or_default();
                 let hwdec = status_clone
                     .hwdec
                     .clone()
@@ -1280,9 +1294,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     if !res.is_empty() {
                         app.set_resolution_badge(res.clone().into());
                     }
+                    if !fps.is_empty() {
+                        app.set_fps_badge(fps.clone().into());
+                    }
                     app.set_hwdec_badge(hwdec.clone().into());
                 }
-                if let Some(ov) = ov_w.upgrade() {
+                let ov_weak = ov_w_ref.lock().ok().and_then(|g| g.clone());
+                if let Some(ov) = ov_weak.and_then(|w| w.upgrade()) {
                     ov.set_position(pos);
                     ov.set_duration(dur);
                     ov.set_elapsed_text(elapsed.into());
@@ -1290,6 +1308,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     ov.set_paused(status_clone.paused);
                     ov.set_muted(status_clone.muted);
                     ov.set_speed(status_clone.speed.unwrap_or(1.0) as f32);
+                    if !res.is_empty() {
+                        ov.set_resolution_badge(res.into());
+                    }
+                    if !fps.is_empty() {
+                        ov.set_fps_badge(fps.into());
+                    }
                     ov.set_hwdec_badge(hwdec.into());
                 }
             });
@@ -1308,27 +1332,34 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
 
     // Fullscreen user activity callback
-    let ov_weak_act = overlay.as_weak();
+    let ov_weak_act = Arc::clone(&overlay_weak_ref);
     let ui_weak_act = ui.as_weak();
+    let last_act_cb = Rc::clone(&last_activity);
+    let ov_vis_act = Rc::clone(&overlay_visible);
     state.windows().set_user_active_emitter(Some(Arc::new(move || {
-        let ov_w = ov_weak_act.clone();
+        let ov_w_ref = Arc::clone(&ov_weak_act);
         let ui_w = ui_weak_act.clone();
         let _ = slint::invoke_from_event_loop(move || {
-            if let (Some(app), Some(ov)) = (ui_w.upgrade(), ov_w.upgrade()) {
+            let ov_w = ov_w_ref.lock().ok().and_then(|g| g.clone());
+            if let (Some(app), Some(ov)) = (ui_w.upgrade(), ov_w.and_then(|w| w.upgrade())) {
                 if app.get_is_fullscreen() {
                     let scale = app.window().scale_factor();
-                    let w = (app.window().size().width as f32 / scale) as i32;
-                    let h = (app.window().size().height as f32 / scale) as i32;
-                    let ov_w_px = ((560.0 * scale) as i32).max(1);
-                    let ov_h_px = ((112.0 * scale) as i32).max(1);
-                    let x = ((w as f32 * scale) as i32 - ov_w_px) / 2;
-                    let y = (h as f32 * scale) as i32 - ov_h_px - (24.0 * scale) as i32;
+                    let main_pos = app.window().position();
+                    let main_sz = app.window().size();
+                    let logical_w = (main_sz.width as f32 / scale - 24.0).clamp(320.0, 780.0);
+                    ov.window()
+                        .set_size(slint::LogicalSize::new(logical_w, 124.0));
+                    let ov_w_px = ((logical_w * scale).round() as i32).max(1);
+                    let ov_h_px = ((124.0 * scale).round() as i32).max(1);
+                    let x = main_pos.x + (main_sz.width as i32 - ov_w_px) / 2;
+                    let y = main_pos.y + main_sz.height as i32 - ov_h_px - (24.0 * scale) as i32;
                     ov.window().set_position(PhysicalPosition::new(x, y));
                     let _ = ov.show();
                 }
             }
         });
     })));
+    let _ = (&last_act_cb, &ov_vis_act);
 
     // Navigation, History Stack, Sidebar Persistence & Video Surface Visibility
     let state_nav = Arc::clone(&state);
@@ -1903,6 +1934,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     app.set_show_open_url(false);
                     app.set_media_title(url);
                     app.set_active_nav(NavDestination::Player);
+                    let _ = st_url.windows().show_video_surface();
                     sync_video_modal_occlusion(&app, &st_url);
                 }
                 Err(err) => {
@@ -2394,7 +2426,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let prev_nav_back = Rc::clone(&prev_nav);
     let hist_back = Rc::clone(&nav_history);
     ui.on_player_back(move || {
-        let _ = state_back.windows().set_video_visible(false);
+        let _ = state_back.windows().hide_video_surface();
         if let Some(app) = ui_weak_back.upgrade() {
             let mut hist = hist_back.borrow_mut();
             if let Some(target) = hist.go_back(false).cloned() {
@@ -2407,22 +2439,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
 
-    // Transport callbacks
+    // Transport callbacks (FullscreenOverlay callbacks are wired lazily on creation)
     let st = Arc::clone(&state);
     ui.on_player_toggle_pause(move || {
-        let _ = st.player().toggle_pause();
-    });
-    let st = Arc::clone(&state);
-    overlay.on_toggle_pause(move || {
         let _ = st.player().toggle_pause();
     });
 
     let st = Arc::clone(&state);
     ui.on_player_seek_to(move |pos| {
-        let _ = st.player().seek(pos as f64);
-    });
-    let st = Arc::clone(&state);
-    overlay.on_seek_to(move |pos| {
         let _ = st.player().seek(pos as f64);
     });
 
@@ -2439,10 +2463,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     ui.on_player_toggle_mute(move || {
         let _ = st.player().toggle_mute();
     });
-    let st = Arc::clone(&state);
-    overlay.on_toggle_mute(move || {
-        let _ = st.player().toggle_mute();
-    });
 
     let st = Arc::clone(&state);
     ui.on_player_set_volume(move |vol| {
@@ -2453,19 +2473,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let ui_w_spd = ui.as_weak();
     ui.on_player_cycle_speed(move || {
         if let Some(app) = ui_w_spd.upgrade() {
-            let cur = app.get_playback_speed() as f64;
-            let next_idx = SPEED_STEPS
-                .iter()
-                .position(|&s| (s - cur).abs() < 0.05)
-                .map(|i| (i + 1) % SPEED_STEPS.len())
-                .unwrap_or(3);
-            let _ = st.player().set_speed(SPEED_STEPS[next_idx]);
-        }
-    });
-    let st = Arc::clone(&state);
-    let ui_w_spd2 = ui.as_weak();
-    overlay.on_cycle_speed(move || {
-        if let Some(app) = ui_w_spd2.upgrade() {
             let cur = app.get_playback_speed() as f64;
             let next_idx = SPEED_STEPS
                 .iter()
@@ -2488,56 +2495,202 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
 
-    // Fullscreen toggle / exit
+    // Lazy FullscreenOverlay creation, WS_EX_NOACTIVATE, 5s inactivity auto-hide & atomic exit
     let ui_w_fs = ui.as_weak();
-    let ov_w_fs = overlay.as_weak();
+    let ov_slot_fs = Rc::clone(&overlay_slot);
+    let ov_ref_fs = Arc::clone(&overlay_weak_ref);
+    let ov_int_fs = Arc::clone(&overlay_interacting);
     let st_fs = Arc::clone(&state);
     let last_act_fs = Rc::clone(&last_activity);
     let ov_vis_fs = Rc::clone(&overlay_visible);
     ui.on_player_toggle_fullscreen(move || {
         if let Some(app) = ui_w_fs.upgrade() {
             let next = !app.get_is_fullscreen();
-            app.set_is_fullscreen(next);
-            app.window().set_fullscreen(next);
-            let _ = st_fs.windows().set_fullscreen(next);
-            *last_act_fs.borrow_mut() = Instant::now();
             if !next {
-                if let Some(ov) = ov_w_fs.upgrade() {
-                    let _ = ov.hide();
+                app.invoke_player_exit_fullscreen();
+                return;
+            }
+            app.set_is_fullscreen(true);
+            app.window().set_fullscreen(true);
+            let _ = st_fs.windows().set_fullscreen(true);
+            *last_act_fs.borrow_mut() = Instant::now();
+
+            let mut slot = ov_slot_fs.borrow_mut();
+            if slot.is_none() {
+                if let Ok(ov) = FullscreenOverlay::new() {
+                    let uw1 = app.as_weak();
+                    ov.on_toggle_pause(move || {
+                        if let Some(a) = uw1.upgrade() { a.invoke_player_toggle_pause(); }
+                    });
+                    let uw2 = app.as_weak();
+                    ov.on_seek_to(move |pos| {
+                        if let Some(a) = uw2.upgrade() { a.invoke_player_seek_to(pos); }
+                    });
+                    let uw3 = app.as_weak();
+                    ov.on_seek_relative(move |d| {
+                        if let Some(a) = uw3.upgrade() { a.invoke_player_seek_relative(d); }
+                    });
+                    let uw4 = app.as_weak();
+                    ov.on_prev_clicked(move || {
+                        if let Some(a) = uw4.upgrade() { a.invoke_player_prev(); }
+                    });
+                    let uw5 = app.as_weak();
+                    ov.on_next_clicked(move || {
+                        if let Some(a) = uw5.upgrade() { a.invoke_player_next(); }
+                    });
+                    let uw6 = app.as_weak();
+                    ov.on_toggle_mute(move || {
+                        if let Some(a) = uw6.upgrade() { a.invoke_player_toggle_mute(); }
+                    });
+                    let uw7 = app.as_weak();
+                    ov.on_toggle_loop(move || {
+                        if let Some(a) = uw7.upgrade() { a.invoke_player_toggle_loop(); }
+                    });
+                    let uw8 = app.as_weak();
+                    ov.on_cycle_speed(move || {
+                        if let Some(a) = uw8.upgrade() { a.invoke_player_cycle_speed(); }
+                    });
+                    let uw9 = app.as_weak();
+                    ov.on_audio_sub_clicked(move || {
+                        if let Some(a) = uw9.upgrade() { a.invoke_open_audio_sub_modal(); }
+                    });
+                    let uw10 = app.as_weak();
+                    ov.on_exit_fullscreen(move || {
+                        if let Some(a) = uw10.upgrade() { a.invoke_player_exit_fullscreen(); }
+                    });
+                    let oi = Arc::clone(&ov_int_fs);
+                    let la = Rc::clone(&last_act_fs);
+                    ov.on_user_interacting(move |active| {
+                        oi.store(active, Ordering::Relaxed);
+                        *la.borrow_mut() = Instant::now();
+                    });
+                    if let Ok(mut g) = ov_ref_fs.lock() {
+                        *g = Some(ov.as_weak());
+                    }
+                    *slot = Some(ov);
                 }
-                *ov_vis_fs.borrow_mut() = false;
+            }
+
+            if let Some(ref ov) = *slot {
+                ov.set_media_title(app.get_media_title());
+                ov.set_resolution_badge(app.get_resolution_badge());
+                ov.set_fps_badge(app.get_fps_badge());
+                ov.set_hwdec_badge(app.get_hwdec_badge());
+                ov.set_is_live(app.get_has_active_media() && app.get_playback_duration() <= 0.0);
+                ov.set_position(app.get_playback_position());
+                ov.set_duration(app.get_playback_duration());
+                ov.set_elapsed_text(app.get_elapsed_text());
+                ov.set_duration_text(app.get_duration_text());
+                ov.set_paused(app.get_playback_paused());
+                ov.set_muted(app.get_playback_muted());
+                ov.set_looping(app.get_playback_looping());
+                ov.set_speed(app.get_playback_speed());
+
+                let scale = app.window().scale_factor();
+                let main_pos = app.window().position();
+                let main_sz = app.window().size();
+                let logical_w = (main_sz.width as f32 / scale - 24.0).clamp(320.0, 780.0);
+                ov.window()
+                    .set_size(slint::LogicalSize::new(logical_w, 124.0));
+                let ov_w_px = ((logical_w * scale).round() as i32).max(1);
+                let ov_h_px = ((124.0 * scale).round() as i32).max(1);
+                let x = main_pos.x + (main_sz.width as i32 - ov_w_px) / 2;
+                let y = main_pos.y + main_sz.height as i32 - ov_h_px - (24.0 * scale) as i32;
+                ov.window().set_position(PhysicalPosition::new(x, y));
+                let _ = ov.show();
+
+                #[cfg(windows)]
+                if let Some(ov_hwnd) = extract_win32_hwnd(ov.window()) {
+                    unsafe {
+                        use windows_sys::Win32::UI::WindowsAndMessaging::{
+                            GetWindowLongPtrW, SetWindowLongPtrW, GWL_EXSTYLE, WS_EX_NOACTIVATE,
+                            WS_EX_TOOLWINDOW,
+                        };
+                        let ex = GetWindowLongPtrW(ov_hwnd as _, GWL_EXSTYLE);
+                        SetWindowLongPtrW(
+                            ov_hwnd as _,
+                            GWL_EXSTYLE,
+                            ex | (WS_EX_NOACTIVATE as isize) | (WS_EX_TOOLWINDOW as isize),
+                        );
+                    }
+                }
+                *ov_vis_fs.borrow_mut() = true;
             }
         }
     });
 
     let ui_w_ex = ui.as_weak();
-    let ov_w_ex = overlay.as_weak();
+    let ov_slot_ex = Rc::clone(&overlay_slot);
+    let ov_ref_ex = Arc::clone(&overlay_weak_ref);
+    let ov_int_ex = Arc::clone(&overlay_interacting);
     let st_ex = Arc::clone(&state);
     let ov_vis_ex = Rc::clone(&overlay_visible);
+    let last_bounds_ex = Rc::clone(&last_bounds);
     ui.on_player_exit_fullscreen(move || {
         if let Some(app) = ui_w_ex.upgrade() {
             app.set_is_fullscreen(false);
             app.window().set_fullscreen(false);
             let _ = st_ex.windows().set_fullscreen(false);
-            if let Some(ov) = ov_w_ex.upgrade() {
+            if let Some(ov) = ov_slot_ex.borrow_mut().take() {
                 let _ = ov.hide();
             }
+            if let Ok(mut g) = ov_ref_ex.lock() {
+                *g = None;
+            }
             *ov_vis_ex.borrow_mut() = false;
+            ov_int_ex.store(false, Ordering::Relaxed);
+            if app.get_active_nav() == NavDestination::Player {
+                let _ = st_ex.windows().show_video_surface();
+                let bounds = compute_player_bounds(&app);
+                let _ = st_ex.windows().set_video_bounds(bounds);
+                *last_bounds_ex.borrow_mut() = Some(bounds);
+            }
         }
     });
 
-    let ui_w_ov_ex = ui.as_weak();
-    overlay.on_exit_fullscreen(move || {
-        if let Some(app) = ui_w_ov_ex.upgrade() {
-            app.invoke_player_exit_fullscreen();
+    // Fullscreen 5s inactivity auto-hide + cursor reveal timer
+    let fs_idle_timer = Timer::default();
+    let ui_w_idle = ui.as_weak();
+    let ov_slot_idle = Rc::clone(&overlay_slot);
+    let ov_vis_idle = Rc::clone(&overlay_visible);
+    let ov_int_idle = Arc::clone(&overlay_interacting);
+    let last_act_idle = Rc::clone(&last_activity);
+    let last_cursor_pos = Rc::new(RefCell::new((0i32, 0i32)));
+    fs_idle_timer.start(TimerMode::Repeated, Duration::from_millis(250), move || {
+        let Some(app) = ui_w_idle.upgrade() else {
+            return;
+        };
+        if !app.get_is_fullscreen() {
+            return;
         }
-    });
-
-    let ov_int = Arc::clone(&overlay_interacting);
-    let last_act_ov = Rc::clone(&last_activity);
-    overlay.on_user_interacting(move |active| {
-        ov_int.store(active, Ordering::Relaxed);
-        *last_act_ov.borrow_mut() = Instant::now();
+        #[cfg(windows)]
+        {
+            let mut pt = windows_sys::Win32::Foundation::POINT { x: 0, y: 0 };
+            let ok = unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos(&mut pt) };
+            if ok != 0 {
+                let mut prev = last_cursor_pos.borrow_mut();
+                if *prev != (pt.x, pt.y) {
+                    *prev = (pt.x, pt.y);
+                    *last_act_idle.borrow_mut() = Instant::now();
+                    if !*ov_vis_idle.borrow() {
+                        if let Some(ref ov) = *ov_slot_idle.borrow() {
+                            let _ = ov.show();
+                            *ov_vis_idle.borrow_mut() = true;
+                        }
+                    }
+                }
+            }
+        }
+        if *ov_vis_idle.borrow()
+            && !app.get_playback_paused()
+            && !ov_int_idle.load(Ordering::Relaxed)
+            && last_act_idle.borrow().elapsed() >= Duration::from_secs(5)
+        {
+            if let Some(ref ov) = *ov_slot_idle.borrow() {
+                let _ = ov.hide();
+            }
+            *ov_vis_idle.borrow_mut() = false;
+        }
     });
 
     // Periodic 16ms timer to sync Win32 child video bounds when PlayerView is active
@@ -2664,7 +2817,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     ui.run()?;
     nosved_player_desktop_lib::windows::media_keys::uninstall();
-    let _ = overlay.hide();
+    if let Some(ov) = overlay_slot.borrow_mut().take() {
+        let _ = ov.hide();
+    }
     let _ = state.shutdown();
     Ok(())
 }

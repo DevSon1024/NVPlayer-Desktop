@@ -361,6 +361,14 @@ impl WindowService {
         guard.video_surface.set_visible(visible)
     }
 
+    pub fn hide_video_surface(&self) -> AppResult<bool> {
+        self.set_video_visible(false)
+    }
+
+    pub fn show_video_surface(&self) -> AppResult<bool> {
+        self.set_video_visible(true)
+    }
+
     pub fn video_surface_status(&self) -> AppResult<NativeSurfaceStatus> {
         self.ensure_active()?;
         let guard = self
