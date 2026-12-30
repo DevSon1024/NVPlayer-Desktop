@@ -346,18 +346,35 @@ export component SettingsView inherits VerticalLayout {
 
                 VerticalLayout {
                     padding: 18px;
-                    spacing: 8px;
+                    spacing: 10px;
 
-                    Text {
-                        text: "Nosved Player Desktop";
-                        font-size: 16px;
-                        font-weight: 700;
-                        color: FluentTokens.text-primary;
-                    }
-                    Text {
-                        text: "Version " + app-version + " · Pure Rust + Slint + libmpv";
-                        font-size: 12px;
-                        color: FluentTokens.accent;
+                    HorizontalLayout {
+                        spacing: 12px;
+                        alignment: start;
+
+                        Image {
+                            source: @image-url("../../icons/128x128.png");
+                            width: 40px;
+                            height: 40px;
+                            y: (parent.height - self.height) / 2;
+                            image-fit: contain;
+                        }
+
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 2px;
+                            Text {
+                                text: "Nosved Player Desktop";
+                                font-size: 16px;
+                                font-weight: 700;
+                                color: FluentTokens.text-primary;
+                            }
+                            Text {
+                                text: "Version " + app-version + " · Pure Rust + Slint + libmpv";
+                                font-size: 12px;
+                                color: FluentTokens.accent;
+                            }
+                        }
                     }
                     Text {
                         text: "Native Windows x64 media player with D3D11VA hardware decoding, zero embedded browser runtime, and SQLite live folder library.";

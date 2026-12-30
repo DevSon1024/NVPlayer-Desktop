@@ -16,6 +16,7 @@ This document serves as the absolute source of truth for any AI agent assisting 
 
 - **Framework:** Slint (`.slint` declarative UI in `src-tauri/ui/`) with pure Rust backend (`src-tauri/src/`).
 - **Styling:** Windows 11 Fluent Design tokens in `src-tauri/ui/tokens.slint` (Dark, Light, AMOLED).
+- **Iconography Consistency:** All UI icons must be crisp, uniform 24x24 single-color (`#000000`) `.svg` files in `src-tauri/ui/assets/icons/` (with `<name>-filled.svg` variants for active/expanded states), rendered exclusively via `AppIcon` in `src-tauri/ui/components/Icons.slint` using `Image` + `@image-url(...)` + `colorize: root.icon-color`. Never add hand-coded `Path`/`Rectangle` icon primitives or inline Unicode icon glyphs.
 - **UI Thread Hygiene:** Keep `.slint` views declarative and lightweight. Run filesystem scanning, SQLite queries, and thumbnail decoding off the UI event loop and push updates via `slint::invoke_from_event_loop`.
 
 ## 3. Native Windows & Security Boundaries

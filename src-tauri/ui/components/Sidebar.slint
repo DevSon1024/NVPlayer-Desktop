@@ -60,6 +60,7 @@ component NavItem inherits Rectangle {
 export component Sidebar inherits Rectangle {
     in-out property <NavDestination> active-nav: NavDestination.home;
     in-out property <bool> collapsed: false;
+    in-out property <length> expanded-width: 228px;
     in property <int> video-count: 0;
     in property <int> playlist-count: 0;
 
@@ -68,10 +69,8 @@ export component Sidebar inherits Rectangle {
     callback search-clicked();
     callback toggle-collapse();
 
-    width: collapsed ? 68px : 228px;
+    width: collapsed ? 68px : expanded-width;
     background: FluentTokens.bg-sidebar;
-
-    animate width { duration: 180ms; easing: cubic-bezier(0.2, 0, 0, 1); }
 
     // Right hairline border
     Rectangle {
@@ -79,7 +78,28 @@ export component Sidebar inherits Rectangle {
         y: 0;
         width: 1px;
         height: parent.height;
-        background: FluentTokens.border-subtle;
+        background: resize-touch.has-hover || resize-touch.pressed
+            ? FluentTokens.accent
+            : FluentTokens.border-subtle;
+    }
+
+    // Draggable right-edge resize handle when expanded
+    resize-touch := TouchArea {
+        visible: !root.collapsed;
+        x: parent.width - 4px;
+        y: 0;
+        width: 8px;
+        height: parent.height;
+        mouse-cursor: ew-resize;
+        moved => {
+            if (self.pressed) {
+                root.expanded-width = clamp(
+                    root.expanded-width + (self.mouse-x - self.pressed-x),
+                    180px,
+                    360px
+                );
+            }
+        }
     }
 
     VerticalLayout {
@@ -98,21 +118,12 @@ export component Sidebar inherits Rectangle {
                 spacing: 8px;
                 alignment: start;
 
-                Rectangle {
+                Image {
+                    source: @image-url("../../icons/128x128.png");
                     width: 28px;
                     height: 28px;
                     y: (parent.height - self.height) / 2;
-                    border-radius: FluentTokens.radius-md;
-                    background: FluentTokens.accent;
-
-                    Text {
-                        text: "N";
-                        font-size: 15px;
-                        font-weight: 700;
-                        color: FluentTokens.text-on-accent;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                    }
+                    image-fit: contain;
                 }
 
                 VerticalLayout {
@@ -144,7 +155,8 @@ export component Sidebar inherits Rectangle {
                 AppIcon {
                     name: "sidebar-toggle";
                     size: 15px;
-                    icon-color: FluentTokens.text-secondary;
+                    icon-color: !root.collapsed ? FluentTokens.accent : FluentTokens.text-secondary;
+                    filled: !root.collapsed;
                     x: (parent.width - self.width) / 2;
                     y: (parent.height - self.height) / 2;
                 }

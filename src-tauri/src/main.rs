@@ -660,7 +660,48 @@ fn compute_player_bounds(app: &MainWindow) -> WindowSurfaceBounds {
     }
 }
 
-fn load_and_play_file(ui: &MainWindow, state: &AppState, path: &str, start_pos: Option<f64>) {
+fn ensure_native_window_attached(ui: &MainWindow, state: &Arc<AppState>) {
+    if state.windows().video_hwnd() != 0 {
+        return;
+    }
+
+    #[cfg(windows)]
+    let main_hwnd = extract_win32_hwnd(ui.window()).unwrap_or(0);
+    #[cfg(not(windows))]
+    let main_hwnd = 0isize;
+
+    if main_hwnd == 0 {
+        return;
+    }
+
+    let _ = state.windows().set_parent_hwnd(main_hwnd);
+    if let Ok(child_hwnd) = state.windows().create_video_surface(main_hwnd) {
+        state.player().set_video_window_hwnd(Some(child_hwnd));
+    }
+
+    #[cfg(windows)]
+    {
+        let state_mk = Arc::clone(state);
+        nosved_player_desktop_lib::windows::media_keys::install(
+            main_hwnd,
+            Arc::new(move |action: &str| match action {
+                "play-pause" => {
+                    let _ = state_mk.player().toggle_pause();
+                }
+                "stop" => {
+                    let _ = state_mk.player().pause();
+                }
+                _ => {}
+            }),
+            true,
+        );
+    }
+
+    apply_saved_theme(ui, state);
+}
+
+fn load_and_play_file(ui: &MainWindow, state: &Arc<AppState>, path: &str, start_pos: Option<f64>) {
+    ensure_native_window_attached(ui, state);
     let title = Path::new(path)
         .file_name()
         .and_then(|n| n.to_str())
@@ -753,39 +794,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let ui = MainWindow::new()?;
     let overlay = FullscreenOverlay::new()?;
-    // Realize the winit Win32 window before extracting its HWND for child video & DWM hooks.
+    // Show the window; winit realizes the Win32 HWND when ui.run() enters the event loop.
     ui.show()?;
-    let main_hwnd = {
-        #[cfg(windows)]
-        {
-            extract_win32_hwnd(ui.window()).unwrap_or(0)
-        }
-        #[cfg(not(windows))]
-        {
-            0isize
-        }
-    };
-
-    if main_hwnd != 0 {
-        let _ = state.windows().set_parent_hwnd(main_hwnd);
-        if let Ok(child_hwnd) = state.windows().create_video_surface(main_hwnd) {
-            state.player().set_video_window_hwnd(Some(child_hwnd));
-        }
-        let state_mk = Arc::clone(&state);
-        nosved_player_desktop_lib::windows::media_keys::install(
-            main_hwnd,
-            Arc::new(move |action: &str| match action {
-                "play-pause" => {
-                    let _ = state_mk.player().toggle_pause();
-                }
-                "stop" => {
-                    let _ = state_mk.player().pause();
-                }
-                _ => {}
-            }),
-            true,
-        );
-    }
+    ensure_native_window_attached(&ui, &state);
 
     // libmpv initializes lazily on first load_media / load_network_stream call.
     apply_saved_theme(&ui, &state);
@@ -815,13 +826,37 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let active_queue: Arc<Mutex<(Vec<String>, usize)>> = Arc::new(Mutex::new((Vec::new(), 0)));
     let eof_handled = Arc::new(AtomicBool::new(false));
 
-    // Initial live library scan
+    // Initial live library scan & deferred Win32 HWND attachment
     {
         let ui_weak_init = ui.as_weak();
         let state_init = Arc::clone(&state);
         let snap_ref = Arc::clone(&cached_snapshot);
         let exp_ref = Arc::clone(&explorer_dir);
         let _ = slint::invoke_from_event_loop(move || {
+            if let Some(app) = ui_weak_init.upgrade() {
+                ensure_native_window_attached(&app, &state_init);
+                // Open CLI file if passed at launch (after Win32 HWND is realized)
+                for arg in std::env::args().skip(1) {
+                    if arg.starts_with('-') {
+                        continue;
+                    }
+                    if let Ok(valid) =
+                        nosved_player_desktop_lib::app::paths::validate_local_path_syntax(
+                            &arg, "cliFile",
+                        )
+                    {
+                        if valid.is_file() {
+                            load_and_play_file(
+                                &app,
+                                &state_init,
+                                &valid.to_string_lossy(),
+                                None,
+                            );
+                            break;
+                        }
+                    }
+                }
+            }
             trigger_library_scan(ui_weak_init, state_init, snap_ref, exp_ref);
         });
     }
@@ -1020,8 +1055,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "mov".into(),
             "m4v".into(),
         ];
+        let owner_hwnd = ui_w_ap
+            .upgrade()
+            .and_then(|app| extract_win32_hwnd(app.window()))
+            .unwrap_or(0);
         if let Ok(files) = pick_files_with_hwnd(
-            main_hwnd,
+            owner_hwnd,
             Some("Add Videos to Playlist".into()),
             Some("Video Files".into()),
             Some(exts),
@@ -1118,6 +1157,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let st_url = Arc::clone(&state);
     ui.on_play_network_stream(move |url, fmt| {
         if let Some(app) = ui_w_url.upgrade() {
+            ensure_native_window_attached(&app, &st_url);
             let fmt_opt = if fmt.is_empty() {
                 None
             } else {
@@ -1175,8 +1215,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let st_ls = Arc::clone(&state);
     ui.on_load_subtitle_file(move || {
         let exts = vec!["srt".into(), "ass".into(), "ssa".into(), "vtt".into(), "sub".into()];
+        let owner_hwnd = ui_w_ls
+            .upgrade()
+            .and_then(|app| extract_win32_hwnd(app.window()))
+            .unwrap_or(0);
         if let Ok(files) = pick_files_with_hwnd(
-            main_hwnd,
+            owner_hwnd,
             Some("Select Subtitle File".into()),
             Some("Subtitle Files".into()),
             Some(exts),
@@ -1368,7 +1412,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let snap_sf = Arc::clone(&cached_snapshot);
     let exp_sf = Arc::clone(&explorer_dir);
     ui.on_select_folder_clicked(move || {
-        if let Ok(Some(folder)) = pick_folder_with_hwnd(main_hwnd, Some("Select Video Folder".into())) {
+        let owner_hwnd = ui_w_sf
+            .upgrade()
+            .and_then(|app| extract_win32_hwnd(app.window()))
+            .unwrap_or(0);
+        if let Ok(Some(folder)) = pick_folder_with_hwnd(owner_hwnd, Some("Select Video Folder".into())) {
             if st_sf.database().add_library_folder(&folder, None).is_ok() {
                 trigger_library_scan(
                     ui_w_sf.clone(),
@@ -1444,8 +1492,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "ts".into(),
             "flv".into(),
         ];
+        let owner_hwnd = ui_weak_open
+            .upgrade()
+            .and_then(|app| extract_win32_hwnd(app.window()))
+            .unwrap_or(0);
         if let Ok(files) = pick_files_with_hwnd(
-            main_hwnd,
+            owner_hwnd,
             Some("Open Video File".to_string()),
             Some("Video Files".to_string()),
             Some(exts),
@@ -1603,12 +1655,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         *last_act_ov.borrow_mut() = Instant::now();
     });
 
-    // Periodic 60ms timer to sync Win32 child video bounds when PlayerView is active
+    // Periodic 16ms timer to sync Win32 child video bounds when PlayerView is active
     let sync_timer = Timer::default();
     let ui_w_sync = ui.as_weak();
     let st_sync = Arc::clone(&state);
     let last_bounds_sync = Rc::clone(&last_bounds);
-    sync_timer.start(TimerMode::Repeated, Duration::from_millis(60), move || {
+    sync_timer.start(TimerMode::Repeated, Duration::from_millis(16), move || {
         if let Some(app) = ui_w_sync.upgrade() {
             let any_modal = app.get_show_open_url()
                 || app.get_show_audio_sub()
@@ -1707,21 +1759,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
     });
-
-    // Open CLI file if passed at launch
-    for arg in std::env::args().skip(1) {
-        if arg.starts_with('-') {
-            continue;
-        }
-        if let Ok(valid) =
-            nosved_player_desktop_lib::app::paths::validate_local_path_syntax(&arg, "cliFile")
-        {
-            if valid.is_file() {
-                load_and_play_file(&ui, &state, &valid.to_string_lossy(), None);
-                break;
-            }
-        }
-    }
 
     ui.run()?;
     nosved_player_desktop_lib::windows::media_keys::uninstall();
