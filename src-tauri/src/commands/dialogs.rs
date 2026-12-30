@@ -416,6 +416,15 @@ pub fn dialog_import_settings_file(app: AppHandle) -> AppResult<SettingsFileResu
 
 #[tauri::command]
 pub fn dialog_pick_folder(app: AppHandle, title: Option<String>) -> AppResult<Option<String>> {
+    let hwnd_owner = app
+        .get_webview_window("main")
+        .and_then(|w| w.hwnd().ok())
+        .map(|h| h.0 as isize)
+        .unwrap_or(0);
+    pick_folder_with_hwnd(hwnd_owner, title)
+}
+
+pub fn pick_folder_with_hwnd(hwnd_owner: isize, title: Option<String>) -> AppResult<Option<String>> {
     #[cfg(windows)]
     {
         use std::ffi::c_void;
@@ -454,12 +463,6 @@ pub fn dialog_pick_folder(app: AppHandle, title: Option<String>) -> AppResult<Op
         type CoCreateInstFn =
             unsafe extern "system" fn(*const Guid, *mut c_void, u32, *const Guid, *mut *mut c_void) -> i32;
         type CoTaskMemFreeFn = unsafe extern "system" fn(*mut c_void);
-
-        let hwnd_owner = app
-            .get_webview_window("main")
-            .and_then(|w| w.hwnd().ok())
-            .map(|h| h.0 as isize)
-            .unwrap_or(0);
 
         let ole32_name: Vec<u16> = "ole32.dll\0".encode_utf16().collect();
         unsafe {

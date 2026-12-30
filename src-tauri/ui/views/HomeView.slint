@@ -1,0 +1,361 @@
+import { FluentTokens, VideoItemData } from "../tokens.slint";
+
+component QuickActionCard inherits Rectangle {
+    in property <string> title;
+    in property <string> subtitle;
+    in property <string> glyph;
+    callback clicked();
+
+    height: 64px;
+    horizontal-stretch: 1;
+    border-radius: FluentTokens.radius-lg;
+    background: touch.has-hover ? FluentTokens.bg-card-hover : FluentTokens.bg-card;
+    border-width: 1px;
+    border-color: FluentTokens.border-card;
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 12px;
+        alignment: start;
+
+        Rectangle {
+            width: 34px;
+            height: 34px;
+            y: (parent.height - self.height) / 2;
+            border-radius: FluentTokens.radius-md;
+            background: FluentTokens.bg-subtle-active;
+            Text {
+                text: glyph;
+                font-size: 16px;
+                color: FluentTokens.accent;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            Text {
+                text: title;
+                font-size: 13px;
+                font-weight: 600;
+                color: FluentTokens.text-primary;
+                overflow: elide;
+            }
+            Text {
+                text: subtitle;
+                font-size: 11px;
+                color: FluentTokens.text-tertiary;
+                overflow: elide;
+            }
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component HomeView inherits Flickable {
+    in property <bool> has-continue: false;
+    in property <VideoItemData> continue-item;
+    in property <[VideoItemData]> recent-videos;
+    in property <[VideoItemData]> library-videos;
+    in property <int> total-videos: 0;
+    in property <int> root-folder-count: 0;
+
+    callback play-video(string, float);
+    callback select-folder();
+    callback open-file();
+    callback open-library();
+    callback open-url();
+
+    content-width: self.width;
+
+    VerticalLayout {
+        padding: self.width < 640px ? 16px : 28px;
+        spacing: 22px;
+        alignment: start;
+
+        // Continue Watching Hero Card
+        if has-continue : Rectangle {
+            min-height: 152px;
+            border-radius: FluentTokens.radius-xl;
+            background: FluentTokens.bg-card;
+            border-width: 1px;
+            border-color: FluentTokens.border-card;
+
+            HorizontalLayout {
+                padding: 18px;
+                spacing: 18px;
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 8px;
+                    alignment: center;
+
+                    Text {
+                        text: "CONTINUE WATCHING";
+                        font-size: 10px;
+                        font-weight: 700;
+                        letter-spacing: 0.8px;
+                        color: FluentTokens.accent;
+                    }
+
+                    Text {
+                        text: continue-item.title;
+                        font-size: 18px;
+                        font-weight: 600;
+                        color: FluentTokens.text-primary;
+                        overflow: elide;
+                    }
+
+                    Text {
+                        text: continue-item.subtitle;
+                        font-size: 12px;
+                        color: FluentTokens.text-secondary;
+                        overflow: elide;
+                    }
+
+                    // Progress Bar
+                    Rectangle {
+                        height: 4px;
+                        border-radius: 2px;
+                        background: #ffffff20;
+                        Rectangle {
+                            width: parent.width * Math.clamp(continue-item.progress, 0.0, 1.0);
+                            height: 4px;
+                            border-radius: 2px;
+                            background: FluentTokens.accent;
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 10px;
+                        padding-top: 4px;
+                        alignment: start;
+
+                        Rectangle {
+                            width: 136px;
+                            height: 32px;
+                            border-radius: FluentTokens.radius-md;
+                            background: res-t.has-hover ? FluentTokens.accent.brighter(0.1) : FluentTokens.accent;
+                            Text {
+                                text: "▶ Resume";
+                                font-size: 12px;
+                                font-weight: 600;
+                                color: FluentTokens.text-on-accent;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            res-t := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.play-video(continue-item.path, continue-item.resume-pos); }
+                            }
+                        }
+
+                        Rectangle {
+                            width: 130px;
+                            height: 32px;
+                            border-radius: FluentTokens.radius-md;
+                            background: start-t.has-hover ? FluentTokens.bg-card-hover : FluentTokens.bg-subtle-hover;
+                            border-width: 1px;
+                            border-color: FluentTokens.border-card;
+                            Text {
+                                text: "Play From Start";
+                                font-size: 12px;
+                                font-weight: 500;
+                                color: FluentTokens.text-primary;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            start-t := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.play-video(continue-item.path, 0.0); }
+                            }
+                        }
+                    }
+                }
+
+                if root.width >= 600px : Rectangle {
+                    width: 210px;
+                    height: 118px;
+                    border-radius: FluentTokens.radius-lg;
+                    background: #141414;
+                    clip: true;
+
+                    if continue-item.has-thumbnail : Image {
+                        source: continue-item.thumbnail;
+                        width: parent.width;
+                        height: parent.height;
+                        image-fit: cover;
+                    }
+
+                    if !continue-item.has-thumbnail : Text {
+                        text: "🎬";
+                        font-size: 28px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+
+                    if continue-item.duration-text != "" : Rectangle {
+                        x: parent.width - self.width - 6px;
+                        y: parent.height - self.height - 6px;
+                        width: 44px;
+                        height: 18px;
+                        border-radius: 4px;
+                        background: #000000cc;
+                        Text {
+                            text: continue-item.duration-text;
+                            font-size: 10px;
+                            color: #ffffff;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+        }
+
+        // Quick Actions
+        VerticalLayout {
+            spacing: 10px;
+            Text {
+                text: "Quick Actions";
+                font-size: 14px;
+                font-weight: 600;
+                color: FluentTokens.text-primary;
+            }
+
+            HorizontalLayout {
+                spacing: 12px;
+                QuickActionCard {
+                    title: "Open File";
+                    subtitle: "Play local video";
+                    glyph: "▶";
+                    clicked => { root.open-file(); }
+                }
+                QuickActionCard {
+                    title: "Select Folder";
+                    subtitle: root-folder-count > 0 ? root-folder-count + " folder(s)" : "Add video folder";
+                    glyph: "📁";
+                    clicked => { root.select-folder(); }
+                }
+                QuickActionCard {
+                    title: "Media Library";
+                    subtitle: total-videos + " videos";
+                    glyph: "▤";
+                    clicked => { root.open-library(); }
+                }
+            }
+        }
+
+        // Recently Played Shelf
+        if recent-videos.length > 0 : VerticalLayout {
+            spacing: 10px;
+            Text {
+                text: "Recently Played";
+                font-size: 14px;
+                font-weight: 600;
+                color: FluentTokens.text-primary;
+            }
+
+            VerticalLayout {
+                spacing: 8px;
+                for item in recent-videos : Rectangle {
+                    height: 64px;
+                    border-radius: FluentTokens.radius-lg;
+                    background: r-touch.has-hover ? FluentTokens.bg-card-hover : FluentTokens.bg-card;
+                    border-width: 1px;
+                    border-color: FluentTokens.border-card;
+
+                    HorizontalLayout {
+                        padding: 8px;
+                        spacing: 12px;
+
+                        Rectangle {
+                            width: 86px;
+                            height: 48px;
+                            border-radius: FluentTokens.radius-sm;
+                            background: #141414;
+                            clip: true;
+
+                            if item.has-thumbnail : Image {
+                                source: item.thumbnail;
+                                width: parent.width;
+                                height: parent.height;
+                                image-fit: cover;
+                            }
+                            if !item.has-thumbnail : Text {
+                                text: "🎬";
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            spacing: 3px;
+                            Text {
+                                text: item.title;
+                                font-size: 13px;
+                                font-weight: 600;
+                                color: FluentTokens.text-primary;
+                                overflow: elide;
+                            }
+                            Text {
+                                text: item.subtitle;
+                                font-size: 11px;
+                                color: FluentTokens.text-secondary;
+                                overflow: elide;
+                            }
+                        }
+
+                        Text {
+                            text: item.duration-text;
+                            font-size: 11px;
+                            color: FluentTokens.text-tertiary;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    r-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.play-video(item.path, item.resume-pos); }
+                    }
+                }
+            }
+        }
+
+        // Empty State when no folders selected
+        if total-videos == 0 && recent-videos.length == 0 : Rectangle {
+            height: 180px;
+            border-radius: FluentTokens.radius-xl;
+            background: FluentTokens.bg-card;
+            border-width: 1px;
+            border-color: FluentTokens.border-card;
+
+            VerticalLayout {
+                alignment: center;
+                spacing: 8px;
+                Text {
+                    text: "No Media Folders Added Yet";
+                    font-size: 16px;
+                    font-weight: 600;
+                    color: FluentTokens.text-primary;
+                    horizontal-alignment: center;
+                }
+                Text {
+                    text: "Click 'Select Folder' to scan your local videos or 'Open File' to play a video right away.";
+                    font-size: 12px;
+                    color: FluentTokens.text-secondary;
+                    horizontal-alignment: center;
+                }
+            }
+        }
+    }
+}

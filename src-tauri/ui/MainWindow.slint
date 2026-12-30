@@ -1,9 +1,28 @@
-import { FluentTokens, NavDestination, ThemeKind } from "tokens.slint";
+import {
+    FluentTokens,
+    NavDestination,
+    ThemeKind,
+    LibraryViewMode,
+    VideoItemData,
+    FolderItemData,
+    BreadcrumbItem,
+} from "tokens.slint";
 import { Sidebar } from "components/Sidebar.slint";
 import { PlayerView } from "views/PlayerView.slint";
+import { HomeView } from "views/HomeView.slint";
+import { LibraryView } from "views/LibraryView.slint";
 import { FullscreenOverlay } from "FullscreenOverlay.slint";
 
-export { FluentTokens, NavDestination, ThemeKind, FullscreenOverlay }
+export {
+    FluentTokens,
+    NavDestination,
+    ThemeKind,
+    LibraryViewMode,
+    VideoItemData,
+    FolderItemData,
+    BreadcrumbItem,
+    FullscreenOverlay,
+}
 
 export component MainWindow inherits Window {
     title: "Nosved Player Desktop";
@@ -18,7 +37,18 @@ export component MainWindow inherits Window {
     in-out property <bool> is-fullscreen: false;
     in property <int> video-count: 0;
     in property <int> playlist-count: 0;
+    in property <int> root-folder-count: 0;
     in property <string> status-banner: "Native Slint UI ready";
+
+    // Home & Library live data models
+    in-out property <bool> has-continue: false;
+    in-out property <VideoItemData> continue-item;
+    in-out property <[VideoItemData]> recent-videos;
+    in-out property <[VideoItemData]> library-videos;
+    in-out property <[FolderItemData]> library-folders;
+    in-out property <[BreadcrumbItem]> library-breadcrumbs;
+    in-out property <LibraryViewMode> library-view-mode: LibraryViewMode.all_videos;
+    in-out property <bool> library-scanning: false;
 
     // Player properties
     in-out property <string> media-title: "No media loaded";
@@ -46,6 +76,11 @@ export component MainWindow inherits Window {
     callback open-url-clicked();
     callback search-clicked();
     callback toggle-sidebar();
+    callback select-folder-clicked();
+    callback refresh-library-clicked();
+    callback library-mode-changed(LibraryViewMode);
+    callback library-open-folder(string);
+    callback play-video-at(string, float);
 
     // Player callbacks
     callback player-back();
@@ -179,7 +214,46 @@ export component MainWindow inherits Window {
                     open-file-clicked => { root.open-file-clicked(); }
                 }
 
-                if active-nav != NavDestination.player : VerticalLayout {
+                if active-nav == NavDestination.home : HomeView {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    has-continue: root.has-continue;
+                    continue-item: root.continue-item;
+                    recent-videos: root.recent-videos;
+                    library-videos: root.library-videos;
+                    total-videos: root.video-count;
+                    root-folder-count: root.root-folder-count;
+                    play-video(p, pos) => { root.play-video-at(p, pos); }
+                    select-folder => { root.select-folder-clicked(); }
+                    open-file => { root.open-file-clicked(); }
+                    open-library => {
+                        root.active-nav = NavDestination.library;
+                        root.navigate(NavDestination.library);
+                    }
+                    open-url => { root.open-url-clicked(); }
+                }
+
+                if active-nav == NavDestination.library : LibraryView {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    view-mode <=> root.library-view-mode;
+                    videos: root.library-videos;
+                    folders: root.library-folders;
+                    breadcrumbs: root.library-breadcrumbs;
+                    total-count: root.video-count;
+                    is-scanning: root.library-scanning;
+                    mode-changed(m) => { root.library-mode-changed(m); }
+                    select-folder => { root.select-folder-clicked(); }
+                    refresh-library => { root.refresh-library-clicked(); }
+                    open-folder(p) => { root.library-open-folder(p); }
+                    play-video(p, pos) => { root.play-video-at(p, pos); }
+                }
+
+                if active-nav != NavDestination.player && active-nav != NavDestination.home && active-nav != NavDestination.library : VerticalLayout {
                     padding: is-compact ? 16px : 28px;
                     spacing: 16px;
 

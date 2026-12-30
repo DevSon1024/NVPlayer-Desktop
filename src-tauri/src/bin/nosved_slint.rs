@@ -4,14 +4,16 @@ use std::cell::RefCell;
 use std::path::Path;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use nosved_player_desktop_lib::app::state::AppState;
-use nosved_player_desktop_lib::commands::dialogs::pick_files_with_hwnd;
+use nosved_player_desktop_lib::commands::dialogs::{pick_files_with_hwnd, pick_folder_with_hwnd};
+use nosved_player_desktop_lib::library::scanner::{list_explorer_directory, scan_library_roots};
+use nosved_player_desktop_lib::library::{LibrarySnapshot, LiveVideoEntry};
 use nosved_player_desktop_lib::player::state::MediaPlaybackState;
 use nosved_player_desktop_lib::windows::{TitleBarThemeMode, WindowSurfaceBounds};
-use slint::{ComponentHandle, PhysicalPosition, Timer, TimerMode};
+use slint::{ComponentHandle, ModelRc, PhysicalPosition, Timer, TimerMode, VecModel};
 
 slint::include_modules!();
 
@@ -44,12 +46,259 @@ fn format_time(seconds: f64) -> String {
     }
 }
 
+fn format_bytes(bytes: u64) -> String {
+    const KB: f64 = 1024.0;
+    const MB: f64 = KB * 1024.0;
+    const GB: f64 = MB * 1024.0;
+    let b = bytes as f64;
+    if b >= GB {
+        format!("{:.1} GB", b / GB)
+    } else if b >= MB {
+        format!("{:.1} MB", b / MB)
+    } else if b >= KB {
+        format!("{:.0} KB", b / KB)
+    } else {
+        format!("{bytes} B")
+    }
+}
+
+fn video_entry_to_slint(v: &LiveVideoEntry) -> VideoItemData {
+    let dur_text = v.duration.filter(|&d| d > 0.0).map(format_time).unwrap_or_default();
+    let res_text = match (v.width, v.height) {
+        (Some(w), Some(h)) if w > 0 && h > 0 => format!("{h}p"),
+        _ => String::new(),
+    };
+    let codec_text = v.video_codec.clone().unwrap_or_default();
+    let mut parts = Vec::new();
+    let parent_name = Path::new(&v.parent_dir)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or(&v.parent_dir);
+    parts.push(parent_name.to_string());
+    parts.push(format_bytes(v.file_size));
+    if !res_text.is_empty() {
+        parts.push(res_text.clone());
+    }
+    if !codec_text.is_empty() {
+        parts.push(codec_text);
+    }
+
+    let progress = match (v.position, v.duration) {
+        (Some(pos), Some(dur)) if dur > 0.0 && pos > 0.5 => (pos / dur).clamp(0.0, 1.0) as f32,
+        _ => 0.0,
+    };
+
+    let badge = if v.is_watched {
+        "WATCHED"
+    } else if v.position.unwrap_or(0.0) > 1.0 {
+        "IN PROGRESS"
+    } else {
+        "NEW"
+    };
+
+    let (thumbnail, has_thumbnail) = match v.thumbnail_path.as_deref() {
+        Some(tp) if Path::new(tp).is_file() => match slint::Image::load_from_path(Path::new(tp)) {
+            Ok(img) => (img, true),
+            Err(_) => (slint::Image::default(), false),
+        },
+        _ => (slint::Image::default(), false),
+    };
+
+    VideoItemData {
+        path: v.path.clone().into(),
+        title: v.name.clone().into(),
+        subtitle: parts.join(" · ").into(),
+        duration_text: dur_text.into(),
+        resolution_text: res_text.into(),
+        size_text: format_bytes(v.file_size).into(),
+        badge_text: badge.into(),
+        progress,
+        resume_pos: v.position.unwrap_or(0.0) as f32,
+        thumbnail,
+        has_thumbnail,
+    }
+}
+
+fn apply_snapshot_to_ui(
+    ui: &MainWindow,
+    snap: &LibrarySnapshot,
+    explorer_dir: Option<&str>,
+    state: &AppState,
+) {
+    ui.set_video_count(snap.videos.len() as i32);
+    ui.set_root_folder_count(snap.roots.len() as i32);
+    ui.set_library_scanning(false);
+
+    let mode = ui.get_library_view_mode();
+    match mode {
+        LibraryViewMode::AllVideos => {
+            let items: Vec<VideoItemData> = snap.videos.iter().map(video_entry_to_slint).collect();
+            ui.set_library_videos(ModelRc::new(VecModel::from(items)));
+            ui.set_library_folders(ModelRc::new(VecModel::default()));
+            ui.set_library_breadcrumbs(ModelRc::new(VecModel::default()));
+        }
+        LibraryViewMode::AllFolders => {
+            let folders: Vec<FolderItemData> = snap
+                .all_folders
+                .iter()
+                .map(|f| FolderItemData {
+                    path: f.path.clone().into(),
+                    name: f.name.clone().into(),
+                    count_text: format!("{} video(s)", f.video_count).into(),
+                    size_text: format_bytes(f.total_size).into(),
+                })
+                .collect();
+            ui.set_library_folders(ModelRc::new(VecModel::from(folders)));
+            ui.set_library_videos(ModelRc::new(VecModel::default()));
+            ui.set_library_breadcrumbs(ModelRc::new(VecModel::default()));
+        }
+        LibraryViewMode::Explorer => {
+            let target_dir = explorer_dir.map(|s| s.to_string()).or_else(|| {
+                if snap.roots.len() == 1 {
+                    Some(snap.roots[0].path.clone())
+                } else {
+                    None
+                }
+            });
+
+            if let Some(dir) = target_dir {
+                if let (Ok(db_roots), Ok(cache), Ok(watch)) = (
+                    state.database().get_library_folders(),
+                    state.database().get_video_cache_map(),
+                    state.database().get_watch_history_map(),
+                ) {
+                    if let Ok(listing) =
+                        list_explorer_directory(Some(&dir), &db_roots, &cache, &watch)
+                    {
+                        let folders: Vec<FolderItemData> = listing
+                            .subfolders
+                            .iter()
+                            .map(|sf| FolderItemData {
+                                path: sf.path.clone().into(),
+                                name: sf.name.clone().into(),
+                                count_text: format!(
+                                    "{} video(s) · {} folder(s)",
+                                    sf.video_count, sf.subfolder_count
+                                )
+                                .into(),
+                                size_text: format_bytes(sf.total_size).into(),
+                            })
+                            .collect();
+                        let vids: Vec<VideoItemData> = listing
+                            .direct_videos
+                            .iter()
+                            .map(video_entry_to_slint)
+                            .collect();
+                        let mut crumbs = Vec::new();
+                        for bc in listing.breadcrumbs {
+                            crumbs.push(BreadcrumbItem {
+                                label: bc.label.into(),
+                                path: bc.path.unwrap_or_default().into(),
+                            });
+                        }
+                        ui.set_library_folders(ModelRc::new(VecModel::from(folders)));
+                        ui.set_library_videos(ModelRc::new(VecModel::from(vids)));
+                        ui.set_library_breadcrumbs(ModelRc::new(VecModel::from(crumbs)));
+                    }
+                }
+            } else {
+                let folders: Vec<FolderItemData> = snap
+                    .roots
+                    .iter()
+                    .map(|r| FolderItemData {
+                        path: r.path.clone().into(),
+                        name: r.label.clone().into(),
+                        count_text: format!("{} video(s)", r.video_count).into(),
+                        size_text: format_bytes(r.total_size).into(),
+                    })
+                    .collect();
+                ui.set_library_folders(ModelRc::new(VecModel::from(folders)));
+                ui.set_library_videos(ModelRc::new(VecModel::default()));
+                ui.set_library_breadcrumbs(ModelRc::new(VecModel::default()));
+            }
+        }
+    }
+
+    // Populate Home Continue Watching + Recent shelf
+    let mut recent: Vec<&LiveVideoEntry> = snap
+        .videos
+        .iter()
+        .filter(|v| v.last_played_at.is_some())
+        .collect();
+    recent.sort_by(|a, b| b.last_played_at.cmp(&a.last_played_at));
+
+    if let Some(first_in_progress) = recent
+        .iter()
+        .copied()
+        .find(|v| !v.is_watched && v.position.unwrap_or(0.0) > 1.0)
+        .or_else(|| recent.first().copied())
+    {
+        ui.set_has_continue(true);
+        ui.set_continue_item(video_entry_to_slint(first_in_progress));
+    } else {
+        ui.set_has_continue(false);
+    }
+
+    let recent_items: Vec<VideoItemData> = recent
+        .into_iter()
+        .take(8)
+        .map(video_entry_to_slint)
+        .collect();
+    ui.set_recent_videos(ModelRc::new(VecModel::from(recent_items)));
+}
+
+fn trigger_library_scan(
+    ui_weak: slint::Weak<MainWindow>,
+    state: Arc<AppState>,
+    cached_snapshot: Arc<Mutex<Option<LibrarySnapshot>>>,
+    explorer_dir: Arc<Mutex<Option<String>>>,
+) {
+    if let Some(app) = ui_weak.upgrade() {
+        app.set_library_scanning(true);
+    }
+    let state_bg = Arc::clone(&state);
+    std::thread::spawn(move || {
+        let db = state_bg.database();
+        if let (Ok(db_roots), Ok(cache), Ok(watch)) = (
+            db.get_library_folders(),
+            db.get_video_cache_map(),
+            db.get_watch_history_map(),
+        ) {
+            let _ = state_bg.library_watcher().sync_roots(&db_roots);
+            let snap = scan_library_roots(&db_roots, &cache, &watch);
+            let unhydrated: Vec<String> = snap
+                .videos
+                .iter()
+                .filter(|v| !v.metadata_ready || v.thumbnail_path.is_none())
+                .take(40)
+                .map(|v| v.path.clone())
+                .collect();
+            if !unhydrated.is_empty() {
+                state_bg.library_hydrator().enqueue_batch(unhydrated);
+            }
+
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(app) = ui_weak.upgrade() {
+                    let exp = explorer_dir.lock().ok().and_then(|g| g.clone());
+                    apply_snapshot_to_ui(&app, &snap, exp.as_deref(), &state_bg);
+                    if let Ok(mut guard) = cached_snapshot.lock() {
+                        *guard = Some(snap);
+                    }
+                }
+            });
+        } else {
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(app) = ui_weak.upgrade() {
+                    app.set_library_scanning(false);
+                }
+            });
+        }
+    });
+}
+
 fn apply_saved_theme(ui: &MainWindow, state: &AppState) {
     let settings = state.database().get_all_settings().unwrap_or_default();
-    let mode_str = settings
-        .get("theme")
-        .map(|v| v.as_str())
-        .unwrap_or("dark");
+    let mode_str = settings.get("theme").map(|v| v.as_str()).unwrap_or("dark");
     let is_amoled = settings
         .get("amoledMode")
         .map(|v| v == "true")
@@ -83,8 +332,13 @@ fn apply_saved_theme(ui: &MainWindow, state: &AppState) {
     }
 }
 
-fn load_and_play_file(ui: &MainWindow, state: &AppState, path: &str) {
+fn load_and_play_file(ui: &MainWindow, state: &AppState, path: &str, start_pos: Option<f64>) {
     if state.player().load_media(path).is_ok() {
+        if let Some(pos) = start_pos {
+            if pos > 1.0 {
+                let _ = state.player().seek(pos);
+            }
+        }
         let title = Path::new(path)
             .file_name()
             .and_then(|n| n.to_str())
@@ -149,6 +403,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let last_activity = Rc::new(RefCell::new(Instant::now()));
     let overlay_interacting = Arc::new(AtomicBool::new(false));
     let overlay_visible = Rc::new(RefCell::new(false));
+    let cached_snapshot: Arc<Mutex<Option<LibrarySnapshot>>> = Arc::new(Mutex::new(None));
+    let explorer_dir: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
+
+    // Initial live library scan
+    {
+        let ui_weak_init = ui.as_weak();
+        let state_init = Arc::clone(&state);
+        let snap_ref = Arc::clone(&cached_snapshot);
+        let exp_ref = Arc::clone(&explorer_dir);
+        let _ = slint::invoke_from_event_loop(move || {
+            trigger_library_scan(ui_weak_init, state_init, snap_ref, exp_ref);
+        });
+    }
 
     // Playback status emitter -> Slint UI thread
     let ui_weak_status = ui.as_weak();
@@ -236,8 +503,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
 
     // Fullscreen user activity callback
-    let last_act_cb = Rc::downgrade(&last_activity);
-    let _ = last_act_cb;
     let ov_weak_act = overlay.as_weak();
     let ui_weak_act = ui.as_weak();
     state.windows().set_user_active_emitter(Some(Arc::new(move || {
@@ -263,7 +528,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Navigation & Video Surface Visibility
     let state_nav = Arc::clone(&state);
     let prev_nav_cb = Rc::clone(&prev_nav);
-    let ui_weak_nav = ui.as_weak();
     ui.on_navigate(move |dest| {
         if dest != NavDestination::Player {
             *prev_nav_cb.borrow_mut() = dest;
@@ -271,7 +535,84 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         } else {
             let _ = state_nav.windows().set_video_visible(true);
         }
-        let _ = &ui_weak_nav;
+    });
+
+    // Play video from Home or Library
+    let ui_w_play = ui.as_weak();
+    let st_play = Arc::clone(&state);
+    ui.on_play_video_at(move |path, pos| {
+        if let Some(app) = ui_w_play.upgrade() {
+            let start = if pos > 1.0 { Some(pos as f64) } else { None };
+            load_and_play_file(&app, &st_play, path.as_str(), start);
+        }
+    });
+
+    // Library: Select Folder
+    let ui_w_sf = ui.as_weak();
+    let st_sf = Arc::clone(&state);
+    let snap_sf = Arc::clone(&cached_snapshot);
+    let exp_sf = Arc::clone(&explorer_dir);
+    ui.on_select_folder_clicked(move || {
+        if let Ok(Some(folder)) = pick_folder_with_hwnd(main_hwnd, Some("Select Video Folder".into())) {
+            if st_sf.database().add_library_folder(&folder, None).is_ok() {
+                trigger_library_scan(
+                    ui_w_sf.clone(),
+                    Arc::clone(&st_sf),
+                    Arc::clone(&snap_sf),
+                    Arc::clone(&exp_sf),
+                );
+            }
+        }
+    });
+
+    // Library: Refresh
+    let ui_w_ref = ui.as_weak();
+    let st_ref = Arc::clone(&state);
+    let snap_ref = Arc::clone(&cached_snapshot);
+    let exp_ref = Arc::clone(&explorer_dir);
+    ui.on_refresh_library_clicked(move || {
+        trigger_library_scan(
+            ui_w_ref.clone(),
+            Arc::clone(&st_ref),
+            Arc::clone(&snap_ref),
+            Arc::clone(&exp_ref),
+        );
+    });
+
+    // Library: Mode Changed
+    let ui_w_mode = ui.as_weak();
+    let st_mode = Arc::clone(&state);
+    let snap_mode = Arc::clone(&cached_snapshot);
+    let exp_mode = Arc::clone(&explorer_dir);
+    ui.on_library_mode_changed(move |_m| {
+        if let (Some(app), Ok(guard)) = (ui_w_mode.upgrade(), snap_mode.lock()) {
+            if let Some(snap) = guard.as_ref() {
+                let exp = exp_mode.lock().ok().and_then(|g| g.clone());
+                apply_snapshot_to_ui(&app, snap, exp.as_deref(), &st_mode);
+            }
+        }
+    });
+
+    // Library: Open Folder (Explorer / All Folders)
+    let ui_w_dir = ui.as_weak();
+    let st_dir = Arc::clone(&state);
+    let snap_dir = Arc::clone(&cached_snapshot);
+    let exp_dir = Arc::clone(&explorer_dir);
+    ui.on_library_open_folder(move |path| {
+        let next = if path.is_empty() {
+            None
+        } else {
+            Some(path.to_string())
+        };
+        if let Ok(mut g) = exp_dir.lock() {
+            *g = next.clone();
+        }
+        if let (Some(app), Ok(guard)) = (ui_w_dir.upgrade(), snap_dir.lock()) {
+            if let Some(snap) = guard.as_ref() {
+                app.set_library_view_mode(LibraryViewMode::Explorer);
+                apply_snapshot_to_ui(&app, snap, next.as_deref(), &st_dir);
+            }
+        }
     });
 
     // Open File Dialog
@@ -297,7 +638,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ) {
             if let Some(first) = files.first() {
                 if let Some(app) = ui_weak_open.upgrade() {
-                    load_and_play_file(&app, &state_open, first);
+                    load_and_play_file(&app, &state_open, first, None);
                 }
             }
         }
@@ -494,7 +835,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             nosved_player_desktop_lib::app::paths::validate_local_path_syntax(&arg, "cliFile")
         {
             if valid.is_file() {
-                load_and_play_file(&ui, &state, &valid.to_string_lossy());
+                load_and_play_file(&ui, &state, &valid.to_string_lossy(), None);
                 break;
             }
         }

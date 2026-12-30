@@ -13,6 +13,38 @@ export enum ThemeKind {
     amoled,
 }
 
+export enum LibraryViewMode {
+    all_videos,
+    explorer,
+    all_folders,
+}
+
+export struct VideoItemData {
+    path: string,
+    title: string,
+    subtitle: string,
+    duration-text: string,
+    resolution-text: string,
+    size-text: string,
+    badge-text: string,
+    progress: float,
+    resume-pos: float,
+    thumbnail: image,
+    has-thumbnail: bool,
+}
+
+export struct FolderItemData {
+    path: string,
+    name: string,
+    count-text: string,
+    size-text: string,
+}
+
+export struct BreadcrumbItem {
+    label: string,
+    path: string,
+}
+
 export global FluentTokens {
     in-out property <ThemeKind> theme: ThemeKind.dark;
     in-out property <color> accent: #60cdff;
