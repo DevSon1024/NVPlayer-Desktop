@@ -74,16 +74,25 @@ pub fn dialog_pick_files(
     extensions: Option<Vec<String>>,
     allow_multiple: Option<bool>,
 ) -> AppResult<Vec<String>> {
+    let hwnd_owner = app
+        .get_webview_window("main")
+        .and_then(|w| w.hwnd().ok())
+        .map(|h| h.0 as isize)
+        .unwrap_or(0);
+    pick_files_with_hwnd(hwnd_owner, title, filter_name, extensions, allow_multiple)
+}
+
+pub fn pick_files_with_hwnd(
+    hwnd_owner: isize,
+    title: Option<String>,
+    filter_name: Option<String>,
+    extensions: Option<Vec<String>>,
+    allow_multiple: Option<bool>,
+) -> AppResult<Vec<String>> {
     #[cfg(windows)]
     {
         use std::path::PathBuf;
         use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
-
-        let hwnd_owner = app
-            .get_webview_window("main")
-            .and_then(|w| w.hwnd().ok())
-            .map(|h| h.0 as isize)
-            .unwrap_or(0);
 
         let filter_label = filter_name.unwrap_or_else(|| "Media Files".to_string());
         let exts = extensions.unwrap_or_default();

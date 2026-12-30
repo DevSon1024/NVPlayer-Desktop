@@ -1,0 +1,357 @@
+import { FluentTokens } from "../tokens.slint";
+import { PlayerScrubber } from "../components/PlayerScrubber.slint";
+
+component IconBtn inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    in property <bool> primary: false;
+    in property <length> btn-width: 34px;
+    in property <length> btn-height: 32px;
+    in property <float> font-sz: 14;
+    callback clicked();
+
+    width: btn-width;
+    height: btn-height;
+    border-radius: primary ? btn-height / 2 : FluentTokens.radius-md;
+    background: primary
+        ? (touch.has-hover ? FluentTokens.accent.brighter(0.12) : FluentTokens.accent)
+        : active
+            ? FluentTokens.bg-subtle-active
+            : (touch.has-hover ? FluentTokens.bg-subtle-hover : transparent);
+
+    Text {
+        text: label;
+        font-size: font-sz * 1px;
+        font-weight: primary ? 700 : 500;
+        color: primary
+            ? FluentTokens.text-on-accent
+            : active
+                ? FluentTokens.accent
+                : FluentTokens.text-primary;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component PlayerView inherits Rectangle {
+    in property <string> media-title: "No media loaded";
+    in property <string> resolution-badge: "";
+    in property <string> fps-badge: "";
+    in property <string> hwdec-badge: "";
+    in property <float> position: 0.0;
+    in property <float> duration: 0.0;
+    in property <string> elapsed-text: "00:00";
+    in property <string> duration-text: "00:00";
+    in property <bool> paused: false;
+    in property <int> volume: 100;
+    in property <bool> muted: false;
+    in property <float> speed: 1.0;
+    in property <bool> looping: false;
+    in property <bool> is-fullscreen: false;
+
+    // Live stage geometry for Win32 child HWND synchronization
+    out property <length> stage-x: stage.absolute-position.x;
+    out property <length> stage-y: stage.absolute-position.y;
+    out property <length> stage-width: stage.width;
+    out property <length> stage-height: stage.height;
+
+    callback back-clicked();
+    callback toggle-pause();
+    callback seek-to(float);
+    callback seek-relative(float);
+    callback prev-clicked();
+    callback next-clicked();
+    callback toggle-mute();
+    callback set-volume(int);
+    callback cycle-speed();
+    callback toggle-loop();
+    callback toggle-fullscreen();
+    callback open-file-clicked();
+
+    background: #000000;
+
+    VerticalLayout {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+
+        // Top Bar (hidden in fullscreen; fullscreen uses floating overlay)
+        if !is-fullscreen : Rectangle {
+            height: 48px;
+            background: FluentTokens.bg-sidebar;
+
+            Rectangle {
+                y: parent.height - 1px;
+                width: parent.width;
+                height: 1px;
+                background: FluentTokens.border-subtle;
+            }
+
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                spacing: 8px;
+                alignment: space-between;
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    horizontal-stretch: 1;
+
+                    IconBtn {
+                        label: "←";
+                        y: (parent.height - self.height) / 2;
+                        clicked => { root.back-clicked(); }
+                    }
+
+                    Text {
+                        text: root.media-title;
+                        font-size: 13px;
+                        font-weight: 600;
+                        color: FluentTokens.text-primary;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 6px;
+
+                    if resolution-badge != "" : Rectangle {
+                        height: 22px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: FluentTokens.radius-sm;
+                        background: FluentTokens.bg-card;
+                        border-width: 1px;
+                        border-color: FluentTokens.border-card;
+                        HorizontalLayout {
+                            padding-left: 8px;
+                            padding-right: 8px;
+                            Text {
+                                text: resolution-badge;
+                                font-size: 11px;
+                                color: FluentTokens.text-secondary;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+
+                    if hwdec-badge != "" : Rectangle {
+                        height: 22px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: FluentTokens.radius-sm;
+                        background: FluentTokens.bg-card;
+                        border-width: 1px;
+                        border-color: FluentTokens.border-card;
+                        HorizontalLayout {
+                            padding-left: 8px;
+                            padding-right: 8px;
+                            Text {
+                                text: hwdec-badge;
+                                font-size: 11px;
+                                font-weight: 600;
+                                color: FluentTokens.accent;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+
+                    IconBtn {
+                        label: "Open";
+                        btn-width: 54px;
+                        font-sz: 12;
+                        y: (parent.height - self.height) / 2;
+                        clicked => { root.open-file-clicked(); }
+                    }
+                }
+            }
+        }
+
+        // Native Win32 Child HWND Video Stage
+        stage := Rectangle {
+            vertical-stretch: 1;
+            horizontal-stretch: 1;
+            background: #000000;
+        }
+
+        // Bottom Control Dock (hidden in fullscreen; fullscreen uses floating overlay)
+        if !is-fullscreen : Rectangle {
+            height: 88px;
+            background: FluentTokens.bg-sidebar;
+
+            Rectangle {
+                y: 0;
+                width: parent.width;
+                height: 1px;
+                background: FluentTokens.border-subtle;
+            }
+
+            VerticalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                padding-top: 8px;
+                padding-bottom: 10px;
+                spacing: 6px;
+
+                // Timeline Row
+                HorizontalLayout {
+                    spacing: 10px;
+                    height: 22px;
+
+                    Text {
+                        text: root.elapsed-text;
+                        font-size: 11px;
+                        color: FluentTokens.text-secondary;
+                        vertical-alignment: center;
+                        width: 52px;
+                    }
+
+                    PlayerScrubber {
+                        horizontal-stretch: 1;
+                        position: root.position;
+                        duration: root.duration;
+                        seek-to(pos) => { root.seek-to(pos); }
+                    }
+
+                    Text {
+                        text: root.duration-text;
+                        font-size: 11px;
+                        color: FluentTokens.text-secondary;
+                        vertical-alignment: center;
+                        horizontal-alignment: right;
+                        width: 52px;
+                    }
+                }
+
+                // Transport & Utility Row
+                HorizontalLayout {
+                    alignment: space-between;
+                    height: 40px;
+
+                    // Left: Loop + Volume
+                    HorizontalLayout {
+                        spacing: 6px;
+                        width: 190px;
+
+                        IconBtn {
+                            label: "↻";
+                            active: root.looping;
+                            y: (parent.height - self.height) / 2;
+                            clicked => { root.toggle-loop(); }
+                        }
+
+                        IconBtn {
+                            label: root.muted || root.volume == 0 ? "🔇" : "🔊";
+                            y: (parent.height - self.height) / 2;
+                            clicked => { root.toggle-mute(); }
+                        }
+
+                        // Volume bar
+                        Rectangle {
+                            width: 84px;
+                            height: 20px;
+                            y: (parent.height - self.height) / 2;
+                            background: transparent;
+
+                            Rectangle {
+                                y: 8px;
+                                width: parent.width;
+                                height: 4px;
+                                border-radius: 2px;
+                                background: #ffffff24;
+
+                                Rectangle {
+                                    width: parent.width * (root.muted ? 0.0 : Math.clamp(root.volume / 100.0, 0.0, 1.0));
+                                    height: 4px;
+                                    border-radius: 2px;
+                                    background: FluentTokens.accent;
+                                }
+                            }
+
+                            vol-touch := TouchArea {
+                                mouse-cursor: pointer;
+                                pointer-event(ev) => {
+                                    if (ev.button == PointerEventButton.left && ev.kind == PointerEventKind.down) {
+                                        root.set-volume(Math.round(Math.clamp(self.mouse-x / parent.width, 0.0, 1.0) * 100.0));
+                                    }
+                                }
+                                moved => {
+                                    if (self.pressed) {
+                                        root.set-volume(Math.round(Math.clamp(self.mouse-x / parent.width, 0.0, 1.0) * 100.0));
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Center: Transport
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: center;
+
+                        IconBtn {
+                            label: "⏮";
+                            y: (parent.height - self.height) / 2;
+                            clicked => { root.prev-clicked(); }
+                        }
+                        IconBtn {
+                            label: "-10s";
+                            btn-width: 42px;
+                            font-sz: 11;
+                            y: (parent.height - self.height) / 2;
+                            clicked => { root.seek-relative(-10.0); }
+                        }
+                        IconBtn {
+                            label: root.paused ? "▶" : "⏸";
+                            primary: true;
+                            btn-width: 46px;
+                            btn-height: 36px;
+                            font-sz: 15;
+                            y: (parent.height - self.height) / 2;
+                            clicked => { root.toggle-pause(); }
+                        }
+                        IconBtn {
+                            label: "+10s";
+                            btn-width: 42px;
+                            font-sz: 11;
+                            y: (parent.height - self.height) / 2;
+                            clicked => { root.seek-relative(10.0); }
+                        }
+                        IconBtn {
+                            label: "⏭";
+                            y: (parent.height - self.height) / 2;
+                            clicked => { root.next-clicked(); }
+                        }
+                    }
+
+                    // Right: Speed + Fullscreen
+                    HorizontalLayout {
+                        spacing: 6px;
+                        alignment: end;
+                        width: 190px;
+
+                        IconBtn {
+                            label: root.speed + "x";
+                            btn-width: 46px;
+                            font-sz: 12;
+                            y: (parent.height - self.height) / 2;
+                            clicked => { root.cycle-speed(); }
+                        }
+
+                        IconBtn {
+                            label: "⛶";
+                            y: (parent.height - self.height) / 2;
+                            clicked => { root.toggle-fullscreen(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

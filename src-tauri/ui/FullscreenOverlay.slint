@@ -1,0 +1,185 @@
+import { FluentTokens } from "tokens.slint";
+import { PlayerScrubber } from "components/PlayerScrubber.slint";
+
+export component FullscreenOverlay inherits Window {
+    title: "Nosved Fullscreen Controls";
+    no-frame: true;
+    always-on-top: true;
+    width: 560px;
+    height: 112px;
+    background: transparent;
+
+    in property <string> media-title: "";
+    in property <string> resolution-badge: "";
+    in property <string> hwdec-badge: "";
+    in property <float> position: 0.0;
+    in property <float> duration: 0.0;
+    in property <string> elapsed-text: "00:00";
+    in property <string> duration-text: "00:00";
+    in property <bool> paused: false;
+    in property <bool> muted: false;
+    in property <float> speed: 1.0;
+
+    callback toggle-pause();
+    callback seek-to(float);
+    callback prev-clicked();
+    callback next-clicked();
+    callback toggle-mute();
+    callback cycle-speed();
+    callback exit-fullscreen();
+    callback user-interacting(bool);
+
+    Rectangle {
+        width: parent.width;
+        height: parent.height;
+        border-radius: 14px;
+        background: #1c1c1ef2;
+        border-width: 1px;
+        border-color: #ffffff1f;
+
+        TouchArea {
+            moved => { root.user-interacting(true); }
+        }
+
+        VerticalLayout {
+            padding: 12px;
+            spacing: 8px;
+
+            // Title & Badges
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: space-between;
+
+                Text {
+                    text: root.media-title;
+                    font-size: 12px;
+                    font-weight: 600;
+                    color: #ffffff;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                }
+
+                if hwdec-badge != "" : Text {
+                    text: hwdec-badge;
+                    font-size: 10px;
+                    font-weight: 600;
+                    color: FluentTokens.accent;
+                    vertical-alignment: center;
+                }
+            }
+
+            // Transport Row
+            HorizontalLayout {
+                alignment: space-between;
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    Rectangle {
+                        width: 30px;
+                        height: 28px;
+                        border-radius: 6px;
+                        background: mute-t.has-hover ? #ffffff18 : transparent;
+                        Text {
+                            text: root.muted ? "🔇" : "🔊";
+                            color: #ffffff;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        mute-t := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.toggle-mute(); }
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    Rectangle {
+                        width: 30px;
+                        height: 28px;
+                        border-radius: 6px;
+                        background: prev-t.has-hover ? #ffffff18 : transparent;
+                        Text { text: "⏮"; color: #ffffff; horizontal-alignment: center; vertical-alignment: center; }
+                        prev-t := TouchArea { mouse-cursor: pointer; clicked => { root.prev-clicked(); } }
+                    }
+                    Rectangle {
+                        width: 44px;
+                        height: 32px;
+                        border-radius: 16px;
+                        background: FluentTokens.accent;
+                        Text {
+                            text: root.paused ? "▶" : "⏸";
+                            color: FluentTokens.text-on-accent;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        play-t := TouchArea { mouse-cursor: pointer; clicked => { root.toggle-pause(); } }
+                    }
+                    Rectangle {
+                        width: 30px;
+                        height: 28px;
+                        border-radius: 6px;
+                        background: next-t.has-hover ? #ffffff18 : transparent;
+                        Text { text: "⏭"; color: #ffffff; horizontal-alignment: center; vertical-alignment: center; }
+                        next-t := TouchArea { mouse-cursor: pointer; clicked => { root.next-clicked(); } }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    Rectangle {
+                        width: 42px;
+                        height: 28px;
+                        border-radius: 6px;
+                        background: spd-t.has-hover ? #ffffff18 : transparent;
+                        Text {
+                            text: root.speed + "x";
+                            font-size: 11px;
+                            color: #ffffff;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        spd-t := TouchArea { mouse-cursor: pointer; clicked => { root.cycle-speed(); } }
+                    }
+                    Rectangle {
+                        width: 30px;
+                        height: 28px;
+                        border-radius: 6px;
+                        background: fs-t.has-hover ? #ffffff18 : transparent;
+                        Text { text: "⛶"; color: #ffffff; horizontal-alignment: center; vertical-alignment: center; }
+                        fs-t := TouchArea { mouse-cursor: pointer; clicked => { root.exit-fullscreen(); } }
+                    }
+                }
+            }
+
+            // Scrubber Row
+            HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    text: root.elapsed-text;
+                    font-size: 11px;
+                    color: #b4bcc8;
+                    width: 46px;
+                    vertical-alignment: center;
+                }
+                PlayerScrubber {
+                    horizontal-stretch: 1;
+                    position: root.position;
+                    duration: root.duration;
+                    seek-to(pos) => { root.seek-to(pos); }
+                    scrub-state-changed(active) => { root.user-interacting(active); }
+                }
+                Text {
+                    text: root.duration-text;
+                    font-size: 11px;
+                    color: #b4bcc8;
+                    width: 46px;
+                    horizontal-alignment: right;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+}

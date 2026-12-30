@@ -1,11 +1,21 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use std::cell::RefCell;
+use std::path::Path;
+use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use nosved_player_desktop_lib::app::state::AppState;
-use nosved_player_desktop_lib::windows::TitleBarThemeMode;
+use nosved_player_desktop_lib::commands::dialogs::pick_files_with_hwnd;
+use nosved_player_desktop_lib::player::state::MediaPlaybackState;
+use nosved_player_desktop_lib::windows::{TitleBarThemeMode, WindowSurfaceBounds};
+use slint::{ComponentHandle, PhysicalPosition, Timer, TimerMode};
 
 slint::include_modules!();
+
+const SPEED_STEPS: [f64; 8] = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
 
 #[cfg(windows)]
 fn extract_win32_hwnd(window: &slint::Window) -> Option<isize> {
@@ -17,6 +27,21 @@ fn extract_win32_hwnd(window: &slint::Window) -> Option<isize> {
         }
     }
     None
+}
+
+fn format_time(seconds: f64) -> String {
+    if !seconds.is_finite() || seconds < 0.0 {
+        return "00:00".to_string();
+    }
+    let total = seconds.floor() as u64;
+    let hrs = total / 3600;
+    let mins = (total % 3600) / 60;
+    let secs = total % 60;
+    if hrs > 0 {
+        format!("{hrs}:{mins:02}:{secs:02}")
+    } else {
+        format!("{mins:02}:{secs:02}")
+    }
 }
 
 fn apply_saved_theme(ui: &MainWindow, state: &AppState) {
@@ -31,9 +56,7 @@ fn apply_saved_theme(ui: &MainWindow, state: &AppState) {
         .unwrap_or(false);
 
     let theme_mode = TitleBarThemeMode::parse(mode_str).unwrap_or(TitleBarThemeMode::Dark);
-    let _ = state
-        .windows()
-        .set_title_bar_theme(theme_mode, is_amoled);
+    let _ = state.windows().set_title_bar_theme(theme_mode, is_amoled);
 
     let resolved_dark = match theme_mode {
         TitleBarThemeMode::Light => false,
@@ -60,54 +83,426 @@ fn apply_saved_theme(ui: &MainWindow, state: &AppState) {
     }
 }
 
+fn load_and_play_file(ui: &MainWindow, state: &AppState, path: &str) {
+    if state.player().load_media(path).is_ok() {
+        let title = Path::new(path)
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or(path)
+            .to_string();
+        ui.set_media_title(title.into());
+        ui.set_active_nav(NavDestination::Player);
+        let _ = state.windows().set_video_visible(true);
+    }
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let state = Arc::new(AppState::new());
     state.initialize()?;
 
     let ui = MainWindow::new()?;
+    let overlay = FullscreenOverlay::new()?;
+    let main_hwnd = {
+        #[cfg(windows)]
+        {
+            extract_win32_hwnd(ui.window()).unwrap_or(0)
+        }
+        #[cfg(not(windows))]
+        {
+            0isize
+        }
+    };
 
-    #[cfg(windows)]
-    if let Some(hwnd) = extract_win32_hwnd(ui.window()) {
-        let _ = state.windows().set_parent_hwnd(hwnd);
+    if main_hwnd != 0 {
+        let _ = state.windows().set_parent_hwnd(main_hwnd);
+        if let Ok(child_hwnd) = state.windows().create_video_surface(main_hwnd) {
+            state.player().set_video_window_hwnd(Some(child_hwnd));
+        }
+        let state_mk = Arc::clone(&state);
+        nosved_player_desktop_lib::windows::media_keys::install(
+            main_hwnd,
+            Arc::new(move |action: &str| match action {
+                "play-pause" => {
+                    let _ = state_mk.player().toggle_pause();
+                }
+                "stop" => {
+                    let _ = state_mk.player().pause();
+                }
+                _ => {}
+            }),
+            true,
+        );
     }
 
+    let _ = state.player().initialize();
     apply_saved_theme(&ui, &state);
 
-    let roots_count = state
-        .database()
-        .get_library_folders()
-        .map(|r| r.len())
-        .unwrap_or(0);
     let playlists_count = state
         .database()
         .get_playlists()
         .map(|p| p.len() as i32)
         .unwrap_or(0);
     ui.set_playlist_count(playlists_count);
-    ui.set_status_banner(
-        format!(
-            "Core initialized · {} library root(s) · {} playlist(s)",
-            roots_count, playlists_count
-        )
-        .into(),
+
+    let prev_nav = Rc::new(RefCell::new(NavDestination::Home));
+    let last_bounds = Rc::new(RefCell::new(None::<WindowSurfaceBounds>));
+    let last_activity = Rc::new(RefCell::new(Instant::now()));
+    let overlay_interacting = Arc::new(AtomicBool::new(false));
+    let overlay_visible = Rc::new(RefCell::new(false));
+
+    // Playback status emitter -> Slint UI thread
+    let ui_weak_status = ui.as_weak();
+    let overlay_weak_status = overlay.as_weak();
+    let state_for_db = Arc::clone(&state);
+    let last_saved_pos_ms = Arc::new(AtomicI64::new(0));
+    state.player().set_emitters(
+        Some(Arc::new(move |status| {
+            let status_clone = status.clone();
+            if let Some(ref current_file) = status.current_file {
+                if !nosved_player_desktop_lib::app::paths::is_network_url(current_file) {
+                    if let Some(pos) = status.position {
+                        if pos > 1.0 {
+                            let now_ms = nosved_player_desktop_lib::db::current_epoch_millis();
+                            let prev_ms = last_saved_pos_ms.load(Ordering::Relaxed);
+                            let ended = matches!(status.media_state, MediaPlaybackState::Ended);
+                            if now_ms - prev_ms > 4000 || status.paused || ended {
+                                last_saved_pos_ms.store(now_ms, Ordering::Relaxed);
+                                let db = Arc::clone(&state_for_db);
+                                let file = current_file.clone();
+                                let dur = status.duration;
+                                std::thread::spawn(move || {
+                                    let _ = db.database().update_playback_position(&file, pos, dur);
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+
+            let ui_w = ui_weak_status.clone();
+            let ov_w = overlay_weak_status.clone();
+            let _ = slint::invoke_from_event_loop(move || {
+                let pos = status_clone.position.unwrap_or(0.0) as f32;
+                let dur = status_clone.duration.unwrap_or(0.0) as f32;
+                let elapsed = format_time(status_clone.position.unwrap_or(0.0));
+                let dur_str = format_time(status_clone.duration.unwrap_or(0.0));
+                let res = match (status_clone.video_width, status_clone.video_height) {
+                    (Some(w), Some(h)) if w > 0 && h > 0 => format!("{w}x{h}"),
+                    _ => String::new(),
+                };
+                let hwdec = status_clone
+                    .hwdec
+                    .clone()
+                    .unwrap_or_default()
+                    .to_uppercase();
+
+                if let Some(app) = ui_w.upgrade() {
+                    app.set_playback_position(pos);
+                    app.set_playback_duration(dur);
+                    app.set_elapsed_text(elapsed.clone().into());
+                    app.set_duration_text(dur_str.clone().into());
+                    app.set_playback_paused(status_clone.paused);
+                    app.set_playback_volume(status_clone.volume);
+                    app.set_playback_muted(status_clone.muted);
+                    app.set_playback_speed(status_clone.speed.unwrap_or(1.0) as f32);
+                    if !res.is_empty() {
+                        app.set_resolution_badge(res.clone().into());
+                    }
+                    app.set_hwdec_badge(hwdec.clone().into());
+                }
+                if let Some(ov) = ov_w.upgrade() {
+                    ov.set_position(pos);
+                    ov.set_duration(dur);
+                    ov.set_elapsed_text(elapsed.into());
+                    ov.set_duration_text(dur_str.into());
+                    ov.set_paused(status_clone.paused);
+                    ov.set_muted(status_clone.muted);
+                    ov.set_speed(status_clone.speed.unwrap_or(1.0) as f32);
+                    ov.set_hwdec_badge(hwdec.into());
+                }
+            });
+        })),
+        Some(Arc::new({
+            let ui_w = ui.as_weak();
+            move || {
+                let ui_w = ui_w.clone();
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(app) = ui_w.upgrade() {
+                        app.invoke_player_toggle_fullscreen();
+                    }
+                });
+            }
+        })),
     );
 
-    let ui_weak = ui.as_weak();
+    // Fullscreen user activity callback
+    let last_act_cb = Rc::downgrade(&last_activity);
+    let _ = last_act_cb;
+    let ov_weak_act = overlay.as_weak();
+    let ui_weak_act = ui.as_weak();
+    state.windows().set_user_active_emitter(Some(Arc::new(move || {
+        let ov_w = ov_weak_act.clone();
+        let ui_w = ui_weak_act.clone();
+        let _ = slint::invoke_from_event_loop(move || {
+            if let (Some(app), Some(ov)) = (ui_w.upgrade(), ov_w.upgrade()) {
+                if app.get_is_fullscreen() {
+                    let scale = app.window().scale_factor();
+                    let w = (app.window().size().width as f32 / scale) as i32;
+                    let h = (app.window().size().height as f32 / scale) as i32;
+                    let ov_w_px = ((560.0 * scale) as i32).max(1);
+                    let ov_h_px = ((112.0 * scale) as i32).max(1);
+                    let x = ((w as f32 * scale) as i32 - ov_w_px) / 2;
+                    let y = (h as f32 * scale) as i32 - ov_h_px - (24.0 * scale) as i32;
+                    ov.window().set_position(PhysicalPosition::new(x, y));
+                    let _ = ov.show();
+                }
+            }
+        });
+    })));
+
+    // Navigation & Video Surface Visibility
+    let state_nav = Arc::clone(&state);
+    let prev_nav_cb = Rc::clone(&prev_nav);
+    let ui_weak_nav = ui.as_weak();
     ui.on_navigate(move |dest| {
-        if let Some(app) = ui_weak.upgrade() {
-            let label = match dest {
-                NavDestination::Home => "Home",
-                NavDestination::Library => "Library",
-                NavDestination::Playlists => "Playlists",
-                NavDestination::Recent => "Recent",
-                NavDestination::Settings => "Settings",
-                NavDestination::Player => "Player",
-            };
-            app.set_status_banner(format!("Active workspace: {label}").into());
+        if dest != NavDestination::Player {
+            *prev_nav_cb.borrow_mut() = dest;
+            let _ = state_nav.windows().set_video_visible(false);
+        } else {
+            let _ = state_nav.windows().set_video_visible(true);
+        }
+        let _ = &ui_weak_nav;
+    });
+
+    // Open File Dialog
+    let state_open = Arc::clone(&state);
+    let ui_weak_open = ui.as_weak();
+    ui.on_open_file_clicked(move || {
+        let exts = vec![
+            "mp4".into(),
+            "mkv".into(),
+            "webm".into(),
+            "avi".into(),
+            "mov".into(),
+            "m4v".into(),
+            "ts".into(),
+            "flv".into(),
+        ];
+        if let Ok(files) = pick_files_with_hwnd(
+            main_hwnd,
+            Some("Open Video File".to_string()),
+            Some("Video Files".to_string()),
+            Some(exts),
+            Some(false),
+        ) {
+            if let Some(first) = files.first() {
+                if let Some(app) = ui_weak_open.upgrade() {
+                    load_and_play_file(&app, &state_open, first);
+                }
+            }
         }
     });
 
+    // Player Back
+    let ui_weak_back = ui.as_weak();
+    let state_back = Arc::clone(&state);
+    let prev_nav_back = Rc::clone(&prev_nav);
+    ui.on_player_back(move || {
+        let _ = state_back.windows().set_video_visible(false);
+        if let Some(app) = ui_weak_back.upgrade() {
+            app.set_active_nav(*prev_nav_back.borrow());
+        }
+    });
+
+    // Transport callbacks
+    let st = Arc::clone(&state);
+    ui.on_player_toggle_pause(move || {
+        let _ = st.player().toggle_pause();
+    });
+    let st = Arc::clone(&state);
+    overlay.on_toggle_pause(move || {
+        let _ = st.player().toggle_pause();
+    });
+
+    let st = Arc::clone(&state);
+    ui.on_player_seek_to(move |pos| {
+        let _ = st.player().seek(pos as f64);
+    });
+    let st = Arc::clone(&state);
+    overlay.on_seek_to(move |pos| {
+        let _ = st.player().seek(pos as f64);
+    });
+
+    let st = Arc::clone(&state);
+    let ui_w_rel = ui.as_weak();
+    ui.on_player_seek_relative(move |delta| {
+        if let Some(app) = ui_w_rel.upgrade() {
+            let target = (app.get_playback_position() + delta).max(0.0) as f64;
+            let _ = st.player().seek(target);
+        }
+    });
+
+    let st = Arc::clone(&state);
+    ui.on_player_toggle_mute(move || {
+        let _ = st.player().toggle_mute();
+    });
+    let st = Arc::clone(&state);
+    overlay.on_toggle_mute(move || {
+        let _ = st.player().toggle_mute();
+    });
+
+    let st = Arc::clone(&state);
+    ui.on_player_set_volume(move |vol| {
+        let _ = st.player().set_volume(f64::from(vol));
+    });
+
+    let st = Arc::clone(&state);
+    let ui_w_spd = ui.as_weak();
+    ui.on_player_cycle_speed(move || {
+        if let Some(app) = ui_w_spd.upgrade() {
+            let cur = app.get_playback_speed() as f64;
+            let next_idx = SPEED_STEPS
+                .iter()
+                .position(|&s| (s - cur).abs() < 0.05)
+                .map(|i| (i + 1) % SPEED_STEPS.len())
+                .unwrap_or(3);
+            let _ = st.player().set_speed(SPEED_STEPS[next_idx]);
+        }
+    });
+    let st = Arc::clone(&state);
+    let ui_w_spd2 = ui.as_weak();
+    overlay.on_cycle_speed(move || {
+        if let Some(app) = ui_w_spd2.upgrade() {
+            let cur = app.get_playback_speed() as f64;
+            let next_idx = SPEED_STEPS
+                .iter()
+                .position(|&s| (s - cur).abs() < 0.05)
+                .map(|i| (i + 1) % SPEED_STEPS.len())
+                .unwrap_or(3);
+            let _ = st.player().set_speed(SPEED_STEPS[next_idx]);
+        }
+    });
+
+    let ui_w_loop = ui.as_weak();
+    let st = Arc::clone(&state);
+    ui.on_player_toggle_loop(move || {
+        if let Some(app) = ui_w_loop.upgrade() {
+            let next = !app.get_playback_looping();
+            app.set_playback_looping(next);
+            let _ = st
+                .player()
+                .set_property_string("loop-file", if next { "inf" } else { "no" });
+        }
+    });
+
+    // Fullscreen toggle / exit
+    let ui_w_fs = ui.as_weak();
+    let ov_w_fs = overlay.as_weak();
+    let st_fs = Arc::clone(&state);
+    let last_act_fs = Rc::clone(&last_activity);
+    let ov_vis_fs = Rc::clone(&overlay_visible);
+    ui.on_player_toggle_fullscreen(move || {
+        if let Some(app) = ui_w_fs.upgrade() {
+            let next = !app.get_is_fullscreen();
+            app.set_is_fullscreen(next);
+            app.window().set_fullscreen(next);
+            let _ = st_fs.windows().set_fullscreen(next);
+            *last_act_fs.borrow_mut() = Instant::now();
+            if !next {
+                if let Some(ov) = ov_w_fs.upgrade() {
+                    let _ = ov.hide();
+                }
+                *ov_vis_fs.borrow_mut() = false;
+            }
+        }
+    });
+
+    let ui_w_ex = ui.as_weak();
+    let ov_w_ex = overlay.as_weak();
+    let st_ex = Arc::clone(&state);
+    let ov_vis_ex = Rc::clone(&overlay_visible);
+    ui.on_player_exit_fullscreen(move || {
+        if let Some(app) = ui_w_ex.upgrade() {
+            app.set_is_fullscreen(false);
+            app.window().set_fullscreen(false);
+            let _ = st_ex.windows().set_fullscreen(false);
+            if let Some(ov) = ov_w_ex.upgrade() {
+                let _ = ov.hide();
+            }
+            *ov_vis_ex.borrow_mut() = false;
+        }
+    });
+
+    let ui_w_ov_ex = ui.as_weak();
+    overlay.on_exit_fullscreen(move || {
+        if let Some(app) = ui_w_ov_ex.upgrade() {
+            app.invoke_player_exit_fullscreen();
+        }
+    });
+
+    let ov_int = Arc::clone(&overlay_interacting);
+    let last_act_ov = Rc::clone(&last_activity);
+    overlay.on_user_interacting(move |active| {
+        ov_int.store(active, Ordering::Relaxed);
+        *last_act_ov.borrow_mut() = Instant::now();
+    });
+
+    // Periodic 60ms timer to sync Win32 child video bounds when PlayerView is active
+    let sync_timer = Timer::default();
+    let ui_w_sync = ui.as_weak();
+    let st_sync = Arc::clone(&state);
+    let last_bounds_sync = Rc::clone(&last_bounds);
+    sync_timer.start(TimerMode::Repeated, Duration::from_millis(60), move || {
+        if let Some(app) = ui_w_sync.upgrade() {
+            if app.get_active_nav() != NavDestination::Player {
+                return;
+            }
+            let scale = app.window().scale_factor().max(1.0);
+            let bounds = if app.get_is_fullscreen() {
+                let sz = app.window().size();
+                WindowSurfaceBounds {
+                    x: 0,
+                    y: 0,
+                    width: sz.width.max(1),
+                    height: sz.height.max(1),
+                    visible: true,
+                }
+            } else {
+                WindowSurfaceBounds {
+                    x: (app.get_player_stage_x() * scale).round() as i32,
+                    y: (app.get_player_stage_y() * scale).round() as i32,
+                    width: (app.get_player_stage_w() * scale).round().max(1.0) as u32,
+                    height: (app.get_player_stage_h() * scale).round().max(1.0) as u32,
+                    visible: true,
+                }
+            };
+            let mut prev = last_bounds_sync.borrow_mut();
+            if prev.as_ref() != Some(&bounds) {
+                if st_sync.windows().set_video_bounds(bounds).is_ok() {
+                    *prev = Some(bounds);
+                }
+            }
+        }
+    });
+
+    // Open CLI file if passed at launch
+    for arg in std::env::args().skip(1) {
+        if arg.starts_with('-') {
+            continue;
+        }
+        if let Ok(valid) =
+            nosved_player_desktop_lib::app::paths::validate_local_path_syntax(&arg, "cliFile")
+        {
+            if valid.is_file() {
+                load_and_play_file(&ui, &state, &valid.to_string_lossy());
+                break;
+            }
+        }
+    }
+
     ui.run()?;
+    nosved_player_desktop_lib::windows::media_keys::uninstall();
+    let _ = overlay.hide();
     let _ = state.shutdown();
     Ok(())
 }

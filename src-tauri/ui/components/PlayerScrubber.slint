@@ -1,0 +1,77 @@
+import { FluentTokens } from "../tokens.slint";
+
+export component PlayerScrubber inherits Rectangle {
+    in property <float> position: 0.0;
+    in property <float> duration: 0.0;
+    in-out property <bool> is-scrubbing: false;
+
+    callback seek-to(float);
+    callback scrub-state-changed(bool);
+
+    height: 20px;
+    background: transparent;
+
+    property <float> progress: duration > 0.0 ? Math.clamp(position / duration, 0.0, 1.0) : 0.0;
+    property <bool> active-hover: touch.has-hover || is-scrubbing;
+
+    // Track background
+    Rectangle {
+        x: 0;
+        y: (parent.height - self.height) / 2;
+        width: parent.width;
+        height: active-hover ? 6px : 4px;
+        border-radius: self.height / 2;
+        background: #ffffff28;
+
+        animate height { duration: 120ms; easing: ease-out; }
+
+        // Filled progress
+        Rectangle {
+            x: 0;
+            y: 0;
+            width: parent.width * progress;
+            height: parent.height;
+            border-radius: parent.border-radius;
+            background: FluentTokens.accent;
+        }
+    }
+
+    // Thumb
+    Rectangle {
+        x: Math.clamp(parent.width * progress - self.width / 2, 0px, parent.width - self.width);
+        y: (parent.height - self.height) / 2;
+        width: active-hover ? 14px : 10px;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: #ffffff;
+        border-width: 2px;
+        border-color: FluentTokens.accent;
+
+        animate width { duration: 120ms; easing: ease-out; }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+
+        pointer-event(ev) => {
+            if (ev.button == PointerEventButton.left) {
+                if (ev.kind == PointerEventKind.down) {
+                    root.is-scrubbing = true;
+                    root.scrub-state-changed(true);
+                    if (root.duration > 0.0 && root.width > 0px) {
+                        root.seek-to(Math.clamp(self.mouse-x / root.width, 0.0, 1.0) * root.duration);
+                    }
+                } else if (ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel) {
+                    root.is-scrubbing = false;
+                    root.scrub-state-changed(false);
+                }
+            }
+        }
+
+        moved => {
+            if (root.is-scrubbing && root.duration > 0.0 && root.width > 0px) {
+                root.seek-to(Math.clamp(self.mouse-x / root.width, 0.0, 1.0) * root.duration);
+            }
+        }
+    }
+}

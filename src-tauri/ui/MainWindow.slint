@@ -1,7 +1,9 @@
 import { FluentTokens, NavDestination, ThemeKind } from "tokens.slint";
 import { Sidebar } from "components/Sidebar.slint";
+import { PlayerView } from "views/PlayerView.slint";
+import { FullscreenOverlay } from "FullscreenOverlay.slint";
 
-export { FluentTokens, NavDestination, ThemeKind }
+export { FluentTokens, NavDestination, ThemeKind, FullscreenOverlay }
 
 export component MainWindow inherits Window {
     title: "Nosved Player Desktop";
@@ -13,9 +15,31 @@ export component MainWindow inherits Window {
 
     in-out property <NavDestination> active-nav: NavDestination.home;
     in-out property <bool> sidebar-collapsed: false;
+    in-out property <bool> is-fullscreen: false;
     in property <int> video-count: 0;
     in property <int> playlist-count: 0;
     in property <string> status-banner: "Native Slint UI ready";
+
+    // Player properties
+    in-out property <string> media-title: "No media loaded";
+    in-out property <string> resolution-badge: "";
+    in-out property <string> fps-badge: "";
+    in-out property <string> hwdec-badge: "";
+    in-out property <float> playback-position: 0.0;
+    in-out property <float> playback-duration: 0.0;
+    in-out property <string> elapsed-text: "00:00";
+    in-out property <string> duration-text: "00:00";
+    in-out property <bool> playback-paused: false;
+    in-out property <int> playback-volume: 100;
+    in-out property <bool> playback-muted: false;
+    in-out property <float> playback-speed: 1.0;
+    in-out property <bool> playback-looping: false;
+
+    // Video stage bounds in logical pixels for Win32 child HWND sync
+    out property <length> player-stage-x: pv.stage-x;
+    out property <length> player-stage-y: pv.stage-y;
+    out property <length> player-stage-w: pv.stage-width;
+    out property <length> player-stage-h: pv.stage-height;
 
     callback navigate(NavDestination);
     callback open-file-clicked();
@@ -23,17 +47,82 @@ export component MainWindow inherits Window {
     callback search-clicked();
     callback toggle-sidebar();
 
+    // Player callbacks
+    callback player-back();
+    callback player-toggle-pause();
+    callback player-seek-to(float);
+    callback player-seek-relative(float);
+    callback player-prev();
+    callback player-next();
+    callback player-toggle-mute();
+    callback player-set-volume(int);
+    callback player-cycle-speed();
+    callback player-toggle-loop();
+    callback player-toggle-fullscreen();
+    callback player-exit-fullscreen();
+
     property <bool> is-compact: root.width < 640px;
+
+    key-handler := FocusScope {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+
+        key-pressed(event) => {
+            if (event.modifiers.control && (event.text == "b" || event.text == "B")) {
+                root.sidebar-collapsed = !root.sidebar-collapsed;
+                root.toggle-sidebar();
+                return accept;
+            }
+            if (event.text == Key.Escape && root.is-fullscreen) {
+                root.player-exit-fullscreen();
+                return accept;
+            }
+            if (event.text == Key.F11) {
+                root.player-toggle-fullscreen();
+                return accept;
+            }
+            if (root.active-nav == NavDestination.player) {
+                if (event.text == " ") {
+                    root.player-toggle-pause();
+                    return accept;
+                }
+                if (event.text == Key.LeftArrow) {
+                    root.player-seek-relative(-5.0);
+                    return accept;
+                }
+                if (event.text == Key.RightArrow) {
+                    root.player-seek-relative(5.0);
+                    return accept;
+                }
+                if (event.text == "m" || event.text == "M") {
+                    root.player-toggle-mute();
+                    return accept;
+                }
+                if (event.text == "f" || event.text == "F") {
+                    root.player-toggle-fullscreen();
+                    return accept;
+                }
+                if (event.text == Key.Backspace && !root.is-fullscreen) {
+                    root.player-back();
+                    return accept;
+                }
+            }
+            return reject;
+        }
+    }
 
     VerticalLayout {
         x: 0;
         y: 0;
         width: root.width;
         height: root.height;
+
         HorizontalLayout {
             vertical-stretch: 1;
 
-            if !is-compact : Sidebar {
+            if !is-compact && !is-fullscreen : Sidebar {
                 active-nav <=> root.active-nav;
                 collapsed <=> root.sidebar-collapsed;
                 video-count: root.video-count;
@@ -53,9 +142,44 @@ export component MainWindow inherits Window {
             // Primary Workspace Area
             Rectangle {
                 horizontal-stretch: 1;
-                background: FluentTokens.bg-window;
+                background: active-nav == NavDestination.player ? #000000 : FluentTokens.bg-window;
 
-                VerticalLayout {
+                pv := PlayerView {
+                    visible: active-nav == NavDestination.player;
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    media-title: root.media-title;
+                    resolution-badge: root.resolution-badge;
+                    fps-badge: root.fps-badge;
+                    hwdec-badge: root.hwdec-badge;
+                    position: root.playback-position;
+                    duration: root.playback-duration;
+                    elapsed-text: root.elapsed-text;
+                    duration-text: root.duration-text;
+                    paused: root.playback-paused;
+                    volume: root.playback-volume;
+                    muted: root.playback-muted;
+                    speed: root.playback-speed;
+                    looping: root.playback-looping;
+                    is-fullscreen: root.is-fullscreen;
+
+                    back-clicked => { root.player-back(); }
+                    toggle-pause => { root.player-toggle-pause(); }
+                    seek-to(pos) => { root.player-seek-to(pos); }
+                    seek-relative(delta) => { root.player-seek-relative(delta); }
+                    prev-clicked => { root.player-prev(); }
+                    next-clicked => { root.player-next(); }
+                    toggle-mute => { root.player-toggle-mute(); }
+                    set-volume(v) => { root.player-set-volume(v); }
+                    cycle-speed => { root.player-cycle-speed(); }
+                    toggle-loop => { root.player-toggle-loop(); }
+                    toggle-fullscreen => { root.player-toggle-fullscreen(); }
+                    open-file-clicked => { root.open-file-clicked(); }
+                }
+
+                if active-nav != NavDestination.player : VerticalLayout {
                     padding: is-compact ? 16px : 28px;
                     spacing: 16px;
 
@@ -68,8 +192,7 @@ export component MainWindow inherits Window {
                                 : active-nav == NavDestination.library ? "Media Library"
                                 : active-nav == NavDestination.playlists ? "Playlists"
                                 : active-nav == NavDestination.recent ? "Recently Played"
-                                : active-nav == NavDestination.settings ? "Settings"
-                                : "Player";
+                                : "Settings";
                             font-size: 22px;
                             font-weight: 600;
                             color: FluentTokens.text-primary;
@@ -134,7 +257,7 @@ export component MainWindow inherits Window {
         }
 
         // Compact Bottom Navigation Bar (< 640px)
-        if is-compact : Rectangle {
+        if is-compact && !is-fullscreen : Rectangle {
             height: 56px;
             background: FluentTokens.bg-sidebar;
 
