@@ -533,6 +533,140 @@ fn refresh_recent_ui(ui: &MainWindow, state: &AppState) {
     }
 }
 
+fn refresh_shortcuts_ui(
+    ui: &MainWindow,
+    reg: &nosved_player_desktop_lib::ui_bridge::shortcuts::ShortcutRegistry,
+) {
+    use nosved_player_desktop_lib::ui_bridge::shortcuts::SHORTCUT_ACTIONS;
+    let q = ui.get_settings_shortcuts_filter().trim().to_lowercase();
+    let items: Vec<ShortcutItemData> = SHORTCUT_ACTIONS
+        .iter()
+        .filter(|def| {
+            if q.is_empty() {
+                return true;
+            }
+            let combo = reg.get(def.id).to_lowercase();
+            def.label.to_lowercase().contains(&q)
+                || def.category.to_lowercase().contains(&q)
+                || combo.contains(&q)
+        })
+        .map(|def| {
+            let combo = reg.get(def.id);
+            ShortcutItemData {
+                id: def.id.into(),
+                label: def.label.into(),
+                category: def.category.into(),
+                combo: combo.into(),
+                default_combo: def.default_combo.into(),
+                scope: def.scope.as_str().into(),
+                is_custom: combo != def.default_combo,
+            }
+        })
+        .collect();
+    ui.set_settings_shortcuts(ModelRc::new(VecModel::from(items)));
+    ui.set_settings_shortcuts_custom_count(reg.custom_count() as i32);
+}
+
+fn apply_saved_all_settings(
+    ui: &MainWindow,
+    state: &AppState,
+    reg: &mut nosved_player_desktop_lib::ui_bridge::shortcuts::ShortcutRegistry,
+) {
+    let settings = state.database().get_all_settings().unwrap_or_default();
+    let get_bool = |k: &str, default: bool| -> bool {
+        settings
+            .get(k)
+            .map(|v| v == "true")
+            .unwrap_or(default)
+    };
+    let get_i32 = |k: &str, default: i32| -> i32 {
+        settings
+            .get(k)
+            .and_then(|v| v.parse::<i32>().ok())
+            .unwrap_or(default)
+    };
+    let get_str = |k: &str, default: &str| -> String {
+        settings
+            .get(k)
+            .cloned()
+            .unwrap_or_else(|| default.to_string())
+    };
+
+    ui.set_settings_sidebar_width(get_i32("settingsSidebarWidth", 210).clamp(160, 280) as f32);
+    ui.set_settings_dynamic_color(get_bool("dynamicColor", false));
+    ui.set_settings_show_thumbnails(get_bool("showThumbnails", true));
+    ui.set_settings_thumbnail_mode(get_str("thumbnailMode", "smart").into());
+    ui.set_settings_thumbnail_frame_pos(get_i32("thumbnailFramePosition", 5).clamp(0, 100));
+    ui.set_settings_high_contrast(get_bool("highContrast", false));
+    ui.set_settings_compact_ui(get_bool("compactUi", false));
+    let reduced = get_bool("reducedMotion", false);
+    ui.set_settings_reduced_motion(reduced);
+    ui.global::<FluentTokens>().set_reduced_motion(reduced);
+    ui.set_settings_auto_play_next(get_bool("autoPlayNext", true));
+    ui.set_settings_resume_prompt(get_bool("resumePlaybackPrompt", true));
+    ui.set_settings_remember_last_page(get_bool("rememberLastPage", false));
+    ui.set_show_hover_island(get_bool("showHoverIsland", true));
+    ui.set_settings_remember_volume(get_bool("rememberVolume", true));
+    ui.set_settings_seek_step(get_i32("seekStepSeconds", 10).clamp(1, 120));
+    ui.set_settings_hide_controls_ms(get_i32("hideControlsTimeoutMs", 5000).clamp(1000, 30000));
+    ui.set_settings_hwdec(get_str("hardwareDecoding", "d3d11va-copy,auto-copy").into());
+    ui.set_settings_vo(get_str("videoOutput", "gpu").into());
+    ui.set_settings_audio_norm(get_bool("audioNormalization", false));
+    ui.set_settings_deinterlace(get_bool("deinterlace", false));
+    ui.set_settings_custom_mpv(get_str("customMpvOptions", "").into());
+    ui.set_settings_subtitles_enabled(get_bool("subtitlesEnabled", true));
+    ui.set_settings_sub_font_size(get_i32("subtitleFontSize", 42).clamp(24, 64));
+    ui.set_settings_sub_color(get_str("subtitleColor", "#FFFFFF").into());
+    ui.set_settings_prefer_audio_lang(get_str("preferAudioLanguage", "eng").into());
+    ui.set_settings_system_summary(
+        format!(
+            "OS: {} ({}) · UI: Pure Rust + Slint · Engine: libmpv + SQLite",
+            std::env::consts::OS,
+            std::env::consts::ARCH
+        )
+        .into(),
+    );
+
+    *reg = nosved_player_desktop_lib::ui_bridge::shortcuts::ShortcutRegistry::load_from_json(
+        settings.get("shortcuts").map(|s| s.as_str()),
+    );
+    refresh_shortcuts_ui(ui, reg);
+}
+
+fn populate_diagnostics_ui(ui: &MainWindow, state: &AppState) {
+    let mut rows = Vec::new();
+    let status = state.player().get_status();
+    rows.push(InfoRowData {
+        label: "Runtime Architecture".into(),
+        value: "Pure Rust + Slint Native (Zero WebView2)".into(),
+    });
+    rows.push(InfoRowData {
+        label: "libmpv Lifecycle".into(),
+        value: format!("{:?}", status.state).into(),
+    });
+    if let Some(ver) = status.api_version {
+        rows.push(InfoRowData {
+            label: "libmpv API Version".into(),
+            value: format!("{}.{}", ver.major, ver.minor).into(),
+        });
+    }
+    if let Ok(surf) = state.windows().video_surface_status() {
+        rows.push(InfoRowData {
+            label: "Win32 Video HWND".into(),
+            value: format!(
+                "valid={} visible={} {}x{}",
+                surf.valid, surf.visible, surf.width, surf.height
+            )
+            .into(),
+        });
+    }
+    rows.push(InfoRowData {
+        label: "Diagnostic Log Entries".into(),
+        value: state.diagnostics().entry_count().to_string().into(),
+    });
+    ui.set_settings_diagnostics_rows(ModelRc::new(VecModel::from(rows)));
+}
+
 fn apply_saved_library_display_settings(ui: &MainWindow, state: &AppState) {
     let settings = state.database().get_all_settings().unwrap_or_default();
     let mode = match settings.get("libraryViewMode").map(|s| s.as_str()) {
@@ -1086,9 +1220,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     ensure_native_window_attached(&ui, &state);
 
     // libmpv initializes lazily on first load_media / load_network_stream call.
+    let shortcut_reg = Rc::new(RefCell::new(
+        nosved_player_desktop_lib::ui_bridge::shortcuts::ShortcutRegistry::default(),
+    ));
     apply_saved_theme(&ui, &state);
     apply_saved_sidebar_layout(&ui, &state);
     apply_saved_library_display_settings(&ui, &state);
+    {
+        let mut reg = shortcut_reg.borrow_mut();
+        apply_saved_all_settings(&ui, &state, &mut reg);
+    }
     {
         let dp_status =
             nosved_player_desktop_lib::windows::file_association::get_default_player_status();
@@ -2812,6 +2953,342 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 };
                 app.set_settings_default_player_status(msg.into());
             }
+        }
+    });
+
+    // Central Shortcut Dispatch
+    let ui_w_sc = ui.as_weak();
+    let st_sc = Arc::clone(&state);
+    let reg_sc = Rc::clone(&shortcut_reg);
+    ui.on_dispatch_shortcut(move |combo| {
+        let Some(app) = ui_w_sc.upgrade() else {
+            return;
+        };
+        let in_player = app.get_active_nav() == NavDestination::Player;
+        let action_opt = reg_sc
+            .borrow()
+            .match_action(combo.as_str(), in_player)
+            .map(|s| s.to_string());
+        let Some(action) = action_opt else {
+            return;
+        };
+        let step = app.get_settings_seek_step().max(1) as f32;
+        match action.as_str() {
+            "playPause" | "playPauseAlt" => app.invoke_player_toggle_pause(),
+            "mute" => app.invoke_player_toggle_mute(),
+            "nextTrack" => app.invoke_player_next(),
+            "prevTrack" => app.invoke_player_prev(),
+            "openFile" => app.invoke_open_file_clicked(),
+            "seekForward" => app.invoke_player_seek_relative(step),
+            "seekBackward" => app.invoke_player_seek_relative(-step),
+            "seekForwardLong" => app.invoke_player_seek_relative(10.0),
+            "seekBackwardLong" => app.invoke_player_seek_relative(-10.0),
+            "volumeUp" => {
+                let next = (app.get_playback_volume() + 5).clamp(0, 100);
+                app.invoke_player_set_volume(next);
+            }
+            "volumeDown" => {
+                let next = (app.get_playback_volume() - 5).clamp(0, 100);
+                app.invoke_player_set_volume(next);
+            }
+            "audioTracks" | "subtitleTracks" => app.invoke_open_audio_sub_modal(),
+            "playerFullscreen" | "appFullscreen" => app.invoke_player_toggle_fullscreen(),
+            "toggleSidebar" => {
+                if app.get_is_medium() {
+                    let next = !app.get_is_drawer_open();
+                    app.set_is_drawer_open(next);
+                    app.invoke_modal_visibility_changed();
+                } else {
+                    app.set_sidebar_collapsed(!app.get_sidebar_collapsed());
+                    app.invoke_toggle_sidebar();
+                }
+            }
+            "navigateBack" => app.invoke_go_back(),
+            "navigateForward" => app.invoke_go_forward(),
+            "globalSearch" => {
+                let next = !app.get_show_search();
+                app.set_show_search(next);
+                if next {
+                    app.invoke_search_query_changed("".into());
+                }
+                app.invoke_modal_visibility_changed();
+            }
+            "openUrl" => {
+                app.set_open_url_error("".into());
+                app.set_show_open_url(true);
+                app.invoke_modal_visibility_changed();
+            }
+            "mediaInfo" | "mediaInfoAlt" => app.invoke_open_media_info_modal(),
+            _ => {
+                let _ = &st_sc;
+            }
+        }
+    });
+
+    // Extended Settings Callbacks
+    let ui_w_tab = ui.as_weak();
+    let st_tab = Arc::clone(&state);
+    ui.on_settings_tab_changed(move |tab| {
+        if tab == 7 {
+            if let Some(app) = ui_w_tab.upgrade() {
+                populate_diagnostics_ui(&app, &st_tab);
+            }
+        }
+    });
+
+    let ui_w_diag = ui.as_weak();
+    let st_diag = Arc::clone(&state);
+    ui.on_refresh_diagnostics(move || {
+        if let Some(app) = ui_w_diag.upgrade() {
+            populate_diagnostics_ui(&app, &st_diag);
+        }
+    });
+
+    let st_ssw = Arc::clone(&state);
+    ui.on_commit_settings_sidebar_width(move |w| {
+        let clamped = (w.round() as i32).clamp(160, 280);
+        let _ = st_ssw
+            .database()
+            .set_setting("settingsSidebarWidth", &clamped.to_string());
+    });
+
+    let ui_w_dyn = ui.as_weak();
+    let st_dyn = Arc::clone(&state);
+    ui.on_settings_dynamic_color_changed(move |enabled| {
+        let _ = st_dyn
+            .database()
+            .set_setting("dynamicColor", if enabled { "true" } else { "false" });
+        if let Some(app) = ui_w_dyn.upgrade() {
+            apply_saved_theme(&app, &st_dyn);
+        }
+    });
+
+    let ui_w_sb2 = ui.as_weak();
+    let st_sb2 = Arc::clone(&state);
+    ui.on_settings_bool_changed(move |key, val| {
+        let _ = st_sb2
+            .database()
+            .set_setting(key.as_str(), if val { "true" } else { "false" });
+        if let Some(app) = ui_w_sb2.upgrade() {
+            match key.as_str() {
+                "reducedMotion" => app.global::<FluentTokens>().set_reduced_motion(val),
+                "showHoverIsland" => app.set_show_hover_island(val),
+                "deinterlace" => {
+                    let _ = st_sb2
+                        .player()
+                        .set_property_string("deinterlace", if val { "yes" } else { "no" });
+                }
+                _ => {}
+            }
+        }
+    });
+
+    let st_ss2 = Arc::clone(&state);
+    ui.on_settings_string_changed(move |key, val| {
+        let _ = st_ss2.database().set_setting(key.as_str(), val.as_str());
+        match key.as_str() {
+            "subtitleColor" => {
+                let _ = st_ss2.player().set_property_string("sub-color", val.as_str());
+            }
+            "preferAudioLanguage" => {
+                let _ = st_ss2.player().set_property_string("alang", val.as_str());
+            }
+            "hardwareDecoding" => {
+                let _ = st_ss2.player().set_property_string("hwdec", val.as_str());
+            }
+            _ => {}
+        }
+    });
+
+    let st_si2 = Arc::clone(&state);
+    ui.on_settings_int_changed(move |key, val| {
+        let _ = st_si2
+            .database()
+            .set_setting(key.as_str(), &val.to_string());
+        if key.as_str() == "subtitleFontSize" {
+            let _ = st_si2
+                .player()
+                .set_property_string("sub-font-size", &val.to_string());
+        }
+    });
+
+    let ui_w_yt = ui.as_weak();
+    ui.on_settings_check_ytdlp(move || {
+        let out = std::process::Command::new("yt-dlp").arg("--version").output();
+        if let Some(app) = ui_w_yt.upgrade() {
+            let msg = match out {
+                Ok(o) if o.status.success() => format!(
+                    "yt-dlp ready (v{})",
+                    String::from_utf8_lossy(&o.stdout).trim()
+                ),
+                _ => "yt-dlp not found on PATH".to_string(),
+            };
+            app.set_settings_ytdlp_status(msg.into());
+        }
+    });
+
+    // Shortcuts Remapper Callbacks
+    let ui_w_sfq = ui.as_weak();
+    let reg_sfq = Rc::clone(&shortcut_reg);
+    ui.on_shortcuts_filter_changed(move |_q| {
+        if let Some(app) = ui_w_sfq.upgrade() {
+            refresh_shortcuts_ui(&app, &reg_sfq.borrow());
+        }
+    });
+
+    let ui_w_rec = ui.as_weak();
+    let st_rec = Arc::clone(&state);
+    let reg_rec = Rc::clone(&shortcut_reg);
+    ui.on_record_shortcut_combo(move |action_id, raw_combo| {
+        let Some(app) = ui_w_rec.upgrade() else {
+            return;
+        };
+        let norm = nosved_player_desktop_lib::ui_bridge::shortcuts::normalize_combo(
+            raw_combo.as_str(),
+        );
+        if norm.is_empty() {
+            return;
+        }
+        let mut reg = reg_rec.borrow_mut();
+        if let Some((other_id, other_label)) = reg.find_conflict(action_id.as_str(), &norm) {
+            app.set_settings_conflict_action_id(action_id);
+            app.set_settings_conflict_other_id(other_id.into());
+            app.set_settings_conflict_other_label(other_label.into());
+            app.set_settings_conflict_combo(norm.into());
+        } else {
+            reg.set_binding(action_id.as_str(), &norm);
+            let _ = st_rec.database().set_setting("shortcuts", &reg.to_json());
+            refresh_shortcuts_ui(&app, &reg);
+        }
+    });
+
+    let ui_w_clr = ui.as_weak();
+    let st_clr = Arc::clone(&state);
+    let reg_clr = Rc::clone(&shortcut_reg);
+    ui.on_clear_shortcut(move |action_id| {
+        let mut reg = reg_clr.borrow_mut();
+        reg.set_binding(action_id.as_str(), "");
+        let _ = st_clr.database().set_setting("shortcuts", &reg.to_json());
+        if let Some(app) = ui_w_clr.upgrade() {
+            refresh_shortcuts_ui(&app, &reg);
+        }
+    });
+
+    let ui_w_rst = ui.as_weak();
+    let st_rst = Arc::clone(&state);
+    let reg_rst = Rc::clone(&shortcut_reg);
+    ui.on_reset_shortcut(move |action_id| {
+        let mut reg = reg_rst.borrow_mut();
+        reg.reset_action(action_id.as_str());
+        let _ = st_rst.database().set_setting("shortcuts", &reg.to_json());
+        if let Some(app) = ui_w_rst.upgrade() {
+            refresh_shortcuts_ui(&app, &reg);
+        }
+    });
+
+    let ui_w_rep = ui.as_weak();
+    let st_rep = Arc::clone(&state);
+    let reg_rep = Rc::clone(&shortcut_reg);
+    ui.on_resolve_shortcut_conflict_replace(move |action_id, other_id, combo| {
+        let mut reg = reg_rep.borrow_mut();
+        reg.replace_binding(action_id.as_str(), other_id.as_str(), combo.as_str());
+        let _ = st_rep.database().set_setting("shortcuts", &reg.to_json());
+        if let Some(app) = ui_w_rep.upgrade() {
+            refresh_shortcuts_ui(&app, &reg);
+        }
+    });
+
+    let ui_w_swp = ui.as_weak();
+    let st_swp = Arc::clone(&state);
+    let reg_swp = Rc::clone(&shortcut_reg);
+    ui.on_resolve_shortcut_conflict_swap(move |action_id, other_id| {
+        let mut reg = reg_swp.borrow_mut();
+        reg.swap_binding(action_id.as_str(), other_id.as_str());
+        let _ = st_swp.database().set_setting("shortcuts", &reg.to_json());
+        if let Some(app) = ui_w_swp.upgrade() {
+            refresh_shortcuts_ui(&app, &reg);
+        }
+    });
+
+    let ui_w_rsa = ui.as_weak();
+    let st_rsa = Arc::clone(&state);
+    let reg_rsa = Rc::clone(&shortcut_reg);
+    ui.on_reset_all_shortcuts(move || {
+        let mut reg = reg_rsa.borrow_mut();
+        reg.reset_all();
+        let _ = st_rsa.database().set_setting("shortcuts", &reg.to_json());
+        if let Some(app) = ui_w_rsa.upgrade() {
+            refresh_shortcuts_ui(&app, &reg);
+        }
+    });
+
+    // Backup & Factory Reset
+    let ui_w_exp = ui.as_weak();
+    let st_exp = Arc::clone(&state);
+    ui.on_export_settings(move || {
+        if let Ok(json) = st_exp.database().export_settings_json("0.1.2") {
+            let path = std::env::temp_dir().join("nosved-settings-backup.json");
+            let msg = if std::fs::write(&path, json).is_ok() {
+                format!("Exported settings to {}", path.display())
+            } else {
+                "Failed to write backup file.".to_string()
+            };
+            if let Some(app) = ui_w_exp.upgrade() {
+                app.set_settings_backup_status(msg.into());
+            }
+        }
+    });
+
+    let ui_w_imp = ui.as_weak();
+    let st_imp = Arc::clone(&state);
+    let reg_imp = Rc::clone(&shortcut_reg);
+    ui.on_import_settings(move || {
+        let owner_hwnd = ui_w_imp
+            .upgrade()
+            .and_then(|app| extract_win32_hwnd(app.window()))
+            .unwrap_or(0);
+        if let Ok(files) = pick_files_with_hwnd(
+            owner_hwnd,
+            Some("Import Settings Backup".into()),
+            Some("JSON Files".into()),
+            Some(vec!["json".into()]),
+            Some(false),
+        ) {
+            if let Some(first) = files.first() {
+                if let Ok(raw) = std::fs::read_to_string(first) {
+                    if st_imp.database().import_settings_json(&raw).is_ok() {
+                        if let Some(app) = ui_w_imp.upgrade() {
+                            apply_saved_theme(&app, &st_imp);
+                            apply_saved_sidebar_layout(&app, &st_imp);
+                            apply_saved_library_display_settings(&app, &st_imp);
+                            apply_saved_all_settings(&app, &st_imp, &mut reg_imp.borrow_mut());
+                            app.set_settings_backup_status("Settings imported cleanly.".into());
+                        }
+                    }
+                }
+            }
+        }
+    });
+
+    let ui_w_def = ui.as_weak();
+    let st_def = Arc::clone(&state);
+    let reg_def = Rc::clone(&shortcut_reg);
+    ui.on_restore_defaults(move || {
+        if st_def.database().reset_settings().is_ok() {
+            if let Some(app) = ui_w_def.upgrade() {
+                apply_saved_theme(&app, &st_def);
+                apply_saved_sidebar_layout(&app, &st_def);
+                apply_saved_library_display_settings(&app, &st_def);
+                apply_saved_all_settings(&app, &st_def, &mut reg_def.borrow_mut());
+                app.set_settings_backup_status("Restored factory default settings.".into());
+            }
+        }
+    });
+
+    let ui_w_csi = ui.as_weak();
+    ui.on_copy_system_info(move || {
+        if let Some(app) = ui_w_csi.upgrade() {
+            app.set_status_banner("System info summary ready.".into());
         }
     });
 

@@ -1,0 +1,303 @@
+import { FluentTokens, LibraryViewMode } from "../../tokens.slint";
+import { M3Switch } from "../../components/M3Switch.slint";
+import { SettingsSectionCard, SettingsDivider, SettingsPill, SettingsSlider } from "SettingsPrimitives.slint";
+
+export component AppearanceSettingsPanel inherits VerticalLayout {
+    in-out property <string> theme-mode: "dark";
+    in-out property <bool> amoled-mode: false;
+    in-out property <bool> dynamic-color: false;
+    in-out property <string> accent-preset: "default";
+    in-out property <bool> show-thumbnails: true;
+    in-out property <string> thumbnail-mode: "smart";
+    in-out property <int> thumbnail-frame-pos: 5;
+    in-out property <bool> high-contrast: false;
+    in-out property <bool> compact-ui: false;
+    in-out property <bool> reduced-motion: false;
+    in-out property <LibraryViewMode> default-library-mode: LibraryViewMode.all_videos;
+    in-out property <bool> default-library-is-grid: true;
+
+    callback theme-changed(string, bool);
+    callback dynamic-color-changed(bool);
+    callback accent-changed(string);
+    callback setting-bool-changed(string, bool);
+    callback setting-string-changed(string, string);
+    callback setting-int-changed(string, int);
+    callback default-library-mode-changed(LibraryViewMode);
+    callback default-library-layout-changed(bool);
+    callback clear-thumbnails();
+
+    spacing: 14px;
+    alignment: start;
+
+    SettingsSectionCard {
+        title: "Theme & Surface";
+
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            for mode in [
+                { id: "system", label: "System" },
+                { id: "dark", label: "Dark" },
+                { id: "light", label: "Light" },
+            ] : SettingsPill {
+                label: mode.label;
+                active: root.theme-mode == mode.id;
+                clicked => {
+                    root.theme-mode = mode.id;
+                    root.theme-changed(root.theme-mode, root.amoled-mode);
+                }
+            }
+        }
+
+        SettingsDivider {}
+
+        HorizontalLayout {
+            alignment: space-between;
+            VerticalLayout {
+                spacing: 2px;
+                Text { text: "Pure AMOLED Black"; font-size: 13px; font-weight: 600; color: FluentTokens.text-primary; }
+                Text { text: "Use #000000 backgrounds when Dark theme is active"; font-size: 11px; color: FluentTokens.text-secondary; }
+            }
+            M3Switch {
+                checked: root.amoled-mode;
+                toggled(v) => {
+                    root.amoled-mode = v;
+                    root.theme-changed(root.theme-mode, root.amoled-mode);
+                }
+            }
+        }
+
+        SettingsDivider {}
+
+        HorizontalLayout {
+            alignment: space-between;
+            VerticalLayout {
+                spacing: 2px;
+                Text { text: "Dynamic System Accent"; font-size: 13px; font-weight: 600; color: FluentTokens.text-primary; }
+                Text { text: "Follow Windows system accent color when available"; font-size: 11px; color: FluentTokens.text-secondary; }
+            }
+            M3Switch {
+                checked: root.dynamic-color;
+                toggled(v) => {
+                    root.dynamic-color = v;
+                    root.dynamic-color-changed(v);
+                }
+            }
+        }
+
+        SettingsDivider {}
+
+        Text { text: "Accent Palette"; font-size: 13px; font-weight: 600; color: FluentTokens.text-primary; }
+
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            for pal in [
+                { id: "default", label: "Fluent" },
+                { id: "seal", label: "Seal" },
+                { id: "amoled", label: "AMOLED" },
+                { id: "nord", label: "Nord" },
+                { id: "catppuccin", label: "Mocha" },
+                { id: "sunset", label: "Sunset" },
+            ] : SettingsPill {
+                label: pal.label;
+                active: root.accent-preset == pal.id;
+                clicked => {
+                    root.accent-preset = pal.id;
+                    root.dynamic-color = false;
+                    root.accent-changed(pal.id);
+                }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            for pal in [
+                { id: "ocean", label: "Ocean" },
+                { id: "cinematic", label: "Cinematic" },
+                { id: "blue", label: "Blue" },
+                { id: "emerald", label: "Emerald" },
+                { id: "rose", label: "Rose" },
+                { id: "midnight", label: "Midnight" },
+            ] : SettingsPill {
+                label: pal.label;
+                active: root.accent-preset == pal.id;
+                clicked => {
+                    root.accent-preset = pal.id;
+                    root.dynamic-color = false;
+                    root.accent-changed(pal.id);
+                }
+            }
+        }
+    }
+
+    SettingsSectionCard {
+        title: "Library & Thumbnails";
+
+        HorizontalLayout {
+            alignment: space-between;
+            VerticalLayout {
+                spacing: 2px;
+                Text { text: "Show Video Thumbnails"; font-size: 13px; font-weight: 600; color: FluentTokens.text-primary; }
+                Text { text: "Display decoded frame previews in Library and Home"; font-size: 11px; color: FluentTokens.text-secondary; }
+            }
+            M3Switch {
+                checked: root.show-thumbnails;
+                toggled(v) => {
+                    root.show-thumbnails = v;
+                    root.setting-bool-changed("showThumbnails", v);
+                }
+            }
+        }
+
+        SettingsDivider {}
+
+        Text { text: "Thumbnail Strategy"; font-size: 13px; font-weight: 600; color: FluentTokens.text-primary; }
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            SettingsPill {
+                label: "Smart (Embedded + 5%)";
+                active: root.thumbnail-mode == "smart";
+                clicked => {
+                    root.thumbnail-mode = "smart";
+                    root.setting-string-changed("thumbnailMode", "smart");
+                }
+            }
+            SettingsPill {
+                label: "Frame Position";
+                active: root.thumbnail-mode == "frame_position";
+                clicked => {
+                    root.thumbnail-mode = "frame_position";
+                    root.setting-string-changed("thumbnailMode", "frame_position");
+                }
+            }
+        }
+
+        if root.thumbnail-mode == "frame_position" : VerticalLayout {
+            spacing: 4px;
+            Text { text: "Frame Position Ratio"; font-size: 12px; color: FluentTokens.text-secondary; }
+            SettingsSlider {
+                value: root.thumbnail-frame-pos;
+                min-val: 0;
+                max-val: 100;
+                unit: "%";
+                changed(v) => { root.setting-int-changed("thumbnailFramePosition", v); }
+            }
+        }
+
+        SettingsDivider {}
+
+        Text { text: "Default Library View Mode"; font-size: 13px; font-weight: 600; color: FluentTokens.text-primary; }
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            SettingsPill {
+                label: "All Videos";
+                active: root.default-library-mode == LibraryViewMode.all_videos;
+                clicked => {
+                    root.default-library-mode = LibraryViewMode.all_videos;
+                    root.default-library-mode-changed(LibraryViewMode.all_videos);
+                }
+            }
+            SettingsPill {
+                label: "Explorer";
+                active: root.default-library-mode == LibraryViewMode.explorer;
+                clicked => {
+                    root.default-library-mode = LibraryViewMode.explorer;
+                    root.default-library-mode-changed(LibraryViewMode.explorer);
+                }
+            }
+            SettingsPill {
+                label: "All Folders";
+                active: root.default-library-mode == LibraryViewMode.all_folders;
+                clicked => {
+                    root.default-library-mode = LibraryViewMode.all_folders;
+                    root.default-library-mode-changed(LibraryViewMode.all_folders);
+                }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            SettingsPill {
+                label: "Grid Layout";
+                active: root.default-library-is-grid;
+                clicked => {
+                    root.default-library-is-grid = true;
+                    root.default-library-layout-changed(true);
+                }
+            }
+            SettingsPill {
+                label: "List Layout";
+                active: !root.default-library-is-grid;
+                clicked => {
+                    root.default-library-is-grid = false;
+                    root.default-library-layout-changed(false);
+                }
+            }
+            SettingsPill {
+                label: "Clear Thumbnail Cache";
+                clicked => { root.clear-thumbnails(); }
+            }
+        }
+    }
+
+    SettingsSectionCard {
+        title: "Accessibility & Density";
+
+        HorizontalLayout {
+            alignment: space-between;
+            VerticalLayout {
+                spacing: 2px;
+                Text { text: "Reduced Motion"; font-size: 13px; font-weight: 600; color: FluentTokens.text-primary; }
+                Text { text: "Disable decorative slide and hover animations"; font-size: 11px; color: FluentTokens.text-secondary; }
+            }
+            M3Switch {
+                checked: root.reduced-motion;
+                toggled(v) => {
+                    root.reduced-motion = v;
+                    root.setting-bool-changed("reducedMotion", v);
+                }
+            }
+        }
+
+        SettingsDivider {}
+
+        HorizontalLayout {
+            alignment: space-between;
+            VerticalLayout {
+                spacing: 2px;
+                Text { text: "High Contrast Borders"; font-size: 13px; font-weight: 600; color: FluentTokens.text-primary; }
+                Text { text: "Strengthen card outlines and divider contrast"; font-size: 11px; color: FluentTokens.text-secondary; }
+            }
+            M3Switch {
+                checked: root.high-contrast;
+                toggled(v) => {
+                    root.high-contrast = v;
+                    root.setting-bool-changed("highContrast", v);
+                }
+            }
+        }
+
+        SettingsDivider {}
+
+        HorizontalLayout {
+            alignment: space-between;
+            VerticalLayout {
+                spacing: 2px;
+                Text { text: "Compact Density"; font-size: 13px; font-weight: 600; color: FluentTokens.text-primary; }
+                Text { text: "Use denser spacing across lists and panels"; font-size: 11px; color: FluentTokens.text-secondary; }
+            }
+            M3Switch {
+                checked: root.compact-ui;
+                toggled(v) => {
+                    root.compact-ui = v;
+                    root.setting-bool-changed("compactUi", v);
+                }
+            }
+        }
+    }
+}

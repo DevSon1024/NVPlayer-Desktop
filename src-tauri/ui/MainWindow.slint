@@ -12,6 +12,7 @@ import {
     InfoRowData,
     SearchResultData,
     ContextMenuItemData,
+    ShortcutItemData,
 } from "tokens.slint";
 import { AppIcon } from "components/Icons.slint";
 import { Sidebar } from "components/Sidebar.slint";
@@ -44,6 +45,7 @@ export {
     InfoRowData,
     SearchResultData,
     ContextMenuItemData,
+    ShortcutItemData,
     FullscreenOverlay,
 }
 
@@ -120,12 +122,48 @@ export component MainWindow inherits Window {
     in-out property <[VideoItemData]> selected-playlist-items;
 
     // Settings properties
+    in-out property <int> settings-active-tab: 0;
+    in-out property <length> settings-sidebar-width: 210px;
     in-out property <string> settings-theme-mode: "dark";
     in-out property <bool> settings-amoled-mode: false;
+    in-out property <bool> settings-dynamic-color: false;
     in-out property <string> settings-accent-preset: "default";
+    in-out property <bool> settings-show-thumbnails: true;
+    in-out property <string> settings-thumbnail-mode: "smart";
+    in-out property <int> settings-thumbnail-frame-pos: 5;
+    in-out property <bool> settings-high-contrast: false;
+    in-out property <bool> settings-compact-ui: false;
+    in-out property <bool> settings-reduced-motion: false;
+    in-out property <bool> settings-auto-play-next: true;
+    in-out property <bool> settings-resume-prompt: true;
+    in-out property <bool> settings-remember-last-page: false;
+    in-out property <bool> settings-remember-volume: true;
+    in-out property <int> settings-seek-step: 10;
+    in-out property <int> settings-hide-controls-ms: 5000;
+    in-out property <string> settings-hwdec: "d3d11va-copy,auto-copy";
+    in-out property <string> settings-vo: "gpu";
+    in-out property <bool> settings-audio-norm: false;
+    in-out property <bool> settings-deinterlace: false;
+    in-out property <string> settings-custom-mpv: "";
+    in-out property <string> settings-ytdlp-status: "Click Check to probe yt-dlp on PATH";
+    in-out property <bool> settings-subtitles-enabled: true;
+    in-out property <int> settings-sub-font-size: 42;
+    in-out property <string> settings-sub-color: "#FFFFFF";
+    in-out property <string> settings-prefer-audio-lang: "eng";
     in-out property <[FolderItemData]> settings-root-folders;
     in-out property <string> settings-cache-status: "";
     in-out property <string> settings-default-player-status: "Checking...";
+    in-out property <string> settings-backup-status: "";
+    in-out property <[InfoRowData]> settings-diagnostics-rows;
+    in-out property <string> settings-system-summary: "";
+    in-out property <[ShortcutItemData]> settings-shortcuts;
+    in-out property <int> settings-shortcuts-custom-count: 0;
+    in-out property <string> settings-shortcuts-filter: "";
+    in-out property <string> settings-conflict-action-id: "";
+    in-out property <string> settings-conflict-other-id: "";
+    in-out property <string> settings-conflict-other-label: "";
+    in-out property <string> settings-conflict-combo: "";
+    in-out property <bool> is-recording-shortcut: false;
 
     // Modal visibility & data models
     in-out property <bool> show-open-url: false;
@@ -209,12 +247,32 @@ export component MainWindow inherits Window {
     callback modal-visibility-changed();
 
     // Settings callbacks
+    callback dispatch-shortcut(string);
+    callback settings-tab-changed(int);
+    callback commit-settings-sidebar-width(length);
     callback settings-theme-changed(string, bool);
+    callback settings-dynamic-color-changed(bool);
     callback settings-accent-changed(string);
+    callback settings-bool-changed(string, bool);
+    callback settings-string-changed(string, string);
+    callback settings-int-changed(string, int);
     callback settings-remove-folder(string);
     callback settings-prune-cache();
     callback settings-clear-thumbnails();
     callback settings-register-default-player();
+    callback settings-check-ytdlp();
+    callback shortcuts-filter-changed(string);
+    callback record-shortcut-combo(string, string);
+    callback clear-shortcut(string);
+    callback reset-shortcut(string);
+    callback resolve-shortcut-conflict-replace(string, string, string);
+    callback resolve-shortcut-conflict-swap(string, string);
+    callback reset-all-shortcuts();
+    callback export-settings();
+    callback import-settings();
+    callback restore-defaults();
+    callback refresh-diagnostics();
+    callback copy-system-info();
 
     // Player callbacks
     callback player-back();
@@ -271,69 +329,26 @@ export component MainWindow inherits Window {
                     return accept;
                 }
             }
-            if (event.modifiers.alt && event.text == Key.LeftArrow && !root.show-search && !root.show-open-url && !root.show-audio-sub && !root.show-media-info) {
-                root.go-back();
-                return accept;
-            }
-            if (event.modifiers.alt && event.text == Key.RightArrow && !root.show-search && !root.show-open-url && !root.show-audio-sub && !root.show-media-info) {
-                root.go-forward();
-                return accept;
-            }
-            if (event.modifiers.control && (event.text == "f" || event.text == "F")) {
-                root.show-search = !root.show-search;
-                if (root.show-search) {
-                    root.search-query-changed("");
-                }
-                root.modal-visibility-changed();
-                return accept;
-            }
-            if (event.modifiers.control && (event.text == "u" || event.text == "U")) {
-                root.open-url-error = "";
-                root.show-open-url = true;
-                root.modal-visibility-changed();
-                return accept;
-            }
-            if (event.modifiers.alt && event.text == Key.Return && root.active-nav == NavDestination.player) {
-                root.open-media-info-modal();
-                return accept;
-            }
-            if (event.modifiers.control && (event.text == "b" || event.text == "B")) {
-                if (root.is-medium) {
-                    root.is-drawer-open = !root.is-drawer-open;
-                    root.modal-visibility-changed();
-                } else {
-                    root.sidebar-collapsed = !root.sidebar-collapsed;
-                    root.toggle-sidebar();
-                }
-                return accept;
-            }
-            if (event.text == Key.F11) {
-                root.player-toggle-fullscreen();
-                return accept;
-            }
-            if (root.active-nav == NavDestination.player && !root.show-search && !root.show-open-url && !root.show-audio-sub && !root.show-media-info) {
-                if (event.text == " ") {
-                    root.player-toggle-pause();
-                    return accept;
-                }
-                if (event.text == Key.LeftArrow && !event.modifiers.alt) {
-                    root.player-seek-relative(-5.0);
-                    return accept;
-                }
-                if (event.text == Key.RightArrow && !event.modifiers.alt) {
-                    root.player-seek-relative(5.0);
-                    return accept;
-                }
-                if (event.text == "m" || event.text == "M") {
-                    root.player-toggle-mute();
-                    return accept;
-                }
-                if (event.text == "f" || event.text == "F") {
-                    root.player-toggle-fullscreen();
-                    return accept;
-                }
-                if (event.text == Key.Backspace && !root.is-fullscreen) {
-                    root.player-back();
+            if (!root.is-recording-shortcut && !root.show-search && !root.show-open-url && !root.show-audio-sub && !root.show-media-info) {
+                let key-part = event.text == " " ? "Space"
+                    : event.text == Key.LeftArrow ? "ArrowLeft"
+                    : event.text == Key.RightArrow ? "ArrowRight"
+                    : event.text == Key.UpArrow ? "ArrowUp"
+                    : event.text == Key.DownArrow ? "ArrowDown"
+                    : event.text == Key.Return ? "Enter"
+                    : event.text == Key.Backspace ? "Backspace"
+                    : event.text == Key.F11 ? "F11"
+                    : event.text;
+                if (key-part != "") {
+                    let combo = (event.modifiers.control ? "Ctrl+" : "")
+                        + (event.modifiers.alt ? "Alt+" : "")
+                        + (event.modifiers.shift ? "Shift+" : "")
+                        + key-part;
+                    if (event.text == Key.Backspace && !event.modifiers.control && !event.modifiers.alt && !event.modifiers.shift && root.active-nav == NavDestination.player && !root.is-fullscreen) {
+                        root.player-back();
+                        return accept;
+                    }
+                    root.dispatch-shortcut(combo);
                     return accept;
                 }
             }
@@ -679,19 +694,87 @@ export component MainWindow inherits Window {
                         y: 0;
                         width: parent.width;
                         height: parent.height;
+                        active-tab <=> root.settings-active-tab;
+                        settings-sidebar-width <=> root.settings-sidebar-width;
                         theme-mode <=> root.settings-theme-mode;
                         amoled-mode <=> root.settings-amoled-mode;
+                        dynamic-color <=> root.settings-dynamic-color;
                         accent-preset <=> root.settings-accent-preset;
+                        show-thumbnails <=> root.settings-show-thumbnails;
+                        thumbnail-mode <=> root.settings-thumbnail-mode;
+                        thumbnail-frame-pos <=> root.settings-thumbnail-frame-pos;
+                        high-contrast <=> root.settings-high-contrast;
+                        compact-ui <=> root.settings-compact-ui;
+                        reduced-motion <=> root.settings-reduced-motion;
+                        default-library-mode <=> root.library-view-mode;
+                        default-library-is-grid <=> root.library-is-grid;
+                        auto-play-next <=> root.settings-auto-play-next;
+                        resume-playback-prompt <=> root.settings-resume-prompt;
+                        remember-last-page <=> root.settings-remember-last-page;
+                        show-hover-island <=> root.show-hover-island;
+                        remember-volume <=> root.settings-remember-volume;
+                        seek-step-seconds <=> root.settings-seek-step;
+                        hide-controls-timeout-ms <=> root.settings-hide-controls-ms;
+                        hardware-decoding <=> root.settings-hwdec;
+                        video-output <=> root.settings-vo;
+                        audio-normalization <=> root.settings-audio-norm;
+                        deinterlace <=> root.settings-deinterlace;
+                        custom-mpv-options <=> root.settings-custom-mpv;
+                        ytdlp-status: root.settings-ytdlp-status;
+                        subtitles-enabled <=> root.settings-subtitles-enabled;
+                        subtitle-font-size <=> root.settings-sub-font-size;
+                        subtitle-color <=> root.settings-sub-color;
+                        prefer-audio-language <=> root.settings-prefer-audio-lang;
                         root-folders: root.settings-root-folders;
                         cache-status: root.settings-cache-status;
                         default-player-status: root.settings-default-player-status;
+                        backup-status: root.settings-backup-status;
+                        diagnostics-rows: root.settings-diagnostics-rows;
+                        system-summary: root.settings-system-summary;
+                        shortcuts: root.settings-shortcuts;
+                        shortcuts-custom-count: root.settings-shortcuts-custom-count;
+                        shortcuts-filter-query <=> root.settings-shortcuts-filter;
+                        shortcuts-conflict-action-id <=> root.settings-conflict-action-id;
+                        shortcuts-conflict-other-id: root.settings-conflict-other-id;
+                        shortcuts-conflict-other-label: root.settings-conflict-other-label;
+                        shortcuts-conflict-combo: root.settings-conflict-combo;
+
+                        tab-changed(t) => { root.settings-tab-changed(t); }
+                        commit-settings-sidebar-width(w) => { root.commit-settings-sidebar-width(w); }
                         theme-changed(m, a) => { root.settings-theme-changed(m, a); }
+                        dynamic-color-changed(v) => { root.settings-dynamic-color-changed(v); }
                         accent-changed(p) => { root.settings-accent-changed(p); }
+                        setting-bool-changed(k, v) => { root.settings-bool-changed(k, v); }
+                        setting-string-changed(k, v) => { root.settings-string-changed(k, v); }
+                        setting-int-changed(k, v) => { root.settings-int-changed(k, v); }
+                        default-library-mode-changed(m) => {
+                            root.library-view-mode = m;
+                            root.library-mode-changed(m);
+                        }
+                        default-library-layout-changed(g) => {
+                            root.library-is-grid = g;
+                            root.library-layout-changed(g);
+                        }
                         select-folder => { root.select-folder-clicked(); }
                         remove-folder(p) => { root.settings-remove-folder(p); }
+                        reveal-in-explorer(p) => { root.reveal-in-explorer(p); }
                         prune-cache => { root.settings-prune-cache(); }
                         clear-thumbnails => { root.settings-clear-thumbnails(); }
                         register-default-player => { root.settings-register-default-player(); }
+                        check-ytdlp => { root.settings-check-ytdlp(); }
+                        shortcuts-filter-changed(q) => { root.shortcuts-filter-changed(q); }
+                        shortcut-recording-changed(r) => { root.is-recording-shortcut = r; }
+                        record-shortcut-combo(id, combo) => { root.record-shortcut-combo(id, combo); }
+                        clear-shortcut(id) => { root.clear-shortcut(id); }
+                        reset-shortcut(id) => { root.reset-shortcut(id); }
+                        resolve-shortcut-conflict-replace(a, b, c) => { root.resolve-shortcut-conflict-replace(a, b, c); }
+                        resolve-shortcut-conflict-swap(a, b) => { root.resolve-shortcut-conflict-swap(a, b); }
+                        reset-all-shortcuts => { root.reset-all-shortcuts(); }
+                        export-settings => { root.export-settings(); }
+                        import-settings => { root.import-settings(); }
+                        restore-defaults => { root.restore-defaults(); }
+                        refresh-diagnostics => { root.refresh-diagnostics(); }
+                        copy-system-info => { root.copy-system-info(); }
                     }
                 }
 

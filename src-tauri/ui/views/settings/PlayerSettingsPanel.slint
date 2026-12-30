@@ -1,0 +1,168 @@
+import { FluentTokens } from "../../tokens.slint";
+import { M3Switch } from "../../components/M3Switch.slint";
+import { SettingsSectionCard, SettingsDivider, SettingsPill } from "SettingsPrimitives.slint";
+
+export component PlayerSettingsPanel inherits VerticalLayout {
+    in-out property <bool> auto-play-next: true;
+    in-out property <bool> resume-playback-prompt: true;
+    in-out property <bool> remember-last-page: false;
+    in-out property <bool> show-hover-island: true;
+    in-out property <bool> remember-volume: true;
+    in-out property <int> seek-step-seconds: 10;
+    in-out property <int> hide-controls-timeout-ms: 5000;
+    in property <string> default-player-status: "Checking...";
+
+    callback setting-bool-changed(string, bool);
+    callback setting-int-changed(string, int);
+    callback register-default-player();
+
+    spacing: 14px;
+    alignment: start;
+
+    SettingsSectionCard {
+        title: "Playback Behavior";
+
+        HorizontalLayout {
+            alignment: space-between;
+            VerticalLayout {
+                spacing: 2px;
+                Text { text: "Auto-Play Next"; font-size: 13px; font-weight: 600; color: FluentTokens.text-primary; }
+                Text { text: "Automatically advance to the next video on playback end"; font-size: 11px; color: FluentTokens.text-secondary; }
+            }
+            M3Switch {
+                checked: root.auto-play-next;
+                toggled(v) => {
+                    root.auto-play-next = v;
+                    root.setting-bool-changed("autoPlayNext", v);
+                }
+            }
+        }
+
+        SettingsDivider {}
+
+        HorizontalLayout {
+            alignment: space-between;
+            VerticalLayout {
+                spacing: 2px;
+                Text { text: "Resume Playback Prompt"; font-size: 13px; font-weight: 600; color: FluentTokens.text-primary; }
+                Text { text: "Offer to resume from your last saved timestamp"; font-size: 11px; color: FluentTokens.text-secondary; }
+            }
+            M3Switch {
+                checked: root.resume-playback-prompt;
+                toggled(v) => {
+                    root.resume-playback-prompt = v;
+                    root.setting-bool-changed("resumePlaybackPrompt", v);
+                }
+            }
+        }
+
+        SettingsDivider {}
+
+        HorizontalLayout {
+            alignment: space-between;
+            VerticalLayout {
+                spacing: 2px;
+                Text { text: "Remember Last Page"; font-size: 13px; font-weight: 600; color: FluentTokens.text-primary; }
+                Text { text: "Restore your last visited workspace tab on startup"; font-size: 11px; color: FluentTokens.text-secondary; }
+            }
+            M3Switch {
+                checked: root.remember-last-page;
+                toggled(v) => {
+                    root.remember-last-page = v;
+                    root.setting-bool-changed("rememberLastPage", v);
+                }
+            }
+        }
+
+        SettingsDivider {}
+
+        HorizontalLayout {
+            alignment: space-between;
+            VerticalLayout {
+                spacing: 2px;
+                Text { text: "Hovering Mini-Player"; font-size: 13px; font-weight: 600; color: FluentTokens.text-primary; }
+                Text { text: "Show FloatingIsland controls when browsing outside Player"; font-size: 11px; color: FluentTokens.text-secondary; }
+            }
+            M3Switch {
+                checked: root.show-hover-island;
+                toggled(v) => {
+                    root.show-hover-island = v;
+                    root.setting-bool-changed("showHoverIsland", v);
+                }
+            }
+        }
+
+        SettingsDivider {}
+
+        HorizontalLayout {
+            alignment: space-between;
+            VerticalLayout {
+                spacing: 2px;
+                Text { text: "Remember Volume"; font-size: 13px; font-weight: 600; color: FluentTokens.text-primary; }
+                Text { text: "Persist audio volume across sessions"; font-size: 11px; color: FluentTokens.text-secondary; }
+            }
+            M3Switch {
+                checked: root.remember-volume;
+                toggled(v) => {
+                    root.remember-volume = v;
+                    root.setting-bool-changed("rememberVolume", v);
+                }
+            }
+        }
+    }
+
+    SettingsSectionCard {
+        title: "Seeking & Fullscreen Timing";
+
+        Text { text: "Seek Interval"; font-size: 13px; font-weight: 600; color: FluentTokens.text-primary; }
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            for step in [5, 10, 15, 30] : SettingsPill {
+                label: step + "s";
+                active: root.seek-step-seconds == step;
+                clicked => {
+                    root.seek-step-seconds = step;
+                    root.setting-int-changed("seekStepSeconds", step);
+                }
+            }
+        }
+
+        SettingsDivider {}
+
+        Text { text: "Fullscreen Auto-Hide Delay"; font-size: 13px; font-weight: 600; color: FluentTokens.text-primary; }
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            for ms in [2000, 3000, 5000, 8000] : SettingsPill {
+                label: (ms / 1000) + "s";
+                active: root.hide-controls-timeout-ms == ms;
+                clicked => {
+                    root.hide-controls-timeout-ms = ms;
+                    root.setting-int-changed("hideControlsTimeoutMs", ms);
+                }
+            }
+        }
+    }
+
+    SettingsSectionCard {
+        title: "Windows File Associations";
+
+        Text {
+            text: root.default-player-status;
+            font-size: 12px;
+            color: FluentTokens.text-secondary;
+            wrap: word-wrap;
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            SettingsPill {
+                label: "Set as Default Video Player";
+                active: true;
+                clicked => { root.register-default-player(); }
+            }
+        }
+    }
+}

@@ -1,0 +1,465 @@
+import { FluentTokens, FolderItemData, InfoRowData } from "../../tokens.slint";
+import { M3Switch } from "../../components/M3Switch.slint";
+import { LineEdit } from "std-widgets.slint";
+import { SettingsSectionCard, SettingsDivider, SettingsPill, SettingsSlider } from "SettingsPrimitives.slint";
+
+export component FoldersSettingsPanel inherits VerticalLayout {
+    in property <[FolderItemData]> root-folders;
+    in property <string> cache-status: "";
+    callback select-folder();
+    callback remove-folder(string);
+    callback reveal-in-explorer(string);
+    callback prune-cache();
+    callback clear-thumbnails();
+
+    spacing: 14px;
+    alignment: start;
+
+    SettingsSectionCard {
+        title: "Watched Library Folders (" + root-folders.length + ")";
+
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            SettingsPill {
+                label: "+ Select Folder";
+                active: true;
+                clicked => { root.select-folder(); }
+            }
+            SettingsPill {
+                label: "Refresh & Clean Cache";
+                clicked => { root.prune-cache(); }
+            }
+            SettingsPill {
+                label: "Clear Thumbnails";
+                clicked => { root.clear-thumbnails(); }
+            }
+        }
+
+        if root.cache-status != "" : Text {
+            text: root.cache-status;
+            font-size: 12px;
+            color: FluentTokens.accent;
+            wrap: word-wrap;
+        }
+
+        if root-folders.length == 0 : Text {
+            text: "No folders added yet. Click + Select Folder to add your video directories.";
+            font-size: 12px;
+            color: FluentTokens.text-secondary;
+            wrap: word-wrap;
+        }
+
+        for folder in root-folders : Rectangle {
+            height: 54px;
+            border-radius: FluentTokens.radius-lg;
+            background: FluentTokens.surface-container;
+            border-width: 1px;
+            border-color: FluentTokens.border-card;
+
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                spacing: 8px;
+                alignment: space-between;
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    spacing: 2px;
+                    Text {
+                        text: folder.name;
+                        font-size: 13px;
+                        font-weight: 600;
+                        color: FluentTokens.text-primary;
+                        overflow: elide;
+                    }
+                    Text {
+                        text: folder.path + " · " + folder.count-text + " · " + folder.size-text;
+                        font-size: 11px;
+                        color: FluentTokens.text-secondary;
+                        overflow: elide;
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    SettingsPill {
+                        label: "Reveal";
+                        y: (parent.height - self.height) / 2;
+                        clicked => { root.reveal-in-explorer(folder.path); }
+                    }
+                    SettingsPill {
+                        label: "Remove";
+                        danger: true;
+                        y: (parent.height - self.height) / 2;
+                        clicked => { root.remove-folder(folder.path); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component EngineSettingsPanel inherits VerticalLayout {
+    in-out property <string> hardware-decoding: "d3d11va-copy,auto-copy";
+    in-out property <string> video-output: "gpu";
+    in-out property <bool> audio-normalization: false;
+    in-out property <bool> deinterlace: false;
+    in-out property <string> custom-mpv-options: "";
+    in property <string> ytdlp-status: "Click Check to probe yt-dlp on PATH";
+
+    callback setting-string-changed(string, string);
+    callback setting-bool-changed(string, bool);
+    callback check-ytdlp();
+
+    spacing: 14px;
+    alignment: start;
+
+    SettingsSectionCard {
+        title: "libmpv Engine & Hardware Decoding";
+
+        Text { text: "Hardware Decoding (hwdec)"; font-size: 13px; font-weight: 600; color: FluentTokens.text-primary; }
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            for mode in [
+                { id: "d3d11va-copy,auto-copy", label: "D3D11VA Copy (Safe)" },
+                { id: "auto-safe", label: "Auto Safe" },
+                { id: "d3d11va", label: "D3D11VA" },
+                { id: "nvdec", label: "NVDEC" },
+                { id: "no", label: "Software (CPU)" },
+            ] : SettingsPill {
+                label: mode.label;
+                active: root.hardware-decoding == mode.id;
+                clicked => {
+                    root.hardware-decoding = mode.id;
+                    root.setting-string-changed("hardwareDecoding", mode.id);
+                }
+            }
+        }
+
+        SettingsDivider {}
+
+        Text { text: "Video Output Surface (vo)"; font-size: 13px; font-weight: 600; color: FluentTokens.text-primary; }
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            for vo in ["gpu", "gpu-next", "direct3d"] : SettingsPill {
+                label: vo;
+                active: root.video-output == vo;
+                clicked => {
+                    root.video-output = vo;
+                    root.setting-string-changed("videoOutput", vo);
+                }
+            }
+        }
+
+        SettingsDivider {}
+
+        HorizontalLayout {
+            alignment: space-between;
+            VerticalLayout {
+                spacing: 2px;
+                Text { text: "Dynamic Audio Normalization"; font-size: 13px; font-weight: 600; color: FluentTokens.text-primary; }
+                Text { text: "Balance quiet dialogue and loud effects during playback"; font-size: 11px; color: FluentTokens.text-secondary; }
+            }
+            M3Switch {
+                checked: root.audio-normalization;
+                toggled(v) => {
+                    root.audio-normalization = v;
+                    root.setting-bool-changed("audioNormalization", v);
+                }
+            }
+        }
+
+        SettingsDivider {}
+
+        HorizontalLayout {
+            alignment: space-between;
+            VerticalLayout {
+                spacing: 2px;
+                Text { text: "Hardware Deinterlacing"; font-size: 13px; font-weight: 600; color: FluentTokens.text-primary; }
+                Text { text: "Enable deinterlacing filter for broadcast/DVD streams"; font-size: 11px; color: FluentTokens.text-secondary; }
+            }
+            M3Switch {
+                checked: root.deinterlace;
+                toggled(v) => {
+                    root.deinterlace = v;
+                    root.setting-bool-changed("deinterlace", v);
+                }
+            }
+        }
+
+        SettingsDivider {}
+
+        Text { text: "Advanced MPV Flags"; font-size: 13px; font-weight: 600; color: FluentTokens.text-primary; }
+        LineEdit {
+            placeholder-text: "e.g. --profile=fast --deband=no";
+            text <=> root.custom-mpv-options;
+            accepted(txt) => { root.setting-string-changed("customMpvOptions", txt); }
+            edited(txt) => { root.setting-string-changed("customMpvOptions", txt); }
+        }
+    }
+
+    SettingsSectionCard {
+        title: "Network Stream Resolver (yt-dlp)";
+
+        Text {
+            text: root.ytdlp-status;
+            font-size: 12px;
+            color: FluentTokens.text-secondary;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            alignment: start;
+            SettingsPill {
+                label: "Check yt-dlp";
+                active: true;
+                clicked => { root.check-ytdlp(); }
+            }
+        }
+    }
+}
+
+export component SubtitlesSettingsPanel inherits VerticalLayout {
+    in-out property <bool> subtitles-enabled: true;
+    in-out property <int> subtitle-font-size: 42;
+    in-out property <string> subtitle-color: "#FFFFFF";
+    in-out property <string> prefer-audio-language: "eng";
+
+    callback setting-bool-changed(string, bool);
+    callback setting-int-changed(string, int);
+    callback setting-string-changed(string, string);
+
+    spacing: 14px;
+    alignment: start;
+
+    SettingsSectionCard {
+        title: "Subtitles & Audio Defaults";
+
+        HorizontalLayout {
+            alignment: space-between;
+            VerticalLayout {
+                spacing: 2px;
+                Text { text: "Auto-Load Subtitles"; font-size: 13px; font-weight: 600; color: FluentTokens.text-primary; }
+                Text { text: "Enable matching subtitle tracks automatically on video load"; font-size: 11px; color: FluentTokens.text-secondary; }
+            }
+            M3Switch {
+                checked: root.subtitles-enabled;
+                toggled(v) => {
+                    root.subtitles-enabled = v;
+                    root.setting-bool-changed("subtitlesEnabled", v);
+                }
+            }
+        }
+
+        SettingsDivider {}
+
+        Text { text: "Subtitle Font Size"; font-size: 13px; font-weight: 600; color: FluentTokens.text-primary; }
+        SettingsSlider {
+            value: root.subtitle-font-size;
+            min-val: 24;
+            max-val: 64;
+            unit: "px";
+            changed(v) => { root.setting-int-changed("subtitleFontSize", v); }
+        }
+
+        SettingsDivider {}
+
+        Text { text: "Subtitle Text Color"; font-size: 13px; font-weight: 600; color: FluentTokens.text-primary; }
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            for sw in [
+                { hex: "#FFFFFF", label: "White" },
+                { hex: "#FFF275", label: "Yellow" },
+                { hex: "#70EEFF", label: "Cyan" },
+                { hex: "#98FB98", label: "Green" },
+            ] : SettingsPill {
+                label: sw.label;
+                active: root.subtitle-color == sw.hex;
+                clicked => {
+                    root.subtitle-color = sw.hex;
+                    root.setting-string-changed("subtitleColor", sw.hex);
+                }
+            }
+        }
+
+        SettingsDivider {}
+
+        Text { text: "Preferred Audio Language (ISO 639-2)"; font-size: 13px; font-weight: 600; color: FluentTokens.text-primary; }
+        LineEdit {
+            placeholder-text: "eng, jpn, hin...";
+            text <=> root.prefer-audio-language;
+            edited(txt) => { root.setting-string-changed("preferAudioLanguage", txt); }
+        }
+    }
+}
+
+export component BackupSettingsPanel inherits VerticalLayout {
+    in property <string> backup-status: "";
+    in-out property <bool> confirm-factory-reset: false;
+
+    callback export-settings();
+    callback import-settings();
+    callback restore-defaults();
+
+    spacing: 14px;
+    alignment: start;
+
+    SettingsSectionCard {
+        title: "Backup & Sync";
+
+        Text {
+            text: "Export or import all preferences, theme tokens, and custom keyboard shortcuts as JSON.";
+            font-size: 12px;
+            color: FluentTokens.text-secondary;
+            wrap: word-wrap;
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            SettingsPill {
+                label: "Export Settings (.json)";
+                active: true;
+                clicked => { root.export-settings(); }
+            }
+            SettingsPill {
+                label: "Import Settings (.json)";
+                clicked => { root.import-settings(); }
+            }
+            if !root.confirm-factory-reset : SettingsPill {
+                label: "Restore Factory Defaults";
+                danger: true;
+                clicked => { root.confirm-factory-reset = true; }
+            }
+            if root.confirm-factory-reset : HorizontalLayout {
+                spacing: 6px;
+                SettingsPill {
+                    label: "Confirm Reset";
+                    active: true;
+                    danger: true;
+                    clicked => {
+                        root.confirm-factory-reset = false;
+                        root.restore-defaults();
+                    }
+                }
+                SettingsPill {
+                    label: "Cancel";
+                    clicked => { root.confirm-factory-reset = false; }
+                }
+            }
+        }
+
+        if root.backup-status != "" : Text {
+            text: root.backup-status;
+            font-size: 12px;
+            color: FluentTokens.accent;
+            wrap: word-wrap;
+        }
+    }
+}
+
+export component DiagnosticsSettingsPanel inherits VerticalLayout {
+    in property <[InfoRowData]> rows;
+    callback refresh-diagnostics();
+
+    spacing: 14px;
+    alignment: start;
+
+    SettingsSectionCard {
+        title: "System & Engine Diagnostics";
+
+        HorizontalLayout {
+            alignment: space-between;
+            Text {
+                text: "Live Win32 & libmpv telemetry (only queried while this tab is open)";
+                font-size: 12px;
+                color: FluentTokens.text-secondary;
+                vertical-alignment: center;
+            }
+            SettingsPill {
+                label: "Refresh";
+                active: true;
+                clicked => { root.refresh-diagnostics(); }
+            }
+        }
+
+        for row in root.rows : HorizontalLayout {
+            height: 28px;
+            Text {
+                text: row.label;
+                font-size: 12px;
+                font-weight: 600;
+                color: FluentTokens.text-secondary;
+                width: 180px;
+                vertical-alignment: center;
+            }
+            Text {
+                text: row.value;
+                font-size: 12px;
+                color: FluentTokens.text-primary;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+        }
+    }
+}
+
+export component AboutSettingsPanel inherits VerticalLayout {
+    in property <string> app-version: "0.1.2";
+    in property <string> system-summary: "";
+    callback copy-system-info();
+
+    spacing: 14px;
+    alignment: start;
+
+    SettingsSectionCard {
+        title: "Nosved Player Desktop";
+
+        HorizontalLayout {
+            spacing: 14px;
+            Image {
+                source: @image-url("../../../icons/128x128.png");
+                width: 52px;
+                height: 52px;
+                image-fit: contain;
+            }
+            VerticalLayout {
+                alignment: center;
+                spacing: 4px;
+                Text {
+                    text: "Nosved Player Desktop v" + root.app-version;
+                    font-size: 15px;
+                    font-weight: 700;
+                    color: FluentTokens.text-primary;
+                }
+                Text {
+                    text: "Pure Rust + Slint Native UI + SQLite + libmpv (Zero WebView2 Runtime)";
+                    font-size: 12px;
+                    color: FluentTokens.text-secondary;
+                    wrap: word-wrap;
+                }
+            }
+        }
+
+        if root.system-summary != "" : Text {
+            text: root.system-summary;
+            font-size: 11px;
+            color: FluentTokens.text-secondary;
+            wrap: word-wrap;
+        }
+
+        HorizontalLayout {
+            alignment: start;
+            SettingsPill {
+                label: "Copy System Info";
+                active: true;
+                clicked => { root.copy-system-info(); }
+            }
+        }
+    }
+}

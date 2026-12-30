@@ -1,0 +1,233 @@
+import { FluentTokens, ShortcutItemData } from "../../tokens.slint";
+import { LineEdit } from "std-widgets.slint";
+import { SettingsSectionCard, SettingsPill } from "SettingsPrimitives.slint";
+
+export component ShortcutsSettingsPanel inherits VerticalLayout {
+    in property <[ShortcutItemData]> shortcuts;
+    in property <int> custom-count: 0;
+    in-out property <string> filter-query: "";
+    in-out property <string> recording-action-id: "";
+    in-out property <string> conflict-action-id: "";
+    in-out property <string> conflict-other-id: "";
+    in-out property <string> conflict-other-label: "";
+    in-out property <string> conflict-combo: "";
+    in-out property <bool> confirm-reset-all: false;
+
+    callback filter-changed(string);
+    callback recording-state-changed(bool);
+    callback record-key-combo(string, string);
+    callback clear-shortcut(string);
+    callback reset-shortcut(string);
+    callback resolve-conflict-replace(string, string, string);
+    callback resolve-conflict-swap(string, string);
+    callback reset-all-shortcuts();
+
+    spacing: 12px;
+    alignment: start;
+
+    // Hidden FocusScope for capturing key combos when recording-action-id != ""
+    recorder := FocusScope {
+        height: 0px;
+        width: 0px;
+        key-pressed(ev) => {
+            if (root.recording-action-id == "") {
+                return reject;
+            }
+            if (ev.text == Key.Escape) {
+                root.recording-action-id = "";
+                root.recording-state-changed(false);
+                return accept;
+            }
+            let key-part = ev.text == " " ? "Space"
+                : ev.text == Key.LeftArrow ? "ArrowLeft"
+                : ev.text == Key.RightArrow ? "ArrowRight"
+                : ev.text == Key.UpArrow ? "ArrowUp"
+                : ev.text == Key.DownArrow ? "ArrowDown"
+                : ev.text == Key.Return ? "Enter"
+                : ev.text == Key.Backspace ? "Backspace"
+                : ev.text == Key.F11 ? "F11"
+                : ev.text;
+            if (key-part == "") {
+                return accept;
+            }
+            let combo = (ev.modifiers.control ? "Ctrl+" : "")
+                + (ev.modifiers.alt ? "Alt+" : "")
+                + (ev.modifiers.shift ? "Shift+" : "")
+                + key-part;
+            let target-id = root.recording-action-id;
+            root.recording-action-id = "";
+            root.recording-state-changed(false);
+            root.record-key-combo(target-id, combo);
+            return accept;
+        }
+    }
+
+    SettingsSectionCard {
+        title: "Keyboard Shortcuts";
+
+        HorizontalLayout {
+            spacing: 8px;
+
+            LineEdit {
+                horizontal-stretch: 1;
+                placeholder-text: "Filter shortcuts by name or key...";
+                text <=> root.filter-query;
+                edited(txt) => { root.filter-changed(txt); }
+            }
+
+            if !root.confirm-reset-all : SettingsPill {
+                label: "Reset All (" + root.custom-count + ")";
+                clicked => { root.confirm-reset-all = true; }
+            }
+
+            if root.confirm-reset-all : HorizontalLayout {
+                spacing: 6px;
+                SettingsPill {
+                    label: "Confirm Reset";
+                    active: true;
+                    danger: true;
+                    clicked => {
+                        root.confirm-reset-all = false;
+                        root.reset-all-shortcuts();
+                    }
+                }
+                SettingsPill {
+                    label: "Cancel";
+                    clicked => { root.confirm-reset-all = false; }
+                }
+            }
+        }
+
+        // Inline Conflict Banner
+        if root.conflict-action-id != "" : Rectangle {
+            border-radius: FluentTokens.radius-lg;
+            background: #f59e0b22;
+            border-width: 1px;
+            border-color: #f59e0b80;
+
+            VerticalLayout {
+                padding: 12px;
+                spacing: 8px;
+                Text {
+                    text: "\"" + root.conflict-combo + "\" is already bound to \"" + root.conflict-other-label + "\".";
+                    font-size: 12px;
+                    font-weight: 600;
+                    color: #fbbf24;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    SettingsPill {
+                        label: "Replace";
+                        active: true;
+                        clicked => {
+                            root.resolve-conflict-replace(root.conflict-action-id, root.conflict-other-id, root.conflict-combo);
+                            root.conflict-action-id = "";
+                        }
+                    }
+                    SettingsPill {
+                        label: "Swap";
+                        clicked => {
+                            root.resolve-conflict-swap(root.conflict-action-id, root.conflict-other-id);
+                            root.conflict-action-id = "";
+                        }
+                    }
+                    SettingsPill {
+                        label: "Cancel";
+                        clicked => { root.conflict-action-id = ""; }
+                    }
+                }
+            }
+        }
+    }
+
+    for item in root.shortcuts : Rectangle {
+        height: 52px;
+        border-radius: FluentTokens.radius-lg;
+        background: FluentTokens.bg-card;
+        border-width: 1px;
+        border-color: root.recording-action-id == item.id ? FluentTokens.accent : FluentTokens.border-card;
+
+        HorizontalLayout {
+            padding-left: 14px;
+            padding-right: 14px;
+            spacing: 10px;
+            alignment: space-between;
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 2px;
+                Text {
+                    text: item.label;
+                    font-size: 13px;
+                    font-weight: 600;
+                    color: FluentTokens.text-primary;
+                    overflow: elide;
+                }
+                Text {
+                    text: item.category + " · " + item.scope;
+                    font-size: 11px;
+                    color: FluentTokens.text-secondary;
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 6px;
+
+                Rectangle {
+                    height: 28px;
+                    min-width: 86px;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: 6px;
+                    background: root.recording-action-id == item.id
+                        ? FluentTokens.accent-container
+                        : FluentTokens.surface-container-highest;
+                    border-width: 1px;
+                    border-color: root.recording-action-id == item.id
+                        ? FluentTokens.accent
+                        : FluentTokens.border-subtle;
+
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        Text {
+                            text: root.recording-action-id == item.id
+                                ? "Press keys..."
+                                : (item.combo != "" ? item.combo : "Unbound");
+                            font-size: 11px;
+                            font-weight: 600;
+                            color: root.recording-action-id == item.id
+                                ? FluentTokens.accent
+                                : (item.combo != "" ? FluentTokens.text-primary : FluentTokens.text-tertiary);
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.recording-action-id = item.id;
+                            root.recording-state-changed(true);
+                            recorder.focus();
+                        }
+                    }
+                }
+
+                if item.combo != "" : SettingsPill {
+                    label: "Clear";
+                    y: (parent.height - self.height) / 2;
+                    clicked => { root.clear-shortcut(item.id); }
+                }
+
+                if item.is-custom : SettingsPill {
+                    label: "Reset";
+                    y: (parent.height - self.height) / 2;
+                    clicked => { root.reset-shortcut(item.id); }
+                }
+            }
+        }
+    }
+}

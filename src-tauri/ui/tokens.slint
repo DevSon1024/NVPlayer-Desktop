@@ -94,6 +94,16 @@ export struct ContextMenuItemData {
     target: string,
 }
 
+export struct ShortcutItemData {
+    id: string,
+    label: string,
+    category: string,
+    combo: string,
+    default-combo: string,
+    scope: string,
+    is-custom: bool,
+}
+
 export global FluentTokens {
     // Reactive Theme & Palette Controls
     in-out property <ThemeKind> theme: ThemeKind.dark;

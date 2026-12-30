@@ -1,0 +1,138 @@
+import { FluentTokens } from "../../tokens.slint";
+
+export component SettingsSectionCard inherits Rectangle {
+    in property <string> title: "";
+    border-radius: FluentTokens.radius-xl;
+    background: FluentTokens.bg-card;
+    border-width: 1px;
+    border-color: FluentTokens.border-card;
+
+    VerticalLayout {
+        padding: 18px;
+        spacing: 12px;
+
+        if title != "" : Text {
+            text: title;
+            font-size: 14px;
+            font-weight: 700;
+            color: FluentTokens.text-primary;
+        }
+
+        @children
+    }
+}
+
+export component SettingsDivider inherits Rectangle {
+    height: 1px;
+    background: FluentTokens.border-subtle;
+}
+
+export component SettingsPill inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    in property <bool> danger: false;
+    callback clicked();
+
+    height: 30px;
+    border-radius: FluentTokens.radius-md;
+    background: active
+        ? (danger ? #ef4444 : FluentTokens.accent)
+        : (t.has-hover ? FluentTokens.bg-card-hover : FluentTokens.surface-container);
+    border-width: 1px;
+    border-color: active ? (danger ? #ef4444 : FluentTokens.accent) : FluentTokens.border-card;
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        Text {
+            text: label;
+            font-size: 12px;
+            font-weight: 600;
+            color: active
+                ? FluentTokens.text-on-accent
+                : (danger ? #f87171 : FluentTokens.text-primary);
+            vertical-alignment: center;
+        }
+    }
+
+    t := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component SettingsSlider inherits HorizontalLayout {
+    in-out property <int> value: 50;
+    in property <int> min-val: 0;
+    in property <int> max-val: 100;
+    in property <string> unit: "";
+    callback changed(int);
+
+    spacing: 10px;
+    height: 28px;
+
+    property <float> ratio: max-val > min-val
+        ? Math.clamp((value - min-val) * 1.0 / ((max-val - min-val) * 1.0), 0.0, 1.0)
+        : 0.0;
+
+    Rectangle {
+        horizontal-stretch: 1;
+        height: 24px;
+        y: (parent.height - self.height) / 2;
+        background: transparent;
+
+        Rectangle {
+            y: 10px;
+            width: parent.width;
+            height: 4px;
+            border-radius: 2px;
+            background: FluentTokens.surface-container-highest;
+
+            Rectangle {
+                width: parent.width * root.ratio;
+                height: 4px;
+                border-radius: 2px;
+                background: FluentTokens.accent;
+            }
+        }
+
+        Rectangle {
+            x: Math.clamp(parent.width * root.ratio - 7px, 0px, max(0px, parent.width - 14px));
+            y: 5px;
+            width: 14px;
+            height: 14px;
+            border-radius: 7px;
+            background: FluentTokens.accent;
+            border-width: 2px;
+            border-color: #ffffff;
+        }
+
+        t := TouchArea {
+            mouse-cursor: pointer;
+            pointer-event(ev) => {
+                if (ev.button == PointerEventButton.left && ev.kind == PointerEventKind.down && parent.width > 0px) {
+                    let next = root.min-val + Math.round(Math.clamp(self.mouse-x / parent.width, 0.0, 1.0) * (root.max-val - root.min-val));
+                    root.value = next;
+                    root.changed(next);
+                }
+            }
+            moved => {
+                if (self.pressed && parent.width > 0px) {
+                    let next = root.min-val + Math.round(Math.clamp(self.mouse-x / parent.width, 0.0, 1.0) * (root.max-val - root.min-val));
+                    root.value = next;
+                    root.changed(next);
+                }
+            }
+        }
+    }
+
+    Text {
+        text: root.value + root.unit;
+        font-size: 12px;
+        font-weight: 600;
+        color: FluentTokens.text-secondary;
+        width: 44px;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+    }
+}

@@ -1,443 +1,490 @@
-import { FluentTokens, FolderItemData } from "../tokens.slint";
+import {
+    FluentTokens,
+    FolderItemData,
+    InfoRowData,
+    LibraryViewMode,
+    ShortcutItemData,
+} from "../tokens.slint";
+import { SmoothScrollView } from "../components/SmoothScrollView.slint";
+import { SettingsPill } from "settings/SettingsPrimitives.slint";
+import { AppearanceSettingsPanel } from "settings/AppearanceSettingsPanel.slint";
+import { PlayerSettingsPanel } from "settings/PlayerSettingsPanel.slint";
+import { ShortcutsSettingsPanel } from "settings/ShortcutsSettingsPanel.slint";
+import {
+    FoldersSettingsPanel,
+    EngineSettingsPanel,
+    SubtitlesSettingsPanel,
+    BackupSettingsPanel,
+    DiagnosticsSettingsPanel,
+    AboutSettingsPanel,
+} from "settings/EngineSubtitlesBackupPanels.slint";
 
-component CategoryPill inherits Rectangle {
-    in property <string> label;
-    in property <bool> active: false;
-    callback clicked();
-
-    height: 30px;
-    border-radius: FluentTokens.radius-md;
-    background: active
-        ? FluentTokens.accent
-        : (t.has-hover ? FluentTokens.bg-card-hover : FluentTokens.bg-card);
-    border-width: 1px;
-    border-color: active ? FluentTokens.accent : FluentTokens.border-card;
-
-    HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
-        Text {
-            text: label;
-            font-size: 12px;
-            font-weight: 600;
-            color: active ? FluentTokens.text-on-accent : FluentTokens.text-primary;
-            vertical-alignment: center;
-        }
-    }
-
-    t := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
-}
-
-export component SettingsView inherits VerticalLayout {
+export component SettingsView inherits Rectangle {
     in-out property <int> active-tab: 0;
+    in-out property <length> settings-sidebar-width: 210px;
     in-out property <string> theme-mode: "dark";
     in-out property <bool> amoled-mode: false;
+    in-out property <bool> dynamic-color: false;
     in-out property <string> accent-preset: "default";
+    in-out property <bool> show-thumbnails: true;
+    in-out property <string> thumbnail-mode: "smart";
+    in-out property <int> thumbnail-frame-pos: 5;
+    in-out property <bool> high-contrast: false;
+    in-out property <bool> compact-ui: false;
+    in-out property <bool> reduced-motion: false;
+    in-out property <LibraryViewMode> default-library-mode: LibraryViewMode.all_videos;
+    in-out property <bool> default-library-is-grid: true;
+
+    in-out property <bool> auto-play-next: true;
+    in-out property <bool> resume-playback-prompt: true;
+    in-out property <bool> remember-last-page: false;
+    in-out property <bool> show-hover-island: true;
+    in-out property <bool> remember-volume: true;
+    in-out property <int> seek-step-seconds: 10;
+    in-out property <int> hide-controls-timeout-ms: 5000;
+
+    in-out property <string> hardware-decoding: "d3d11va-copy,auto-copy";
+    in-out property <string> video-output: "gpu";
+    in-out property <bool> audio-normalization: false;
+    in-out property <bool> deinterlace: false;
+    in-out property <string> custom-mpv-options: "";
+    in property <string> ytdlp-status: "Click Check to probe yt-dlp on PATH";
+
+    in-out property <bool> subtitles-enabled: true;
+    in-out property <int> subtitle-font-size: 42;
+    in-out property <string> subtitle-color: "#FFFFFF";
+    in-out property <string> prefer-audio-language: "eng";
+
     in property <[FolderItemData]> root-folders;
     in property <string> cache-status: "";
     in property <string> default-player-status: "Checking...";
+    in property <string> backup-status: "";
+    in property <[InfoRowData]> diagnostics-rows;
     in property <string> app-version: "0.1.2";
+    in property <string> system-summary: "";
 
+    in property <[ShortcutItemData]> shortcuts;
+    in property <int> shortcuts-custom-count: 0;
+    in-out property <string> shortcuts-filter-query: "";
+    in-out property <string> shortcuts-conflict-action-id: "";
+    in-out property <string> shortcuts-conflict-other-id: "";
+    in-out property <string> shortcuts-conflict-other-label: "";
+    in-out property <string> shortcuts-conflict-combo: "";
+
+    callback tab-changed(int);
+    callback commit-settings-sidebar-width(length);
     callback theme-changed(string, bool);
+    callback dynamic-color-changed(bool);
     callback accent-changed(string);
+    callback setting-bool-changed(string, bool);
+    callback setting-string-changed(string, string);
+    callback setting-int-changed(string, int);
+    callback default-library-mode-changed(LibraryViewMode);
+    callback default-library-layout-changed(bool);
+
     callback select-folder();
     callback remove-folder(string);
+    callback reveal-in-explorer(string);
     callback prune-cache();
     callback clear-thumbnails();
     callback register-default-player();
+    callback check-ytdlp();
 
-    padding: self.width < 640px ? 16px : 28px;
-    spacing: 16px;
+    callback shortcuts-filter-changed(string);
+    callback shortcut-recording-changed(bool);
+    callback record-shortcut-combo(string, string);
+    callback clear-shortcut(string);
+    callback reset-shortcut(string);
+    callback resolve-shortcut-conflict-replace(string, string, string);
+    callback resolve-shortcut-conflict-swap(string, string);
+    callback reset-all-shortcuts();
 
-    HorizontalLayout {
-        alignment: space-between;
-        height: 36px;
-        Text {
-            text: "Settings";
-            font-size: 22px;
-            font-weight: 600;
-            color: FluentTokens.text-primary;
-            vertical-alignment: center;
+    callback export-settings();
+    callback import-settings();
+    callback restore-defaults();
+    callback refresh-diagnostics();
+    callback copy-system-info();
+
+    property <bool> is-wide: root.width >= 720px;
+    property <length> clamped-sidebar-w: Math.clamp(root.settings-sidebar-width, 160px, min(280px, max(160px, root.width - 380px)));
+    property <length> drag-start-w: 210px;
+    property <bool> is-dragging: false;
+
+    background: transparent;
+
+    // Wide Mode (>= 720px): Resizable left sub-sidebar + scrollable content pane
+    if root.is-wide : HorizontalLayout {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+
+        Rectangle {
+            width: root.clamped-sidebar-w;
+            background: FluentTokens.surface-container-low;
+
+            VerticalLayout {
+                padding: 14px;
+                spacing: 4px;
+                alignment: start;
+
+                Text {
+                    text: "Settings";
+                    font-size: 18px;
+                    font-weight: 700;
+                    color: FluentTokens.text-primary;
+                    height: 34px;
+                    vertical-alignment: center;
+                }
+
+                for cat in [
+                    { id: 0, label: "Appearance & Themes" },
+                    { id: 1, label: "Player & Controls" },
+                    { id: 2, label: "Folders & Storage" },
+                    { id: 3, label: "Keyboard Shortcuts" },
+                    { id: 4, label: "libmpv Engine & HWDEC" },
+                    { id: 5, label: "Subtitles & Audio" },
+                    { id: 6, label: "Backup & Sync" },
+                    { id: 7, label: "System Diagnostics" },
+                    { id: 8, label: "About" },
+                ] : Rectangle {
+                    height: 34px;
+                    border-radius: FluentTokens.radius-md;
+                    background: root.active-tab == cat.id
+                        ? FluentTokens.accent-container
+                        : (ct.has-hover ? FluentTokens.bg-subtle-hover : transparent);
+
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        Text {
+                            text: cat.label;
+                            font-size: 12px;
+                            font-weight: root.active-tab == cat.id ? 700 : 500;
+                            color: root.active-tab == cat.id ? FluentTokens.accent : FluentTokens.text-primary;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                    }
+
+                    ct := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.active-tab = cat.id;
+                            root.tab-changed(cat.id);
+                        }
+                    }
+                }
+            }
+        }
+
+        // Resizable Divider
+        Rectangle {
+            width: 6px;
+            background: transparent;
+            Rectangle {
+                x: 2px;
+                width: (rt.has-hover || root.is-dragging) ? 2px : 1px;
+                height: parent.height;
+                background: (rt.has-hover || root.is-dragging) ? FluentTokens.accent : FluentTokens.border-subtle;
+            }
+            rt := TouchArea {
+                mouse-cursor: col-resize;
+                pointer-event(ev) => {
+                    if (ev.button == PointerEventButton.left) {
+                        if (ev.kind == PointerEventKind.down) {
+                            root.is-dragging = true;
+                            root.drag-start-w = root.clamped-sidebar-w;
+                        } else if (ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel) {
+                            root.is-dragging = false;
+                            root.commit-settings-sidebar-width(root.settings-sidebar-width);
+                        }
+                    }
+                }
+                moved => {
+                    if (root.is-dragging) {
+                        root.settings-sidebar-width = Math.clamp(
+                            root.drag-start-w + (self.mouse-x - self.pressed-x),
+                            160px,
+                            280px
+                        );
+                    }
+                }
+            }
+        }
+
+        // Right Content Pane
+        SmoothScrollView {
+            horizontal-stretch: 1;
+            VerticalLayout {
+                padding: 24px;
+                spacing: 14px;
+                alignment: start;
+
+                if root.active-tab == 0 : AppearanceSettingsPanel {
+                    theme-mode <=> root.theme-mode;
+                    amoled-mode <=> root.amoled-mode;
+                    dynamic-color <=> root.dynamic-color;
+                    accent-preset <=> root.accent-preset;
+                    show-thumbnails <=> root.show-thumbnails;
+                    thumbnail-mode <=> root.thumbnail-mode;
+                    thumbnail-frame-pos <=> root.thumbnail-frame-pos;
+                    high-contrast <=> root.high-contrast;
+                    compact-ui <=> root.compact-ui;
+                    reduced-motion <=> root.reduced-motion;
+                    default-library-mode <=> root.default-library-mode;
+                    default-library-is-grid <=> root.default-library-is-grid;
+                    theme-changed(m, a) => { root.theme-changed(m, a); }
+                    dynamic-color-changed(v) => { root.dynamic-color-changed(v); }
+                    accent-changed(p) => { root.accent-changed(p); }
+                    setting-bool-changed(k, v) => { root.setting-bool-changed(k, v); }
+                    setting-string-changed(k, v) => { root.setting-string-changed(k, v); }
+                    setting-int-changed(k, v) => { root.setting-int-changed(k, v); }
+                    default-library-mode-changed(m) => { root.default-library-mode-changed(m); }
+                    default-library-layout-changed(g) => { root.default-library-layout-changed(g); }
+                    clear-thumbnails => { root.clear-thumbnails(); }
+                }
+
+                if root.active-tab == 1 : PlayerSettingsPanel {
+                    auto-play-next <=> root.auto-play-next;
+                    resume-playback-prompt <=> root.resume-playback-prompt;
+                    remember-last-page <=> root.remember-last-page;
+                    show-hover-island <=> root.show-hover-island;
+                    remember-volume <=> root.remember-volume;
+                    seek-step-seconds <=> root.seek-step-seconds;
+                    hide-controls-timeout-ms <=> root.hide-controls-timeout-ms;
+                    default-player-status: root.default-player-status;
+                    setting-bool-changed(k, v) => { root.setting-bool-changed(k, v); }
+                    setting-int-changed(k, v) => { root.setting-int-changed(k, v); }
+                    register-default-player => { root.register-default-player(); }
+                }
+
+                if root.active-tab == 2 : FoldersSettingsPanel {
+                    root-folders: root.root-folders;
+                    cache-status: root.cache-status;
+                    select-folder => { root.select-folder(); }
+                    remove-folder(p) => { root.remove-folder(p); }
+                    reveal-in-explorer(p) => { root.reveal-in-explorer(p); }
+                    prune-cache => { root.prune-cache(); }
+                    clear-thumbnails => { root.clear-thumbnails(); }
+                }
+
+                if root.active-tab == 3 : ShortcutsSettingsPanel {
+                    shortcuts: root.shortcuts;
+                    custom-count: root.shortcuts-custom-count;
+                    filter-query <=> root.shortcuts-filter-query;
+                    conflict-action-id <=> root.shortcuts-conflict-action-id;
+                    conflict-other-id: root.shortcuts-conflict-other-id;
+                    conflict-other-label: root.shortcuts-conflict-other-label;
+                    conflict-combo: root.shortcuts-conflict-combo;
+                    filter-changed(q) => { root.shortcuts-filter-changed(q); }
+                    recording-state-changed(r) => { root.shortcut-recording-changed(r); }
+                    record-key-combo(id, combo) => { root.record-shortcut-combo(id, combo); }
+                    clear-shortcut(id) => { root.clear-shortcut(id); }
+                    reset-shortcut(id) => { root.reset-shortcut(id); }
+                    resolve-conflict-replace(a, b, c) => { root.resolve-shortcut-conflict-replace(a, b, c); }
+                    resolve-conflict-swap(a, b) => { root.resolve-shortcut-conflict-swap(a, b); }
+                    reset-all-shortcuts => { root.reset-all-shortcuts(); }
+                }
+
+                if root.active-tab == 4 : EngineSettingsPanel {
+                    hardware-decoding <=> root.hardware-decoding;
+                    video-output <=> root.video-output;
+                    audio-normalization <=> root.audio-normalization;
+                    deinterlace <=> root.deinterlace;
+                    custom-mpv-options <=> root.custom-mpv-options;
+                    ytdlp-status: root.ytdlp-status;
+                    setting-string-changed(k, v) => { root.setting-string-changed(k, v); }
+                    setting-bool-changed(k, v) => { root.setting-bool-changed(k, v); }
+                    check-ytdlp => { root.check-ytdlp(); }
+                }
+
+                if root.active-tab == 5 : SubtitlesSettingsPanel {
+                    subtitles-enabled <=> root.subtitles-enabled;
+                    subtitle-font-size <=> root.subtitle-font-size;
+                    subtitle-color <=> root.subtitle-color;
+                    prefer-audio-language <=> root.prefer-audio-language;
+                    setting-bool-changed(k, v) => { root.setting-bool-changed(k, v); }
+                    setting-int-changed(k, v) => { root.setting-int-changed(k, v); }
+                    setting-string-changed(k, v) => { root.setting-string-changed(k, v); }
+                }
+
+                if root.active-tab == 6 : BackupSettingsPanel {
+                    backup-status: root.backup-status;
+                    export-settings => { root.export-settings(); }
+                    import-settings => { root.import-settings(); }
+                    restore-defaults => { root.restore-defaults(); }
+                }
+
+                if root.active-tab == 7 : DiagnosticsSettingsPanel {
+                    rows: root.diagnostics-rows;
+                    refresh-diagnostics => { root.refresh-diagnostics(); }
+                }
+
+                if root.active-tab == 8 : AboutSettingsPanel {
+                    app-version: root.app-version;
+                    system-summary: root.system-summary;
+                    copy-system-info => { root.copy-system-info(); }
+                }
+            }
         }
     }
 
-    // Category Tabs
-    HorizontalLayout {
-        spacing: 8px;
-        alignment: start;
-        height: 32px;
+    // Narrow Mode (< 720px): Sticky horizontal category pill bar + scrollable content
+    if !root.is-wide : VerticalLayout {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
 
-        CategoryPill {
-            label: "Appearance";
-            active: active-tab == 0;
-            clicked => { root.active-tab = 0; }
+        Rectangle {
+            height: 46px;
+            background: FluentTokens.surface-container-low;
+            Flickable {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                content-width: narrow-cats.preferred-width + 24px;
+                narrow-cats := HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    spacing: 6px;
+                    alignment: start;
+                    for cat in [
+                        { id: 0, label: "Appearance" },
+                        { id: 1, label: "Player" },
+                        { id: 2, label: "Folders" },
+                        { id: 3, label: "Shortcuts" },
+                        { id: 4, label: "Engine" },
+                        { id: 5, label: "Subtitles" },
+                        { id: 6, label: "Backup" },
+                        { id: 7, label: "Diagnostics" },
+                        { id: 8, label: "About" },
+                    ] : SettingsPill {
+                        label: cat.label;
+                        active: root.active-tab == cat.id;
+                        y: (parent.height - self.height) / 2;
+                        clicked => {
+                            root.active-tab = cat.id;
+                            root.tab-changed(cat.id);
+                        }
+                    }
+                }
+            }
         }
-        CategoryPill {
-            label: "Folders & Storage";
-            active: active-tab == 1;
-            clicked => { root.active-tab = 1; }
-        }
-        CategoryPill {
-            label: "Default Player";
-            active: active-tab == 2;
-            clicked => { root.active-tab = 2; }
-        }
-        CategoryPill {
-            label: "About";
-            active: active-tab == 3;
-            clicked => { root.active-tab = 3; }
-        }
-    }
 
-    Flickable {
-        vertical-stretch: 1;
-        content-width: self.width;
-
-        VerticalLayout {
-            spacing: 14px;
-            alignment: start;
-
-            // TAB 0: Appearance
-            if active-tab == 0 : VerticalLayout {
+        SmoothScrollView {
+            vertical-stretch: 1;
+            VerticalLayout {
+                padding: 16px;
                 spacing: 12px;
+                alignment: start;
 
-                Rectangle {
-                    border-radius: FluentTokens.radius-xl;
-                    background: FluentTokens.bg-card;
-                    border-width: 1px;
-                    border-color: FluentTokens.border-card;
-
-                    VerticalLayout {
-                        padding: 18px;
-                        spacing: 14px;
-
-                        Text {
-                            text: "Theme Mode";
-                            font-size: 14px;
-                            font-weight: 600;
-                            color: FluentTokens.text-primary;
-                        }
-
-                        HorizontalLayout {
-                            spacing: 8px;
-                            alignment: start;
-
-                            for mode in [
-                                { id: "system", label: "System" },
-                                { id: "dark", label: "Dark" },
-                                { id: "light", label: "Light" },
-                            ] : CategoryPill {
-                                label: mode.label;
-                                active: root.theme-mode == mode.id;
-                                clicked => {
-                                    root.theme-mode = mode.id;
-                                    root.theme-changed(root.theme-mode, root.amoled-mode);
-                                }
-                            }
-                        }
-
-                        Rectangle {
-                            height: 1px;
-                            background: FluentTokens.border-subtle;
-                        }
-
-                        HorizontalLayout {
-                            alignment: space-between;
-                            VerticalLayout {
-                                spacing: 2px;
-                                Text {
-                                    text: "AMOLED Pure Black";
-                                    font-size: 13px;
-                                    font-weight: 600;
-                                    color: FluentTokens.text-primary;
-                                }
-                                Text {
-                                    text: "Use #000000 backgrounds when Dark theme is active";
-                                    font-size: 11px;
-                                    color: FluentTokens.text-secondary;
-                                }
-                            }
-
-                            CategoryPill {
-                                label: root.amoled-mode ? "Enabled" : "Disabled";
-                                active: root.amoled-mode;
-                                clicked => {
-                                    root.amoled-mode = !root.amoled-mode;
-                                    root.theme-changed(root.theme-mode, root.amoled-mode);
-                                }
-                            }
-                        }
-
-                        Rectangle {
-                            height: 1px;
-                            background: FluentTokens.border-subtle;
-                        }
-
-                        Text {
-                            text: "Accent Color Preset";
-                            font-size: 13px;
-                            font-weight: 600;
-                            color: FluentTokens.text-primary;
-                        }
-
-                        HorizontalLayout {
-                            spacing: 6px;
-                            alignment: start;
-
-                            for pal in [
-                                { id: "default", label: "Fluent" },
-                                { id: "seal", label: "Seal" },
-                                { id: "amoled", label: "AMOLED" },
-                                { id: "nord", label: "Nord" },
-                                { id: "catppuccin", label: "Mocha" },
-                                { id: "sunset", label: "Sunset" },
-                            ] : CategoryPill {
-                                label: pal.label;
-                                active: root.accent-preset == pal.id;
-                                clicked => {
-                                    root.accent-preset = pal.id;
-                                    root.accent-changed(pal.id);
-                                }
-                            }
-                        }
-
-                        HorizontalLayout {
-                            spacing: 6px;
-                            alignment: start;
-
-                            for pal in [
-                                { id: "ocean", label: "Ocean" },
-                                { id: "cinematic", label: "Cinematic" },
-                                { id: "blue", label: "Blue" },
-                                { id: "emerald", label: "Emerald" },
-                                { id: "rose", label: "Rose" },
-                                { id: "midnight", label: "Midnight" },
-                            ] : CategoryPill {
-                                label: pal.label;
-                                active: root.accent-preset == pal.id;
-                                clicked => {
-                                    root.accent-preset = pal.id;
-                                    root.accent-changed(pal.id);
-                                }
-                            }
-                        }
-                    }
+                if root.active-tab == 0 : AppearanceSettingsPanel {
+                    theme-mode <=> root.theme-mode;
+                    amoled-mode <=> root.amoled-mode;
+                    dynamic-color <=> root.dynamic-color;
+                    accent-preset <=> root.accent-preset;
+                    show-thumbnails <=> root.show-thumbnails;
+                    thumbnail-mode <=> root.thumbnail-mode;
+                    thumbnail-frame-pos <=> root.thumbnail-frame-pos;
+                    high-contrast <=> root.high-contrast;
+                    compact-ui <=> root.compact-ui;
+                    reduced-motion <=> root.reduced-motion;
+                    default-library-mode <=> root.default-library-mode;
+                    default-library-is-grid <=> root.default-library-is-grid;
+                    theme-changed(m, a) => { root.theme-changed(m, a); }
+                    dynamic-color-changed(v) => { root.dynamic-color-changed(v); }
+                    accent-changed(p) => { root.accent-changed(p); }
+                    setting-bool-changed(k, v) => { root.setting-bool-changed(k, v); }
+                    setting-string-changed(k, v) => { root.setting-string-changed(k, v); }
+                    setting-int-changed(k, v) => { root.setting-int-changed(k, v); }
+                    default-library-mode-changed(m) => { root.default-library-mode-changed(m); }
+                    default-library-layout-changed(g) => { root.default-library-layout-changed(g); }
+                    clear-thumbnails => { root.clear-thumbnails(); }
                 }
-            }
 
-            // TAB 1: Folders & Storage
-            if active-tab == 1 : VerticalLayout {
-                spacing: 12px;
-
-                Rectangle {
-                    border-radius: FluentTokens.radius-xl;
-                    background: FluentTokens.bg-card;
-                    border-width: 1px;
-                    border-color: FluentTokens.border-card;
-
-                    VerticalLayout {
-                        padding: 18px;
-                        spacing: 12px;
-
-                        HorizontalLayout {
-                            alignment: space-between;
-                            Text {
-                                text: "Library Root Folders (" + root-folders.length + ")";
-                                font-size: 14px;
-                                font-weight: 600;
-                                color: FluentTokens.text-primary;
-                                vertical-alignment: center;
-                            }
-                            Rectangle {
-                                width: 112px;
-                                height: 30px;
-                                border-radius: FluentTokens.radius-md;
-                                background: sf-t.has-hover ? FluentTokens.accent.brighter(0.1) : FluentTokens.accent;
-                                Text {
-                                    text: "+ Select Folder";
-                                    font-size: 12px;
-                                    font-weight: 600;
-                                    color: FluentTokens.text-on-accent;
-                                    horizontal-alignment: center;
-                                    vertical-alignment: center;
-                                }
-                                sf-t := TouchArea {
-                                    mouse-cursor: pointer;
-                                    clicked => { root.select-folder(); }
-                                }
-                            }
-                        }
-
-                        for folder in root-folders : Rectangle {
-                            height: 48px;
-                            border-radius: FluentTokens.radius-md;
-                            background: FluentTokens.bg-window;
-                            border-width: 1px;
-                            border-color: FluentTokens.border-subtle;
-
-                            HorizontalLayout {
-                                padding-left: 12px;
-                                padding-right: 10px;
-                                spacing: 10px;
-
-                                VerticalLayout {
-                                    horizontal-stretch: 1;
-                                    alignment: center;
-                                    spacing: 2px;
-                                    Text {
-                                        text: folder.name;
-                                        font-size: 12px;
-                                        font-weight: 600;
-                                        color: FluentTokens.text-primary;
-                                        overflow: elide;
-                                    }
-                                    Text {
-                                        text: folder.path + " · " + folder.count-text;
-                                        font-size: 11px;
-                                        color: FluentTokens.text-secondary;
-                                        overflow: elide;
-                                    }
-                                }
-
-                                Rectangle {
-                                    width: 68px;
-                                    height: 26px;
-                                    y: (parent.height - self.height) / 2;
-                                    border-radius: FluentTokens.radius-sm;
-                                    background: rm-t.has-hover ? #ef444433 : FluentTokens.bg-card;
-                                    Text {
-                                        text: "Remove";
-                                        font-size: 11px;
-                                        color: rm-t.has-hover ? #ef4444 : FluentTokens.text-secondary;
-                                        horizontal-alignment: center;
-                                        vertical-alignment: center;
-                                    }
-                                    rm-t := TouchArea {
-                                        mouse-cursor: pointer;
-                                        clicked => { root.remove-folder(folder.path); }
-                                    }
-                                }
-                            }
-                        }
-
-                        HorizontalLayout {
-                            spacing: 10px;
-                            padding-top: 6px;
-                            alignment: start;
-
-                            CategoryPill {
-                                label: "Prune Missing Cache";
-                                clicked => { root.prune-cache(); }
-                            }
-                            CategoryPill {
-                                label: "Clear Thumbnail Cache";
-                                clicked => { root.clear-thumbnails(); }
-                            }
-                        }
-
-                        if cache-status != "" : Text {
-                            text: cache-status;
-                            font-size: 11px;
-                            color: FluentTokens.accent;
-                        }
-                    }
+                if root.active-tab == 1 : PlayerSettingsPanel {
+                    auto-play-next <=> root.auto-play-next;
+                    resume-playback-prompt <=> root.resume-playback-prompt;
+                    remember-last-page <=> root.remember-last-page;
+                    show-hover-island <=> root.show-hover-island;
+                    remember-volume <=> root.remember-volume;
+                    seek-step-seconds <=> root.seek-step-seconds;
+                    hide-controls-timeout-ms <=> root.hide-controls-timeout-ms;
+                    default-player-status: root.default-player-status;
+                    setting-bool-changed(k, v) => { root.setting-bool-changed(k, v); }
+                    setting-int-changed(k, v) => { root.setting-int-changed(k, v); }
+                    register-default-player => { root.register-default-player(); }
                 }
-            }
 
-            // TAB 2: Default Player
-            if active-tab == 2 : Rectangle {
-                border-radius: FluentTokens.radius-xl;
-                background: FluentTokens.bg-card;
-                border-width: 1px;
-                border-color: FluentTokens.border-card;
-
-                VerticalLayout {
-                    padding: 18px;
-                    spacing: 12px;
-
-                    Text {
-                        text: "Windows Default Video Player";
-                        font-size: 14px;
-                        font-weight: 600;
-                        color: FluentTokens.text-primary;
-                    }
-                    Text {
-                        text: default-player-status;
-                        font-size: 12px;
-                        color: FluentTokens.text-secondary;
-                    }
-                    HorizontalLayout {
-                        alignment: start;
-                        Rectangle {
-                            width: 220px;
-                            height: 32px;
-                            border-radius: FluentTokens.radius-md;
-                            background: dp-t.has-hover ? FluentTokens.accent.brighter(0.1) : FluentTokens.accent;
-                            Text {
-                                text: "Set as Default Video Player";
-                                font-size: 12px;
-                                font-weight: 600;
-                                color: FluentTokens.text-on-accent;
-                                horizontal-alignment: center;
-                                vertical-alignment: center;
-                            }
-                            dp-t := TouchArea {
-                                mouse-cursor: pointer;
-                                clicked => { root.register-default-player(); }
-                            }
-                        }
-                    }
+                if root.active-tab == 2 : FoldersSettingsPanel {
+                    root-folders: root.root-folders;
+                    cache-status: root.cache-status;
+                    select-folder => { root.select-folder(); }
+                    remove-folder(p) => { root.remove-folder(p); }
+                    reveal-in-explorer(p) => { root.reveal-in-explorer(p); }
+                    prune-cache => { root.prune-cache(); }
+                    clear-thumbnails => { root.clear-thumbnails(); }
                 }
-            }
 
-            // TAB 3: About
-            if active-tab == 3 : Rectangle {
-                border-radius: FluentTokens.radius-xl;
-                background: FluentTokens.bg-card;
-                border-width: 1px;
-                border-color: FluentTokens.border-card;
+                if root.active-tab == 3 : ShortcutsSettingsPanel {
+                    shortcuts: root.shortcuts;
+                    custom-count: root.shortcuts-custom-count;
+                    filter-query <=> root.shortcuts-filter-query;
+                    conflict-action-id <=> root.shortcuts-conflict-action-id;
+                    conflict-other-id: root.shortcuts-conflict-other-id;
+                    conflict-other-label: root.shortcuts-conflict-other-label;
+                    conflict-combo: root.shortcuts-conflict-combo;
+                    filter-changed(q) => { root.shortcuts-filter-changed(q); }
+                    recording-state-changed(r) => { root.shortcut-recording-changed(r); }
+                    record-key-combo(id, combo) => { root.record-shortcut-combo(id, combo); }
+                    clear-shortcut(id) => { root.clear-shortcut(id); }
+                    reset-shortcut(id) => { root.reset-shortcut(id); }
+                    resolve-conflict-replace(a, b, c) => { root.resolve-shortcut-conflict-replace(a, b, c); }
+                    resolve-conflict-swap(a, b) => { root.resolve-shortcut-conflict-swap(a, b); }
+                    reset-all-shortcuts => { root.reset-all-shortcuts(); }
+                }
 
-                VerticalLayout {
-                    padding: 18px;
-                    spacing: 10px;
+                if root.active-tab == 4 : EngineSettingsPanel {
+                    hardware-decoding <=> root.hardware-decoding;
+                    video-output <=> root.video-output;
+                    audio-normalization <=> root.audio-normalization;
+                    deinterlace <=> root.deinterlace;
+                    custom-mpv-options <=> root.custom-mpv-options;
+                    ytdlp-status: root.ytdlp-status;
+                    setting-string-changed(k, v) => { root.setting-string-changed(k, v); }
+                    setting-bool-changed(k, v) => { root.setting-bool-changed(k, v); }
+                    check-ytdlp => { root.check-ytdlp(); }
+                }
 
-                    HorizontalLayout {
-                        spacing: 12px;
-                        alignment: start;
+                if root.active-tab == 5 : SubtitlesSettingsPanel {
+                    subtitles-enabled <=> root.subtitles-enabled;
+                    subtitle-font-size <=> root.subtitle-font-size;
+                    subtitle-color <=> root.subtitle-color;
+                    prefer-audio-language <=> root.prefer-audio-language;
+                    setting-bool-changed(k, v) => { root.setting-bool-changed(k, v); }
+                    setting-int-changed(k, v) => { root.setting-int-changed(k, v); }
+                    setting-string-changed(k, v) => { root.setting-string-changed(k, v); }
+                }
 
-                        Image {
-                            source: @image-url("../../icons/128x128.png");
-                            width: 40px;
-                            height: 40px;
-                            y: (parent.height - self.height) / 2;
-                            image-fit: contain;
-                        }
+                if root.active-tab == 6 : BackupSettingsPanel {
+                    backup-status: root.backup-status;
+                    export-settings => { root.export-settings(); }
+                    import-settings => { root.import-settings(); }
+                    restore-defaults => { root.restore-defaults(); }
+                }
 
-                        VerticalLayout {
-                            alignment: center;
-                            spacing: 2px;
-                            Text {
-                                text: "Nosved Player Desktop";
-                                font-size: 16px;
-                                font-weight: 700;
-                                color: FluentTokens.text-primary;
-                            }
-                            Text {
-                                text: "Version " + app-version + " · Pure Rust + Slint + libmpv";
-                                font-size: 12px;
-                                color: FluentTokens.accent;
-                            }
-                        }
-                    }
-                    Text {
-                        text: "Native Windows x64 media player with D3D11VA hardware decoding, zero embedded browser runtime, and SQLite live folder library.";
-                        font-size: 12px;
-                        color: FluentTokens.text-secondary;
-                        wrap: word-wrap;
-                    }
+                if root.active-tab == 7 : DiagnosticsSettingsPanel {
+                    rows: root.diagnostics-rows;
+                    refresh-diagnostics => { root.refresh-diagnostics(); }
+                }
+
+                if root.active-tab == 8 : AboutSettingsPanel {
+                    app-version: root.app-version;
+                    system-summary: root.system-summary;
+                    copy-system-info => { root.copy-system-info(); }
                 }
             }
         }
