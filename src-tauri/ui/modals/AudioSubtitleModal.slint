@@ -1,0 +1,193 @@
+import { FluentTokens, TrackItemData } from "../tokens.slint";
+
+export component AudioSubtitleModal inherits Rectangle {
+    in property <[TrackItemData]> audio-tracks;
+    in property <[TrackItemData]> subtitle-tracks;
+
+    callback select-audio(string);
+    callback select-subtitle(string);
+    callback load-subtitle-file();
+    callback close();
+
+    background: #00000088;
+
+    TouchArea {
+        clicked => { root.close(); }
+    }
+
+    Rectangle {
+        width: Math.min(540px, parent.width - 32px);
+        height: Math.min(460px, parent.height - 48px);
+        border-radius: FluentTokens.radius-xl;
+        background: FluentTokens.bg-card;
+        border-width: 1px;
+        border-color: FluentTokens.border-card;
+
+        TouchArea {}
+
+        VerticalLayout {
+            padding: 20px;
+            spacing: 14px;
+
+            HorizontalLayout {
+                alignment: space-between;
+                Text {
+                    text: "Audio & Subtitles";
+                    font-size: 16px;
+                    font-weight: 600;
+                    color: FluentTokens.text-primary;
+                    vertical-alignment: center;
+                }
+                Rectangle {
+                    width: 28px;
+                    height: 28px;
+                    border-radius: 6px;
+                    background: cl-t.has-hover ? FluentTokens.bg-subtle-hover : transparent;
+                    Text {
+                        text: "✕";
+                        color: FluentTokens.text-secondary;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    cl-t := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.close(); }
+                    }
+                }
+            }
+
+            Flickable {
+                vertical-stretch: 1;
+                content-width: self.width;
+
+                VerticalLayout {
+                    spacing: 14px;
+                    alignment: start;
+
+                    Text {
+                        text: "AUDIO TRACKS";
+                        font-size: 11px;
+                        font-weight: 700;
+                        color: FluentTokens.accent;
+                    }
+
+                    for tr in audio-tracks : Rectangle {
+                        height: 38px;
+                        border-radius: FluentTokens.radius-md;
+                        background: tr.selected ? FluentTokens.bg-subtle-active : (at.has-hover ? FluentTokens.bg-subtle-hover : FluentTokens.bg-window);
+                        border-width: 1px;
+                        border-color: tr.selected ? FluentTokens.accent : FluentTokens.border-card;
+
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            padding-right: 12px;
+                            alignment: space-between;
+                            Text {
+                                text: tr.label;
+                                font-size: 12px;
+                                font-weight: tr.selected ? 600 : 400;
+                                color: FluentTokens.text-primary;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                            Text {
+                                text: tr.detail;
+                                font-size: 11px;
+                                color: FluentTokens.text-secondary;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        at := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.select-audio(tr.id); }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        alignment: space-between;
+                        Text {
+                            text: "SUBTITLE TRACKS";
+                            font-size: 11px;
+                            font-weight: 700;
+                            color: FluentTokens.accent;
+                            vertical-alignment: center;
+                        }
+
+                        Rectangle {
+                            width: 130px;
+                            height: 26px;
+                            border-radius: FluentTokens.radius-sm;
+                            background: lf-t.has-hover ? FluentTokens.bg-card-hover : FluentTokens.bg-window;
+                            border-width: 1px;
+                            border-color: FluentTokens.border-card;
+                            Text {
+                                text: "+ Load Subtitle";
+                                font-size: 11px;
+                                color: FluentTokens.text-primary;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            lf-t := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.load-subtitle-file(); }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        height: 36px;
+                        border-radius: FluentTokens.radius-md;
+                        background: off-t.has-hover ? FluentTokens.bg-subtle-hover : FluentTokens.bg-window;
+                        border-width: 1px;
+                        border-color: FluentTokens.border-card;
+                        Text {
+                            x: 12px;
+                            text: "Off (Disable Subtitles)";
+                            font-size: 12px;
+                            color: FluentTokens.text-secondary;
+                            vertical-alignment: center;
+                        }
+                        off-t := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.select-subtitle("no"); }
+                        }
+                    }
+
+                    for tr in subtitle-tracks : Rectangle {
+                        height: 38px;
+                        border-radius: FluentTokens.radius-md;
+                        background: tr.selected ? FluentTokens.bg-subtle-active : (st.has-hover ? FluentTokens.bg-subtle-hover : FluentTokens.bg-window);
+                        border-width: 1px;
+                        border-color: tr.selected ? FluentTokens.accent : FluentTokens.border-card;
+
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            padding-right: 12px;
+                            alignment: space-between;
+                            Text {
+                                text: tr.label;
+                                font-size: 12px;
+                                font-weight: tr.selected ? 600 : 400;
+                                color: FluentTokens.text-primary;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                            Text {
+                                text: tr.detail;
+                                font-size: 11px;
+                                color: FluentTokens.text-secondary;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        st := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.select-subtitle(tr.id); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,187 @@
+import { FluentTokens } from "../tokens.slint";
+
+export component OpenUrlModal inherits Rectangle {
+    in-out property <string> url-text: "";
+    in-out property <string> ytdl-format: "best";
+    in-out property <string> error-text: "";
+
+    callback play-stream(string, string);
+    callback close();
+
+    background: #00000088;
+
+    TouchArea {
+        clicked => { root.close(); }
+    }
+
+    Rectangle {
+        width: Math.min(520px, parent.width - 32px);
+        height: 290px;
+        border-radius: FluentTokens.radius-xl;
+        background: FluentTokens.bg-card;
+        border-width: 1px;
+        border-color: FluentTokens.border-card;
+
+        // Absorb clicks inside modal
+        TouchArea {}
+
+        VerticalLayout {
+            padding: 20px;
+            spacing: 14px;
+
+            HorizontalLayout {
+                alignment: space-between;
+                Text {
+                    text: "Open Network Stream / URL";
+                    font-size: 16px;
+                    font-weight: 600;
+                    color: FluentTokens.text-primary;
+                    vertical-alignment: center;
+                }
+                Rectangle {
+                    width: 28px;
+                    height: 28px;
+                    border-radius: 6px;
+                    background: cl-t.has-hover ? FluentTokens.bg-subtle-hover : transparent;
+                    Text {
+                        text: "✕";
+                        color: FluentTokens.text-secondary;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    cl-t := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.close(); }
+                    }
+                }
+            }
+
+            Text {
+                text: "Supports HTTP/HTTPS, HLS (.m3u8), DASH (.mpd), RTSP, and yt-dlp sites";
+                font-size: 11px;
+                color: FluentTokens.text-secondary;
+            }
+
+            Rectangle {
+                height: 36px;
+                border-radius: FluentTokens.radius-md;
+                background: FluentTokens.bg-window;
+                border-width: 1px;
+                border-color: FluentTokens.border-card;
+
+                TextInput {
+                    x: 10px;
+                    width: parent.width - 20px;
+                    height: parent.height;
+                    text <=> root.url-text;
+                    font-size: 13px;
+                    color: FluentTokens.text-primary;
+                    vertical-alignment: center;
+                    accepted => { root.play-stream(root.url-text, root.ytdl-format); }
+                }
+
+                if root.url-text == "" : Text {
+                    x: 10px;
+                    text: "https://... or rtsp://...";
+                    font-size: 12px;
+                    color: FluentTokens.text-tertiary;
+                    vertical-alignment: center;
+                }
+            }
+
+            // Quality Selector
+            HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    text: "Quality:";
+                    font-size: 12px;
+                    color: FluentTokens.text-secondary;
+                    vertical-alignment: center;
+                }
+
+                for opt in [
+                    { label: "Best", fmt: "best" },
+                    { label: "1080p", fmt: "bestvideo[height<=1080]+bestaudio/best" },
+                    { label: "720p", fmt: "bestvideo[height<=720]+bestaudio/best" },
+                    { label: "Audio", fmt: "bestaudio" },
+                ] : Rectangle {
+                    height: 26px;
+                    border-radius: FluentTokens.radius-sm;
+                    background: root.ytdl-format == opt.fmt
+                        ? FluentTokens.accent
+                        : (qt.has-hover ? FluentTokens.bg-card-hover : FluentTokens.bg-window);
+                    border-width: 1px;
+                    border-color: FluentTokens.border-card;
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        Text {
+                            text: opt.label;
+                            font-size: 11px;
+                            font-weight: 600;
+                            color: root.ytdl-format == opt.fmt ? FluentTokens.text-on-accent : FluentTokens.text-primary;
+                            vertical-alignment: center;
+                        }
+                    }
+                    qt := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.ytdl-format = opt.fmt; }
+                    }
+                }
+            }
+
+            if error-text != "" : Text {
+                text: error-text;
+                font-size: 11px;
+                color: #ef4444;
+                overflow: elide;
+            }
+
+            Rectangle { vertical-stretch: 1; }
+
+            HorizontalLayout {
+                alignment: end;
+                spacing: 10px;
+
+                Rectangle {
+                    width: 84px;
+                    height: 32px;
+                    border-radius: FluentTokens.radius-md;
+                    background: can-t.has-hover ? FluentTokens.bg-card-hover : FluentTokens.bg-window;
+                    border-width: 1px;
+                    border-color: FluentTokens.border-card;
+                    Text {
+                        text: "Cancel";
+                        font-size: 12px;
+                        color: FluentTokens.text-primary;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    can-t := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.close(); }
+                    }
+                }
+
+                Rectangle {
+                    width: 116px;
+                    height: 32px;
+                    border-radius: FluentTokens.radius-md;
+                    background: go-t.has-hover ? FluentTokens.accent.brighter(0.1) : FluentTokens.accent;
+                    Text {
+                        text: "▶ Play Stream";
+                        font-size: 12px;
+                        font-weight: 600;
+                        color: FluentTokens.text-on-accent;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    go-t := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.play-stream(root.url-text, root.ytdl-format); }
+                    }
+                }
+            }
+        }
+    }
+}

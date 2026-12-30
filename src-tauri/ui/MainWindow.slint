@@ -7,6 +7,9 @@ import {
     FolderItemData,
     BreadcrumbItem,
     PlaylistData,
+    TrackItemData,
+    InfoRowData,
+    SearchResultData,
 } from "tokens.slint";
 import { Sidebar } from "components/Sidebar.slint";
 import { PlayerView } from "views/PlayerView.slint";
@@ -14,6 +17,10 @@ import { HomeView } from "views/HomeView.slint";
 import { LibraryView } from "views/LibraryView.slint";
 import { PlaylistsView } from "views/PlaylistsView.slint";
 import { RecentView } from "views/RecentView.slint";
+import { OpenUrlModal } from "modals/OpenUrlModal.slint";
+import { AudioSubtitleModal } from "modals/AudioSubtitleModal.slint";
+import { MediaInfoModal } from "modals/MediaInfoModal.slint";
+import { GlobalSearchOverlay } from "modals/GlobalSearchOverlay.slint";
 import { FullscreenOverlay } from "FullscreenOverlay.slint";
 
 export {
@@ -25,6 +32,9 @@ export {
     FolderItemData,
     BreadcrumbItem,
     PlaylistData,
+    TrackItemData,
+    InfoRowData,
+    SearchResultData,
     FullscreenOverlay,
 }
 
@@ -59,6 +69,17 @@ export component MainWindow inherits Window {
     in-out property <string> selected-playlist-id: "";
     in-out property <string> selected-playlist-name: "";
     in-out property <[VideoItemData]> selected-playlist-items;
+
+    // Modal visibility & data models
+    in-out property <bool> show-open-url: false;
+    in-out property <string> open-url-error: "";
+    in-out property <bool> show-audio-sub: false;
+    in-out property <[TrackItemData]> audio-tracks;
+    in-out property <[TrackItemData]> subtitle-tracks;
+    in-out property <bool> show-media-info: false;
+    in-out property <[InfoRowData]> media-info-rows;
+    in-out property <bool> show-search: false;
+    in-out property <[SearchResultData]> search-results;
 
     // Player properties
     in-out property <string> media-title: "No media loaded";
@@ -101,6 +122,17 @@ export component MainWindow inherits Window {
     callback play-playlist-item(string, float, int);
     callback refresh-recent-clicked();
 
+    // Modal callbacks
+    callback play-network-stream(string, string);
+    callback open-audio-sub-modal();
+    callback select-audio-track(string);
+    callback select-subtitle-track(string);
+    callback load-subtitle-file();
+    callback open-media-info-modal();
+    callback search-query-changed(string);
+    callback select-search-result(SearchResultData);
+    callback modal-visibility-changed();
+
     // Player callbacks
     callback player-back();
     callback player-toggle-pause();
@@ -124,20 +156,48 @@ export component MainWindow inherits Window {
         height: root.height;
 
         key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                if (root.show-search || root.show-open-url || root.show-audio-sub || root.show-media-info) {
+                    root.show-search = false;
+                    root.show-open-url = false;
+                    root.show-audio-sub = false;
+                    root.show-media-info = false;
+                    root.modal-visibility-changed();
+                    return accept;
+                }
+                if (root.is-fullscreen) {
+                    root.player-exit-fullscreen();
+                    return accept;
+                }
+            }
+            if (event.modifiers.control && (event.text == "f" || event.text == "F")) {
+                root.show-search = !root.show-search;
+                if (root.show-search) {
+                    root.search-query-changed("");
+                }
+                root.modal-visibility-changed();
+                return accept;
+            }
+            if (event.modifiers.control && (event.text == "u" || event.text == "U")) {
+                root.open-url-error = "";
+                root.show-open-url = true;
+                root.modal-visibility-changed();
+                return accept;
+            }
+            if (event.modifiers.alt && event.text == Key.Return && root.active-nav == NavDestination.player) {
+                root.open-media-info-modal();
+                return accept;
+            }
             if (event.modifiers.control && (event.text == "b" || event.text == "B")) {
                 root.sidebar-collapsed = !root.sidebar-collapsed;
                 root.toggle-sidebar();
-                return accept;
-            }
-            if (event.text == Key.Escape && root.is-fullscreen) {
-                root.player-exit-fullscreen();
                 return accept;
             }
             if (event.text == Key.F11) {
                 root.player-toggle-fullscreen();
                 return accept;
             }
-            if (root.active-nav == NavDestination.player) {
+            if (root.active-nav == NavDestination.player && !root.show-search && !root.show-open-url && !root.show-audio-sub && !root.show-media-info) {
                 if (event.text == " ") {
                     root.player-toggle-pause();
                     return accept;
@@ -185,8 +245,16 @@ export component MainWindow inherits Window {
                     root.active-nav = dest;
                     root.navigate(dest);
                 }
-                open-url-clicked => { root.open-url-clicked(); }
-                search-clicked => { root.search-clicked(); }
+                open-url-clicked => {
+                    root.open-url-error = "";
+                    root.show-open-url = true;
+                    root.modal-visibility-changed();
+                }
+                search-clicked => {
+                    root.show-search = true;
+                    root.search-query-changed("");
+                    root.modal-visibility-changed();
+                }
                 toggle-collapse => {
                     root.sidebar-collapsed = !root.sidebar-collapsed;
                     root.toggle-sidebar();
@@ -231,6 +299,8 @@ export component MainWindow inherits Window {
                     toggle-loop => { root.player-toggle-loop(); }
                     toggle-fullscreen => { root.player-toggle-fullscreen(); }
                     open-file-clicked => { root.open-file-clicked(); }
+                    audio-sub-clicked => { root.open-audio-sub-modal(); }
+                    media-info-clicked => { root.open-media-info-modal(); }
                 }
 
                 if active-nav == NavDestination.home : HomeView {
@@ -428,6 +498,66 @@ export component MainWindow inherits Window {
                     }
                 }
             }
+        }
+    }
+
+    if root.show-open-url : OpenUrlModal {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        error-text: root.open-url-error;
+        play-stream(url, fmt) => { root.play-network-stream(url, fmt); }
+        close => {
+            root.show-open-url = false;
+            root.modal-visibility-changed();
+        }
+    }
+
+    if root.show-audio-sub : AudioSubtitleModal {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        audio-tracks: root.audio-tracks;
+        subtitle-tracks: root.subtitle-tracks;
+        select-audio(id) => { root.select-audio-track(id); }
+        select-subtitle(id) => { root.select-subtitle-track(id); }
+        load-subtitle-file => { root.load-subtitle-file(); }
+        close => {
+            root.show-audio-sub = false;
+            root.modal-visibility-changed();
+        }
+    }
+
+    if root.show-media-info : MediaInfoModal {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        media-title: root.media-title;
+        rows: root.media-info-rows;
+        close => {
+            root.show-media-info = false;
+            root.modal-visibility-changed();
+        }
+    }
+
+    if root.show-search : GlobalSearchOverlay {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        results: root.search-results;
+        query-changed(q) => { root.search-query-changed(q); }
+        select-result(item) => {
+            root.show-search = false;
+            root.modal-visibility-changed();
+            root.select-search-result(item);
+        }
+        close => {
+            root.show-search = false;
+            root.modal-visibility-changed();
         }
     }
 }

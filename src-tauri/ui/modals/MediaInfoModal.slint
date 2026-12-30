@@ -1,0 +1,102 @@
+import { FluentTokens, InfoRowData } from "../tokens.slint";
+
+export component MediaInfoModal inherits Rectangle {
+    in property <string> media-title: "";
+    in property <[InfoRowData]> rows;
+
+    callback close();
+
+    background: #00000088;
+
+    TouchArea {
+        clicked => { root.close(); }
+    }
+
+    Rectangle {
+        width: Math.min(560px, parent.width - 32px);
+        height: Math.min(480px, parent.height - 48px);
+        border-radius: FluentTokens.radius-xl;
+        background: FluentTokens.bg-card;
+        border-width: 1px;
+        border-color: FluentTokens.border-card;
+
+        TouchArea {}
+
+        VerticalLayout {
+            padding: 20px;
+            spacing: 12px;
+
+            HorizontalLayout {
+                alignment: space-between;
+                Text {
+                    text: "Media Properties";
+                    font-size: 16px;
+                    font-weight: 600;
+                    color: FluentTokens.text-primary;
+                    vertical-alignment: center;
+                }
+                Rectangle {
+                    width: 28px;
+                    height: 28px;
+                    border-radius: 6px;
+                    background: cl-t.has-hover ? FluentTokens.bg-subtle-hover : transparent;
+                    Text {
+                        text: "✕";
+                        color: FluentTokens.text-secondary;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    cl-t := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.close(); }
+                    }
+                }
+            }
+
+            if media-title != "" : Text {
+                text: media-title;
+                font-size: 12px;
+                color: FluentTokens.accent;
+                overflow: elide;
+            }
+
+            Flickable {
+                vertical-stretch: 1;
+                content-width: self.width;
+
+                VerticalLayout {
+                    spacing: 6px;
+                    alignment: start;
+
+                    for row in rows : Rectangle {
+                        height: 32px;
+                        border-radius: FluentTokens.radius-sm;
+                        background: FluentTokens.bg-window;
+
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 10px;
+                            spacing: 12px;
+                            Text {
+                                text: row.label;
+                                font-size: 12px;
+                                color: FluentTokens.text-secondary;
+                                width: 150px;
+                                vertical-alignment: center;
+                            }
+                            Text {
+                                text: row.value;
+                                font-size: 12px;
+                                font-weight: 500;
+                                color: FluentTokens.text-primary;
+                                horizontal-stretch: 1;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

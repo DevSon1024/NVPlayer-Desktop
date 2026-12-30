@@ -52,6 +52,26 @@ export struct PlaylistData {
     item-count: int,
 }
 
+export struct TrackItemData {
+    id: string,
+    label: string,
+    detail: string,
+    selected: bool,
+}
+
+export struct InfoRowData {
+    label: string,
+    value: string,
+}
+
+export struct SearchResultData {
+    kind: string,
+    title: string,
+    subtitle: string,
+    target-id: string,
+    resume-pos: float,
+}
+
 export global FluentTokens {
     in-out property <ThemeKind> theme: ThemeKind.dark;
     in-out property <color> accent: #60cdff;

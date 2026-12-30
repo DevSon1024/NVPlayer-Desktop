@@ -72,6 +72,8 @@ export component PlayerView inherits Rectangle {
     callback toggle-loop();
     callback toggle-fullscreen();
     callback open-file-clicked();
+    callback audio-sub-clicked();
+    callback media-info-clicked();
 
     background: #000000;
 
@@ -160,6 +162,22 @@ export component PlayerView inherits Rectangle {
                                 vertical-alignment: center;
                             }
                         }
+                    }
+
+                    IconBtn {
+                        label: "CC";
+                        btn-width: 36px;
+                        font-sz: 12;
+                        y: (parent.height - self.height) / 2;
+                        clicked => { root.audio-sub-clicked(); }
+                    }
+
+                    IconBtn {
+                        label: "ℹ";
+                        btn-width: 32px;
+                        font-sz: 13;
+                        y: (parent.height - self.height) / 2;
+                        clicked => { root.media-info-clicked(); }
                     }
 
                     IconBtn {

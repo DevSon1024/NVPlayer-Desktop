@@ -211,6 +211,58 @@ fn refresh_playlists_ui(ui: &MainWindow, state: &AppState) {
     }
 }
 
+fn refresh_tracks_ui(ui: &MainWindow, state: &AppState) {
+    if let Ok(tracks) = state.player().get_tracks() {
+        let audio: Vec<TrackItemData> = tracks
+            .audio_tracks
+            .iter()
+            .map(|t| {
+                let id_str = t.id.to_string();
+                TrackItemData {
+                    id: id_str.clone().into(),
+                    label: t
+                        .title
+                        .clone()
+                        .or_else(|| t.lang.clone())
+                        .unwrap_or_else(|| format!("Audio #{id_str}"))
+                        .into(),
+                    detail: t.lang.clone().unwrap_or_default().into(),
+                    selected: t.selected,
+                }
+            })
+            .collect();
+        let subs: Vec<TrackItemData> = tracks
+            .subtitle_tracks
+            .iter()
+            .map(|t| {
+                let id_str = t.id.to_string();
+                TrackItemData {
+                    id: id_str.clone().into(),
+                    label: t
+                        .title
+                        .clone()
+                        .or_else(|| t.lang.clone())
+                        .unwrap_or_else(|| format!("Subtitle #{id_str}"))
+                        .into(),
+                    detail: t.lang.clone().unwrap_or_default().into(),
+                    selected: t.selected,
+                }
+            })
+            .collect();
+        ui.set_audio_tracks(ModelRc::new(VecModel::from(audio)));
+        ui.set_subtitle_tracks(ModelRc::new(VecModel::from(subs)));
+    }
+}
+
+fn sync_video_modal_occlusion(ui: &MainWindow, state: &AppState) {
+    let any_modal = ui.get_show_open_url()
+        || ui.get_show_audio_sub()
+        || ui.get_show_media_info()
+        || ui.get_show_search();
+    let should_show = ui.get_active_nav() == NavDestination::Player && !any_modal;
+    let _ = state.windows().set_video_visible(should_show);
+}
+
 fn refresh_recent_ui(ui: &MainWindow, state: &AppState) {
     if let Ok(records) = state.database().get_recent_media(50) {
         let items: Vec<VideoItemData> = records
@@ -795,6 +847,254 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 if let Some(app) = ui_w_next.upgrade() {
                     load_and_play_file(&app, &st_next, &path, None);
                 }
+            }
+        }
+    });
+
+    // Modal visibility coordination with Win32 child HWND
+    let ui_w_mv = ui.as_weak();
+    let st_mv = Arc::clone(&state);
+    ui.on_modal_visibility_changed(move || {
+        if let Some(app) = ui_w_mv.upgrade() {
+            sync_video_modal_occlusion(&app, &st_mv);
+        }
+    });
+
+    // Open Network Stream / URL
+    let ui_w_url = ui.as_weak();
+    let st_url = Arc::clone(&state);
+    ui.on_play_network_stream(move |url, fmt| {
+        if let Some(app) = ui_w_url.upgrade() {
+            let fmt_opt = if fmt.is_empty() {
+                None
+            } else {
+                Some(fmt.as_str())
+            };
+            match st_url
+                .player()
+                .load_network_stream(url.as_str(), None, fmt_opt, None, None, None)
+            {
+                Ok(_) => {
+                    app.set_open_url_error("".into());
+                    app.set_show_open_url(false);
+                    app.set_media_title(url);
+                    app.set_active_nav(NavDestination::Player);
+                    sync_video_modal_occlusion(&app, &st_url);
+                }
+                Err(err) => {
+                    app.set_open_url_error(err.to_string().into());
+                }
+            }
+        }
+    });
+
+    // Audio & Subtitles modal
+    let ui_w_as = ui.as_weak();
+    let st_as = Arc::clone(&state);
+    ui.on_open_audio_sub_modal(move || {
+        if let Some(app) = ui_w_as.upgrade() {
+            refresh_tracks_ui(&app, &st_as);
+            app.set_show_audio_sub(true);
+            sync_video_modal_occlusion(&app, &st_as);
+        }
+    });
+
+    let ui_w_sa = ui.as_weak();
+    let st_sa = Arc::clone(&state);
+    ui.on_select_audio_track(move |id| {
+        if st_sa.player().set_audio_track(id.as_str()).is_ok() {
+            if let Some(app) = ui_w_sa.upgrade() {
+                refresh_tracks_ui(&app, &st_sa);
+            }
+        }
+    });
+
+    let ui_w_ss = ui.as_weak();
+    let st_ss = Arc::clone(&state);
+    ui.on_select_subtitle_track(move |id| {
+        let _ = st_ss.player().set_subtitle_track(id.as_str());
+        if let Some(app) = ui_w_ss.upgrade() {
+            refresh_tracks_ui(&app, &st_ss);
+        }
+    });
+
+    let ui_w_ls = ui.as_weak();
+    let st_ls = Arc::clone(&state);
+    ui.on_load_subtitle_file(move || {
+        let exts = vec!["srt".into(), "ass".into(), "ssa".into(), "vtt".into(), "sub".into()];
+        if let Ok(files) = pick_files_with_hwnd(
+            main_hwnd,
+            Some("Select Subtitle File".into()),
+            Some("Subtitle Files".into()),
+            Some(exts),
+            Some(false),
+        ) {
+            if let Some(first) = files.first() {
+                if st_ls.player().add_subtitle_file(first).is_ok() {
+                    if let Some(app) = ui_w_ls.upgrade() {
+                        refresh_tracks_ui(&app, &st_ls);
+                    }
+                }
+            }
+        }
+    });
+
+    // Media Info modal
+    let ui_w_mi = ui.as_weak();
+    let st_mi = Arc::clone(&state);
+    ui.on_open_media_info_modal(move || {
+        if let Some(app) = ui_w_mi.upgrade() {
+            if let Ok(info) = st_mi.player().get_media_info() {
+                let mut rows = Vec::new();
+                let mut push_row = |label: &str, val: Option<String>| {
+                    if let Some(v) = val {
+                        if !v.is_empty() {
+                            rows.push(InfoRowData {
+                                label: label.into(),
+                                value: v.into(),
+                            });
+                        }
+                    }
+                };
+                push_row("File Name", info.general.filename);
+                push_row("Container", info.general.file_format);
+                push_row("Duration", info.general.duration.map(format_time));
+                push_row(
+                    "File Size",
+                    info.general
+                        .file_size
+                        .map(|s| format_bytes(s.max(0) as u64)),
+                );
+                push_row("Video Codec", info.video.codec);
+                push_row(
+                    "Resolution",
+                    match (info.video.width, info.video.height) {
+                        (Some(w), Some(h)) => Some(format!("{w}x{h}")),
+                        _ => None,
+                    },
+                );
+                push_row(
+                    "FPS",
+                    info.video
+                        .container_fps
+                        .or(info.video.estimated_fps)
+                        .map(|f| format!("{f:.2} fps")),
+                );
+                push_row("HW Decoder", info.video.hwdec_current);
+                push_row("HDR / Color", info.color.hdr_format);
+                push_row("Pixel Format", info.color.pixel_format);
+                push_row("Audio Codec", info.audio.codec);
+                push_row(
+                    "Sample Rate",
+                    info.audio.sample_rate.map(|sr| format!("{sr} Hz")),
+                );
+                push_row("Channels", info.audio.channels);
+                app.set_media_info_rows(ModelRc::new(VecModel::from(rows)));
+            }
+            app.set_show_media_info(true);
+            sync_video_modal_occlusion(&app, &st_mi);
+        }
+    });
+
+    // Global Search (Ctrl+F)
+    let ui_w_sq = ui.as_weak();
+    let st_sq = Arc::clone(&state);
+    let snap_sq = Arc::clone(&cached_snapshot);
+    ui.on_search_query_changed(move |q| {
+        if let Some(app) = ui_w_sq.upgrade() {
+            let needle = q.to_lowercase();
+            let mut out = Vec::new();
+            if let Ok(guard) = snap_sq.lock() {
+                if let Some(snap) = guard.as_ref() {
+                    for v in &snap.videos {
+                        if needle.is_empty()
+                            || v.name.to_lowercase().contains(&needle)
+                            || v.parent_dir.to_lowercase().contains(&needle)
+                        {
+                            out.push(SearchResultData {
+                                kind: "VIDEO".into(),
+                                title: v.name.clone().into(),
+                                subtitle: v.parent_dir.clone().into(),
+                                target_id: v.path.clone().into(),
+                                resume_pos: v.position.unwrap_or(0.0) as f32,
+                            });
+                            if out.len() >= 25 {
+                                break;
+                            }
+                        }
+                    }
+                    for f in &snap.all_folders {
+                        if out.len() >= 40 {
+                            break;
+                        }
+                        if needle.is_empty() || f.name.to_lowercase().contains(&needle) {
+                            out.push(SearchResultData {
+                                kind: "FOLDER".into(),
+                                title: f.name.clone().into(),
+                                subtitle: format!("{} video(s)", f.video_count).into(),
+                                target_id: f.path.clone().into(),
+                                resume_pos: 0.0,
+                            });
+                        }
+                    }
+                }
+            }
+            if let Ok(pls) = st_sq.database().get_playlists() {
+                for p in pls {
+                    if out.len() >= 50 {
+                        break;
+                    }
+                    if needle.is_empty() || p.name.to_lowercase().contains(&needle) {
+                        out.push(SearchResultData {
+                            kind: "PLAYLIST".into(),
+                            title: p.name.clone().into(),
+                            subtitle: format!("{} item(s)", p.item_count).into(),
+                            target_id: p.id.clone().into(),
+                            resume_pos: 0.0,
+                        });
+                    }
+                }
+            }
+            app.set_search_results(ModelRc::new(VecModel::from(out)));
+        }
+    });
+
+    let ui_w_sr = ui.as_weak();
+    let st_sr = Arc::clone(&state);
+    let snap_sr = Arc::clone(&cached_snapshot);
+    let exp_sr = Arc::clone(&explorer_dir);
+    ui.on_select_search_result(move |res| {
+        if let Some(app) = ui_w_sr.upgrade() {
+            match res.kind.as_str() {
+                "VIDEO" => {
+                    let start = if res.resume_pos > 1.0 {
+                        Some(res.resume_pos as f64)
+                    } else {
+                        None
+                    };
+                    load_and_play_file(&app, &st_sr, res.target_id.as_str(), start);
+                }
+                "FOLDER" => {
+                    let target = res.target_id.to_string();
+                    if let Ok(mut g) = exp_sr.lock() {
+                        *g = Some(target.clone());
+                    }
+                    app.set_library_view_mode(LibraryViewMode::Explorer);
+                    app.set_active_nav(NavDestination::Library);
+                    sync_video_modal_occlusion(&app, &st_sr);
+                    if let Ok(guard) = snap_sr.lock() {
+                        if let Some(snap) = guard.as_ref() {
+                            apply_snapshot_to_ui(&app, snap, Some(&target), &st_sr);
+                        }
+                    }
+                }
+                "PLAYLIST" => {
+                    app.set_selected_playlist_id(res.target_id);
+                    app.set_active_nav(NavDestination::Playlists);
+                    sync_video_modal_occlusion(&app, &st_sr);
+                    refresh_playlists_ui(&app, &st_sr);
+                }
+                _ => {}
             }
         }
     });

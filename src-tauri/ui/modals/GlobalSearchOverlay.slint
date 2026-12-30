@@ -1,0 +1,160 @@
+import { FluentTokens, SearchResultData } from "../tokens.slint";
+
+export component GlobalSearchOverlay inherits Rectangle {
+    in-out property <string> query: "";
+    in property <[SearchResultData]> results;
+
+    callback query-changed(string);
+    callback select-result(SearchResultData);
+    callback close();
+
+    background: #00000088;
+
+    TouchArea {
+        clicked => { root.close(); }
+    }
+
+    Rectangle {
+        y: 64px;
+        width: Math.min(600px, parent.width - 32px);
+        height: Math.min(440px, parent.height - 96px);
+        border-radius: FluentTokens.radius-xl;
+        background: FluentTokens.bg-card;
+        border-width: 1px;
+        border-color: FluentTokens.border-card;
+
+        TouchArea {}
+
+        VerticalLayout {
+            padding: 16px;
+            spacing: 12px;
+
+            HorizontalLayout {
+                spacing: 8px;
+                Rectangle {
+                    horizontal-stretch: 1;
+                    height: 38px;
+                    border-radius: FluentTokens.radius-md;
+                    background: FluentTokens.bg-window;
+                    border-width: 1px;
+                    border-color: FluentTokens.accent;
+
+                    TextInput {
+                        x: 12px;
+                        width: parent.width - 24px;
+                        height: parent.height;
+                        text <=> root.query;
+                        font-size: 13px;
+                        color: FluentTokens.text-primary;
+                        vertical-alignment: center;
+                        edited => { root.query-changed(root.query); }
+                        accepted => {
+                            if (root.results.length > 0) {
+                                root.select-result(root.results[0]);
+                            }
+                        }
+                    }
+
+                    if root.query == "" : Text {
+                        x: 12px;
+                        text: "Search videos, folders, playlists...";
+                        font-size: 12px;
+                        color: FluentTokens.text-tertiary;
+                        vertical-alignment: center;
+                    }
+                }
+
+                Rectangle {
+                    width: 38px;
+                    height: 38px;
+                    border-radius: FluentTokens.radius-md;
+                    background: cl-t.has-hover ? FluentTokens.bg-subtle-hover : FluentTokens.bg-window;
+                    border-width: 1px;
+                    border-color: FluentTokens.border-card;
+                    Text {
+                        text: "Esc";
+                        font-size: 11px;
+                        color: FluentTokens.text-secondary;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    cl-t := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.close(); }
+                    }
+                }
+            }
+
+            Flickable {
+                vertical-stretch: 1;
+                content-width: self.width;
+
+                VerticalLayout {
+                    spacing: 6px;
+                    alignment: start;
+
+                    for item in results : Rectangle {
+                        height: 48px;
+                        border-radius: FluentTokens.radius-md;
+                        background: rt.has-hover ? FluentTokens.bg-card-hover : FluentTokens.bg-window;
+                        border-width: 1px;
+                        border-color: FluentTokens.border-subtle;
+
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            padding-right: 12px;
+                            spacing: 10px;
+
+                            Rectangle {
+                                width: 64px;
+                                height: 20px;
+                                y: (parent.height - self.height) / 2;
+                                border-radius: 4px;
+                                background: FluentTokens.bg-subtle-active;
+                                Text {
+                                    text: item.kind;
+                                    font-size: 10px;
+                                    font-weight: 700;
+                                    color: FluentTokens.accent;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                alignment: center;
+                                spacing: 2px;
+                                Text {
+                                    text: item.title;
+                                    font-size: 13px;
+                                    font-weight: 600;
+                                    color: FluentTokens.text-primary;
+                                    overflow: elide;
+                                }
+                                Text {
+                                    text: item.subtitle;
+                                    font-size: 11px;
+                                    color: FluentTokens.text-secondary;
+                                    overflow: elide;
+                                }
+                            }
+                        }
+
+                        rt := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.select-result(item); }
+                        }
+                    }
+
+                    if results.length == 0 : Text {
+                        text: "No matching items found.";
+                        font-size: 12px;
+                        color: FluentTokens.text-secondary;
+                        horizontal-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+}
