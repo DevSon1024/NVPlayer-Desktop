@@ -9,8 +9,12 @@ use std::time::{Duration, Instant};
 
 use nosved_player_desktop_lib::app::state::AppState;
 use nosved_player_desktop_lib::commands::dialogs::{pick_files_with_hwnd, pick_folder_with_hwnd};
+use nosved_player_desktop_lib::db::MediaRecord;
 use nosved_player_desktop_lib::library::scanner::{list_explorer_directory, scan_library_roots};
 use nosved_player_desktop_lib::library::{LibrarySnapshot, LiveVideoEntry};
+use nosved_player_desktop_lib::metadata::{
+    compute_media_thumbnail_key, resolve_thumbnail_path, ThumbnailStrategy,
+};
 use nosved_player_desktop_lib::player::state::MediaPlaybackState;
 use nosved_player_desktop_lib::windows::{TitleBarThemeMode, WindowSurfaceBounds};
 use slint::{ComponentHandle, ModelRc, PhysicalPosition, Timer, TimerMode, VecModel};
@@ -116,6 +120,108 @@ fn video_entry_to_slint(v: &LiveVideoEntry) -> VideoItemData {
         resume_pos: v.position.unwrap_or(0.0) as f32,
         thumbnail,
         has_thumbnail,
+    }
+}
+
+fn media_record_to_slint(m: &MediaRecord) -> VideoItemData {
+    let dur_text = m.duration.filter(|&d| d > 0.0).map(format_time).unwrap_or_default();
+    let res_text = match (m.video_width, m.video_height) {
+        (Some(w), Some(h)) if w > 0 && h > 0 => format!("{h}p"),
+        _ => String::new(),
+    };
+    let mut parts = Vec::new();
+    if let Some(sz) = m.file_size {
+        if sz > 0 {
+            parts.push(format_bytes(sz as u64));
+        }
+    }
+    if !res_text.is_empty() {
+        parts.push(res_text.clone());
+    }
+    if let Some(ref c) = m.video_codec {
+        if !c.is_empty() {
+            parts.push(c.clone());
+        }
+    }
+
+    let progress = match (m.last_position, m.duration) {
+        (Some(pos), Some(dur)) if dur > 0.0 && pos > 0.5 => (pos / dur).clamp(0.0, 1.0) as f32,
+        _ => 0.0,
+    };
+
+    let mut thumbnail = slint::Image::default();
+    let mut has_thumbnail = false;
+    let key = compute_media_thumbnail_key(
+        &m.file_path,
+        m.file_size.map(|s| s.max(0) as u64),
+        m.last_modified,
+        &ThumbnailStrategy::default(),
+    );
+    if let Ok(Some(thumb_file)) = resolve_thumbnail_path(&key) {
+        if let Ok(img) = slint::Image::load_from_path(&thumb_file) {
+            thumbnail = img;
+            has_thumbnail = true;
+        }
+    }
+
+    VideoItemData {
+        path: m.file_path.clone().into(),
+        title: m.file_name.clone().into(),
+        subtitle: parts.join(" · ").into(),
+        duration_text: dur_text.into(),
+        resolution_text: res_text.into(),
+        size_text: m
+            .file_size
+            .map(|s| format_bytes(s.max(0) as u64))
+            .unwrap_or_default()
+            .into(),
+        badge_text: "".into(),
+        progress,
+        resume_pos: m.last_position.unwrap_or(0.0) as f32,
+        thumbnail,
+        has_thumbnail,
+    }
+}
+
+fn refresh_playlists_ui(ui: &MainWindow, state: &AppState) {
+    if let Ok(lists) = state.database().get_playlists() {
+        ui.set_playlist_count(lists.len() as i32);
+        let mapped: Vec<PlaylistData> = lists
+            .iter()
+            .map(|p| PlaylistData {
+                id: p.id.clone().into(),
+                name: p.name.clone().into(),
+                count_text: format!("{} item(s)", p.item_count).into(),
+                item_count: p.item_count as i32,
+            })
+            .collect();
+        ui.set_playlists_list(ModelRc::new(VecModel::from(mapped)));
+    }
+    let sel_id = ui.get_selected_playlist_id().to_string();
+    if !sel_id.is_empty() {
+        if let Ok(Some(details)) = state.database().get_playlist_with_items(&sel_id) {
+            ui.set_selected_playlist_name(details.playlist.name.into());
+            let items: Vec<VideoItemData> = details
+                .items
+                .iter()
+                .map(|it| media_record_to_slint(&it.media))
+                .collect();
+            ui.set_selected_playlist_items(ModelRc::new(VecModel::from(items)));
+        }
+    }
+}
+
+fn refresh_recent_ui(ui: &MainWindow, state: &AppState) {
+    if let Ok(records) = state.database().get_recent_media(50) {
+        let items: Vec<VideoItemData> = records
+            .iter()
+            .filter(|m| {
+                nosved_player_desktop_lib::app::paths::is_network_url(&m.file_path)
+                    || Path::new(&m.file_path).is_file()
+            })
+            .map(media_record_to_slint)
+            .collect();
+        ui.set_recent_videos(ModelRc::new(VecModel::from(items)));
     }
 }
 
@@ -391,12 +497,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let _ = state.player().initialize();
     apply_saved_theme(&ui, &state);
 
-    let playlists_count = state
-        .database()
-        .get_playlists()
-        .map(|p| p.len() as i32)
-        .unwrap_or(0);
-    ui.set_playlist_count(playlists_count);
+    refresh_playlists_ui(&ui, &state);
+    refresh_recent_ui(&ui, &state);
 
     let prev_nav = Rc::new(RefCell::new(NavDestination::Home));
     let last_bounds = Rc::new(RefCell::new(None::<WindowSurfaceBounds>));
@@ -405,6 +507,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let overlay_visible = Rc::new(RefCell::new(false));
     let cached_snapshot: Arc<Mutex<Option<LibrarySnapshot>>> = Arc::new(Mutex::new(None));
     let explorer_dir: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
+    let active_queue: Arc<Mutex<(Vec<String>, usize)>> = Arc::new(Mutex::new((Vec::new(), 0)));
+    let eof_handled = Arc::new(AtomicBool::new(false));
 
     // Initial live library scan
     {
@@ -422,9 +526,29 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let overlay_weak_status = overlay.as_weak();
     let state_for_db = Arc::clone(&state);
     let last_saved_pos_ms = Arc::new(AtomicI64::new(0));
+    let queue_for_eof = Arc::clone(&active_queue);
+    let eof_flag = Arc::clone(&eof_handled);
     state.player().set_emitters(
         Some(Arc::new(move |status| {
             let status_clone = status.clone();
+            let is_ended = matches!(status.media_state, MediaPlaybackState::Ended);
+            if !is_ended {
+                eof_flag.store(false, Ordering::Relaxed);
+            } else if !eof_flag.swap(true, Ordering::Relaxed) {
+                if let Ok(mut q) = queue_for_eof.lock() {
+                    if !q.0.is_empty() && q.1 + 1 < q.0.len() {
+                        q.1 += 1;
+                        let next_path = q.0[q.1].clone();
+                        let ui_w_next = ui_weak_status.clone();
+                        let st_next = Arc::clone(&state_for_db);
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(app) = ui_w_next.upgrade() {
+                                load_and_play_file(&app, &st_next, &next_path, None);
+                            }
+                        });
+                    }
+                }
+            }
             if let Some(ref current_file) = status.current_file {
                 if !nosved_player_desktop_lib::app::paths::is_network_url(current_file) {
                     if let Some(pos) = status.position {
@@ -528,12 +652,150 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Navigation & Video Surface Visibility
     let state_nav = Arc::clone(&state);
     let prev_nav_cb = Rc::clone(&prev_nav);
+    let ui_w_nav_refresh = ui.as_weak();
     ui.on_navigate(move |dest| {
         if dest != NavDestination::Player {
             *prev_nav_cb.borrow_mut() = dest;
             let _ = state_nav.windows().set_video_visible(false);
+            if let Some(app) = ui_w_nav_refresh.upgrade() {
+                if dest == NavDestination::Recent {
+                    refresh_recent_ui(&app, &state_nav);
+                } else if dest == NavDestination::Playlists {
+                    refresh_playlists_ui(&app, &state_nav);
+                }
+            }
         } else {
             let _ = state_nav.windows().set_video_visible(true);
+        }
+    });
+
+    // Playlists & Recent callbacks
+    let ui_w_cp = ui.as_weak();
+    let st_cp = Arc::clone(&state);
+    ui.on_create_playlist(move |name| {
+        if let Ok(created) = st_cp.database().create_playlist(name.as_str()) {
+            if let Some(app) = ui_w_cp.upgrade() {
+                app.set_selected_playlist_id(created.id.into());
+                refresh_playlists_ui(&app, &st_cp);
+            }
+        }
+    });
+
+    let ui_w_sp = ui.as_weak();
+    let st_sp = Arc::clone(&state);
+    ui.on_select_playlist(move |id| {
+        if let Some(app) = ui_w_sp.upgrade() {
+            app.set_selected_playlist_id(id);
+            refresh_playlists_ui(&app, &st_sp);
+        }
+    });
+
+    let ui_w_dp = ui.as_weak();
+    let st_dp = Arc::clone(&state);
+    ui.on_delete_playlist(move |id| {
+        if st_dp.database().delete_playlist(id.as_str()).unwrap_or(false) {
+            if let Some(app) = ui_w_dp.upgrade() {
+                if app.get_selected_playlist_id() == id {
+                    app.set_selected_playlist_id("".into());
+                    app.set_selected_playlist_items(ModelRc::new(VecModel::default()));
+                }
+                refresh_playlists_ui(&app, &st_dp);
+            }
+        }
+    });
+
+    let ui_w_ap = ui.as_weak();
+    let st_ap = Arc::clone(&state);
+    ui.on_add_files_to_playlist(move |pid| {
+        let exts = vec![
+            "mp4".into(),
+            "mkv".into(),
+            "webm".into(),
+            "avi".into(),
+            "mov".into(),
+            "m4v".into(),
+        ];
+        if let Ok(files) = pick_files_with_hwnd(
+            main_hwnd,
+            Some("Add Videos to Playlist".into()),
+            Some("Video Files".into()),
+            Some(exts),
+            Some(true),
+        ) {
+            if !files.is_empty() && st_ap.database().add_files_to_playlist(pid.as_str(), &files).is_ok() {
+                if let Some(app) = ui_w_ap.upgrade() {
+                    refresh_playlists_ui(&app, &st_ap);
+                }
+            }
+        }
+    });
+
+    let ui_w_rp = ui.as_weak();
+    let st_rp = Arc::clone(&state);
+    ui.on_remove_playlist_item(move |pid, file_path| {
+        if let Ok(Some(details)) = st_rp.database().get_playlist_with_items(pid.as_str()) {
+            if let Some(item) = details.items.iter().find(|it| it.media.file_path == file_path.as_str()) {
+                let _ = st_rp.database().remove_item_from_playlist(pid.as_str(), &item.media_id);
+                if let Some(app) = ui_w_rp.upgrade() {
+                    refresh_playlists_ui(&app, &st_rp);
+                }
+            }
+        }
+    });
+
+    let ui_w_pp = ui.as_weak();
+    let st_pp = Arc::clone(&state);
+    let q_pp = Arc::clone(&active_queue);
+    ui.on_play_playlist_item(move |path, pos, idx| {
+        if let Some(app) = ui_w_pp.upgrade() {
+            let pid = app.get_selected_playlist_id().to_string();
+            if let Ok(Some(details)) = st_pp.database().get_playlist_with_items(&pid) {
+                let paths: Vec<String> = details.items.into_iter().map(|it| it.media.file_path).collect();
+                if let Ok(mut q) = q_pp.lock() {
+                    *q = (paths, (idx.max(0)) as usize);
+                }
+            }
+            let start = if pos > 1.0 { Some(pos as f64) } else { None };
+            load_and_play_file(&app, &st_pp, path.as_str(), start);
+        }
+    });
+
+    let ui_w_rr = ui.as_weak();
+    let st_rr = Arc::clone(&state);
+    ui.on_refresh_recent_clicked(move || {
+        if let Some(app) = ui_w_rr.upgrade() {
+            refresh_recent_ui(&app, &st_rr);
+        }
+    });
+
+    // Queue Prev / Next
+    let ui_w_prev = ui.as_weak();
+    let st_prev = Arc::clone(&state);
+    let q_prev = Arc::clone(&active_queue);
+    ui.on_player_prev(move || {
+        if let Ok(mut q) = q_prev.lock() {
+            if !q.0.is_empty() && q.1 > 0 {
+                q.1 -= 1;
+                let path = q.0[q.1].clone();
+                if let Some(app) = ui_w_prev.upgrade() {
+                    load_and_play_file(&app, &st_prev, &path, None);
+                }
+            }
+        }
+    });
+
+    let ui_w_next = ui.as_weak();
+    let st_next = Arc::clone(&state);
+    let q_next = Arc::clone(&active_queue);
+    ui.on_player_next(move || {
+        if let Ok(mut q) = q_next.lock() {
+            if !q.0.is_empty() && q.1 + 1 < q.0.len() {
+                q.1 += 1;
+                let path = q.0[q.1].clone();
+                if let Some(app) = ui_w_next.upgrade() {
+                    load_and_play_file(&app, &st_next, &path, None);
+                }
+            }
         }
     });
 

@@ -6,11 +6,14 @@ import {
     VideoItemData,
     FolderItemData,
     BreadcrumbItem,
+    PlaylistData,
 } from "tokens.slint";
 import { Sidebar } from "components/Sidebar.slint";
 import { PlayerView } from "views/PlayerView.slint";
 import { HomeView } from "views/HomeView.slint";
 import { LibraryView } from "views/LibraryView.slint";
+import { PlaylistsView } from "views/PlaylistsView.slint";
+import { RecentView } from "views/RecentView.slint";
 import { FullscreenOverlay } from "FullscreenOverlay.slint";
 
 export {
@@ -21,6 +24,7 @@ export {
     VideoItemData,
     FolderItemData,
     BreadcrumbItem,
+    PlaylistData,
     FullscreenOverlay,
 }
 
@@ -49,6 +53,12 @@ export component MainWindow inherits Window {
     in-out property <[BreadcrumbItem]> library-breadcrumbs;
     in-out property <LibraryViewMode> library-view-mode: LibraryViewMode.all_videos;
     in-out property <bool> library-scanning: false;
+
+    // Playlists & Recent models
+    in-out property <[PlaylistData]> playlists-list;
+    in-out property <string> selected-playlist-id: "";
+    in-out property <string> selected-playlist-name: "";
+    in-out property <[VideoItemData]> selected-playlist-items;
 
     // Player properties
     in-out property <string> media-title: "No media loaded";
@@ -81,6 +91,15 @@ export component MainWindow inherits Window {
     callback library-mode-changed(LibraryViewMode);
     callback library-open-folder(string);
     callback play-video-at(string, float);
+
+    // Playlists & Recent callbacks
+    callback create-playlist(string);
+    callback select-playlist(string);
+    callback delete-playlist(string);
+    callback add-files-to-playlist(string);
+    callback remove-playlist-item(string, string);
+    callback play-playlist-item(string, float, int);
+    callback refresh-recent-clicked();
 
     // Player callbacks
     callback player-back();
@@ -253,7 +272,34 @@ export component MainWindow inherits Window {
                     play-video(p, pos) => { root.play-video-at(p, pos); }
                 }
 
-                if active-nav != NavDestination.player && active-nav != NavDestination.home && active-nav != NavDestination.library : VerticalLayout {
+                if active-nav == NavDestination.playlists : PlaylistsView {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    playlists: root.playlists-list;
+                    selected-playlist-id <=> root.selected-playlist-id;
+                    selected-playlist-name: root.selected-playlist-name;
+                    playlist-items: root.selected-playlist-items;
+                    create-playlist(n) => { root.create-playlist(n); }
+                    select-playlist(id) => { root.select-playlist(id); }
+                    delete-playlist(id) => { root.delete-playlist(id); }
+                    add-files-to-playlist(id) => { root.add-files-to-playlist(id); }
+                    remove-item(pid, path) => { root.remove-playlist-item(pid, path); }
+                    play-item(p, pos, idx) => { root.play-playlist-item(p, pos, idx); }
+                }
+
+                if active-nav == NavDestination.recent : RecentView {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    items: root.recent-videos;
+                    play-video(p, pos) => { root.play-video-at(p, pos); }
+                    refresh-recent => { root.refresh-recent-clicked(); }
+                }
+
+                if active-nav != NavDestination.player && active-nav != NavDestination.home && active-nav != NavDestination.library && active-nav != NavDestination.playlists && active-nav != NavDestination.recent : VerticalLayout {
                     padding: is-compact ? 16px : 28px;
                     spacing: 16px;
 

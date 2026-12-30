@@ -1,0 +1,155 @@
+import { FluentTokens, VideoItemData } from "../tokens.slint";
+
+export component RecentView inherits VerticalLayout {
+    in property <[VideoItemData]> items;
+
+    callback play-video(string, float);
+    callback refresh-recent();
+
+    padding: self.width < 640px ? 16px : 28px;
+    spacing: 14px;
+
+    HorizontalLayout {
+        alignment: space-between;
+        height: 36px;
+
+        Text {
+            text: "Recently Played (" + items.length + ")";
+            font-size: 22px;
+            font-weight: 600;
+            color: FluentTokens.text-primary;
+            vertical-alignment: center;
+        }
+
+        Rectangle {
+            width: 84px;
+            height: 30px;
+            border-radius: FluentTokens.radius-md;
+            background: r-t.has-hover ? FluentTokens.bg-card-hover : FluentTokens.bg-card;
+            border-width: 1px;
+            border-color: FluentTokens.border-card;
+            Text {
+                text: "↻ Refresh";
+                font-size: 12px;
+                color: FluentTokens.text-primary;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            r-t := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.refresh-recent(); }
+            }
+        }
+    }
+
+    Flickable {
+        vertical-stretch: 1;
+        content-width: self.width;
+
+        VerticalLayout {
+            spacing: 8px;
+            alignment: start;
+
+            for item in items : Rectangle {
+                height: 70px;
+                border-radius: FluentTokens.radius-lg;
+                background: row-t.has-hover ? FluentTokens.bg-card-hover : FluentTokens.bg-card;
+                border-width: 1px;
+                border-color: FluentTokens.border-card;
+
+                HorizontalLayout {
+                    padding: 8px;
+                    spacing: 12px;
+
+                    Rectangle {
+                        width: 96px;
+                        height: 54px;
+                        border-radius: FluentTokens.radius-sm;
+                        background: #141414;
+                        clip: true;
+
+                        if item.has-thumbnail : Image {
+                            source: item.thumbnail;
+                            width: parent.width;
+                            height: parent.height;
+                            image-fit: cover;
+                        }
+                        if !item.has-thumbnail : Text {
+                            text: "🎬";
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        if item.progress > 0.0 : Rectangle {
+                            x: 0;
+                            y: parent.height - 3px;
+                            width: parent.width * Math.clamp(item.progress, 0.0, 1.0);
+                            height: 3px;
+                            background: FluentTokens.accent;
+                        }
+                    }
+
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        spacing: 3px;
+                        Text {
+                            text: item.title;
+                            font-size: 13px;
+                            font-weight: 600;
+                            color: FluentTokens.text-primary;
+                            overflow: elide;
+                        }
+                        Text {
+                            text: item.subtitle;
+                            font-size: 11px;
+                            color: FluentTokens.text-secondary;
+                            overflow: elide;
+                        }
+                    }
+
+                    if item.resume-pos > 1.0 : Rectangle {
+                        width: 92px;
+                        height: 28px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: FluentTokens.radius-md;
+                        background: res-t.has-hover ? FluentTokens.accent.brighter(0.1) : FluentTokens.accent;
+                        Text {
+                            text: "▶ Resume";
+                            font-size: 11px;
+                            font-weight: 600;
+                            color: FluentTokens.text-on-accent;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        res-t := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.play-video(item.path, item.resume-pos); }
+                        }
+                    }
+                }
+
+                row-t := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.play-video(item.path, item.resume-pos); }
+                }
+            }
+
+            if items.length == 0 : Rectangle {
+                height: 150px;
+                border-radius: FluentTokens.radius-xl;
+                background: FluentTokens.bg-card;
+                border-width: 1px;
+                border-color: FluentTokens.border-card;
+                VerticalLayout {
+                    alignment: center;
+                    Text {
+                        text: "No watch history yet";
+                        font-size: 14px;
+                        color: FluentTokens.text-secondary;
+                        horizontal-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+}

@@ -45,6 +45,13 @@ export struct BreadcrumbItem {
     path: string,
 }
 
+export struct PlaylistData {
+    id: string,
+    name: string,
+    count-text: string,
+    item-count: int,
+}
+
 export global FluentTokens {
     in-out property <ThemeKind> theme: ThemeKind.dark;
     in-out property <color> accent: #60cdff;
