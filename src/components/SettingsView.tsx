@@ -1832,7 +1832,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       ? systemHwInfo.gpuAdapters.join(' | ')
                       : 'Unknown';
                   const summary = [
-                    `App: ${systemHwInfo?.appName ?? 'Nosved Player Desktop'} v${systemHwInfo?.appVersion ?? '0.1.0'} (${systemHwInfo?.buildMode ?? 'Release'})`,
+                    `App: ${systemHwInfo?.appName ?? 'Nosved Player Desktop'} v${systemHwInfo?.appVersion ?? '0.1.1'} (${systemHwInfo?.buildMode ?? 'Release'})`,
                     `Tauri: v${systemHwInfo?.tauriVersion ?? tauriDiagnostics?.tauriVersion ?? '2.x'}`,
                     `WebView2: ${systemHwInfo?.webviewVersion ?? 'Embedded'}`,
                     `OS: ${osLine}`,
@@ -1864,7 +1864,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       {systemHwInfo?.appName || 'Nosved Player Desktop'}
                     </h4>
                     <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-primary-container text-on-primary-container">
-                      v{systemHwInfo?.appVersion || tauriDiagnostics?.appVersion || '0.1.0'}
+                      v{systemHwInfo?.appVersion || tauriDiagnostics?.appVersion || '0.1.1'}
                     </span>
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider bg-surface-muted border border-border text-muted-foreground">
                       {systemHwInfo?.buildMode || (tauriDiagnostics?.debugBuild ? 'Debug' : 'Release')}

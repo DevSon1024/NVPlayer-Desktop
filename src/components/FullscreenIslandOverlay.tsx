@@ -20,7 +20,7 @@ export const FullscreenIslandOverlay: React.FC = () => {
     speed: 1,
   });
 
-  const [showOverlay, setShowOverlay] = useState(true);
+  const [showOverlay, setShowOverlay] = useState(false);
   const [activePlaylist, setActivePlaylist] = useState<ActivePlaylistState | null>(null);
   const [isLooping, setIsLooping] = useState(false);
   const [selectedAudioTrack, setSelectedAudioTrack] = useState<MediaTrackInfo | null>(null);

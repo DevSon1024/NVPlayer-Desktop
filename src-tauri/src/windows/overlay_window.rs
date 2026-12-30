@@ -220,6 +220,40 @@ pub fn get_overlay_window(app: &AppHandle) -> Option<WebviewWindow> {
     app.get_webview_window(OVERLAY_LABEL)
 }
 
+/// Lazily creates the fullscreen overlay WebView2 window on demand so normal
+/// windowed usage does not pay the RAM/GPU cost of a second WebView2 process.
+pub fn ensure_overlay_window(app: &AppHandle) -> Option<WebviewWindow> {
+    if let Some(existing) = get_overlay_window(app) {
+        return Some(existing);
+    }
+
+    let builder = tauri::WebviewWindowBuilder::new(
+        app,
+        OVERLAY_LABEL,
+        tauri::WebviewUrl::App("index.html?window=overlay".into()),
+    )
+    .title("Nosved Floating Island Overlay")
+    .inner_size(OVERLAY_LOGICAL_WIDTH, OVERLAY_LOGICAL_HEIGHT)
+    .transparent(true)
+    .decorations(false)
+    .shadow(false)
+    .always_on_top(true)
+    .skip_taskbar(true)
+    .resizable(false)
+    .focusable(false)
+    .focused(false)
+    .visible(false)
+    .accept_first_mouse(true);
+
+    builder.build().ok()
+}
+
+pub fn destroy_overlay(app: &AppHandle) {
+    if let Some(overlay_win) = get_overlay_window(app) {
+        let _ = overlay_win.destroy();
+    }
+}
+
 pub fn sync_overlay_bounds(app: &AppHandle) -> AppResult<()> {
     let overlay_win = match get_overlay_window(app) {
         Some(w) => w,
@@ -270,7 +304,7 @@ pub fn set_main_fullscreen_zorder(app: &AppHandle, fullscreen: bool) {
 }
 
 pub fn show_overlay(app: &AppHandle) -> AppResult<()> {
-    if let Some(overlay_win) = get_overlay_window(app) {
+    if let Some(overlay_win) = ensure_overlay_window(app) {
         sync_overlay_bounds(app)?;
         let _ = overlay_win.set_always_on_top(true);
         let _ = overlay_win.set_ignore_cursor_events(false);

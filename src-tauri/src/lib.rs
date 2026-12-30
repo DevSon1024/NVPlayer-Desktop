@@ -65,9 +65,65 @@ use commands::window::{
 };
 use services::diagnostics::LogLevel;
 
+#[cfg(windows)]
+struct SingleInstanceGuard(windows_sys::Win32::Foundation::HANDLE);
+
+#[cfg(windows)]
+impl Drop for SingleInstanceGuard {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            // SAFETY: Closes the named mutex handle created by CreateMutexW.
+            unsafe {
+                windows_sys::Win32::Foundation::CloseHandle(self.0);
+            }
+        }
+    }
+}
+
+#[cfg(windows)]
+fn acquire_single_instance_or_focus() -> Option<SingleInstanceGuard> {
+    use windows_sys::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
+    use windows_sys::Win32::System::Threading::CreateMutexW;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        FindWindowW, IsIconic, SetForegroundWindow, ShowWindow, SW_RESTORE,
+    };
+
+    let mutex_name: Vec<u16> = "Local\\NosvedPlayerDesktop_SingleInstance\0"
+        .encode_utf16()
+        .collect();
+    // SAFETY: Creates or opens a per-session named mutex to prevent duplicate instances.
+    let handle = unsafe { CreateMutexW(std::ptr::null(), 0, mutex_name.as_ptr()) };
+    if handle.is_null() {
+        return Some(SingleInstanceGuard(std::ptr::null_mut()));
+    }
+    // SAFETY: Reads thread-local Win32 error immediately after CreateMutexW.
+    if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
+        let title: Vec<u16> = "Nosved Player Desktop\0".encode_utf16().collect();
+        // SAFETY: Finds and restores the existing main application window.
+        unsafe {
+            windows_sys::Win32::Foundation::CloseHandle(handle);
+            let existing_hwnd = FindWindowW(std::ptr::null(), title.as_ptr());
+            if !existing_hwnd.is_null() {
+                if IsIconic(existing_hwnd) != 0 {
+                    let _ = ShowWindow(existing_hwnd, SW_RESTORE);
+                }
+                let _ = SetForegroundWindow(existing_hwnd);
+            }
+        }
+        return None;
+    }
+    Some(SingleInstanceGuard(handle))
+}
+
 /// Configures and launches the Tauri 2 desktop runtime with deterministic lifecycle hooks.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(windows)]
+    let _instance_guard = match acquire_single_instance_or_focus() {
+        Some(guard) => guard,
+        None => return,
+    };
+
     let app = tauri::Builder::default()
         .manage(AppState::new())
         .register_asynchronous_uri_scheme_protocol("nosved-thumb", |_ctx, request, responder| {
@@ -428,8 +484,10 @@ pub fn run() {
                             "Blocked window close while active resources failed teardown: {err}"
                         ),
                     );
+                    return;
                 }
             }
+            crate::windows::overlay_window::destroy_overlay(app_handle);
         }
         tauri::RunEvent::WindowEvent {
             label,
@@ -497,10 +555,12 @@ pub fn run() {
             ..
         } if label == "main" => {
             crate::windows::media_keys::uninstall();
+            crate::windows::overlay_window::destroy_overlay(app_handle);
             let state = app_handle.state::<AppState>();
             if state.has_active_resources() {
                 let _ = state.shutdown();
             }
+            app_handle.exit(0);
         }
         tauri::RunEvent::ExitRequested { api, .. } => {
             let state = app_handle.state::<AppState>();

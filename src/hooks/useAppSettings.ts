@@ -211,7 +211,7 @@ export function useAppSettings() {
     const payload = JSON.stringify(
       {
         app: 'Nosved Player Desktop',
-        version: appInfo?.version || '0.1.0',
+        version: appInfo?.version || '0.1.1',
         exportedAt: new Date().toISOString(),
         settings,
       },

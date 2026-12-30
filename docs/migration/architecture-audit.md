@@ -2,7 +2,7 @@
 
 ## 1. Repository & Build Topology
 
-- **Application:** `nosved-player-desktop` (`0.1.0`)
+- **Application:** `nosved-player-desktop` (`0.1.1`)
 - **Frontend Stack:** React `19.0.0`, TypeScript `5.7.3` (strict mode), Vite `6.2.0`, `@tailwindcss/vite` `4.3.3` + Material 3 Expressive CSS tokens (`src/index.css`), `lucide-react` `1.55.0`.
 - **Desktop Host:** Electron `44.7.0`, `vite-plugin-electron` `0.29.0`, `electron-builder` `26.15.3`.
 - **Native FFI Bridge:** `koffi` `3.3.3` loading:

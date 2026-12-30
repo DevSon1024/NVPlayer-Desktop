@@ -1,10 +1,11 @@
 {
   "name": "nosved-player-desktop",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "High-performance native desktop media player powered by React, Tauri 2, and libmpv",
   "author": "Nosved",
   "private": true,
   "scripts": {
+    "start": "tauri dev",
     "dev": "vite",
     "dev:tauri": "vite --mode tauri",
     "build": "tsc --noEmit && vite build",
@@ -16,7 +17,7 @@
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
-    "tauri:build:nsis": "tauri build --bundles nsis",
+    "tauri:build:nsis": "node scripts/package-tauri-nsis.mjs",
     "tauri:build:portable": "node scripts/package-tauri-portable.mjs",
     "tauri:test": "cargo test --manifest-path src-tauri/Cargo.toml --offline"
   },

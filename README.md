@@ -90,7 +90,7 @@ npm run tauri:build:portable
 
 Release outputs are generated inside `src-tauri/target/release/bundle/`:
 
-- **NSIS Installer:** `src-tauri/target/release/bundle/nsis/Nosved Player Desktop_0.1.0_x64-setup.exe`
+- **NSIS Installer:** `src-tauri/target/release/bundle/nsis/Nosved Player Desktop_0.1.1_x64-setup.exe`
   - Installs to the per-user AppData directory (no administrator privileges required).
   - Creates Start Menu and Desktop shortcuts.
   - Safe uninstaller preserves user library databases and thumbnail caches.

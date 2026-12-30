@@ -256,12 +256,25 @@ impl PlayerEngine {
                     handle.set_property_string("wid", &wid.to_string())?;
                     handle.set_property_string("vo", "gpu")?;
                     let _ = handle.set_property_string("gpu-api", "d3d11");
-                    let _ = handle.set_property_string("hwdec", "auto-safe");
+                    let _ = handle.set_property_string("hwdec", "d3d11va,auto-safe");
+                    let _ = handle.set_property_string("d3d11va-zero-copy", "yes");
+                    let _ = handle.set_property_string("vd-lavc-dr", "yes");
+                    let _ = handle.set_property_string("scale", "bilinear");
+                    let _ = handle.set_property_string("cscale", "bilinear");
+                    let _ = handle.set_property_string("dscale", "bilinear");
+                    let _ = handle.set_property_string("dither-depth", "no");
+                    let _ = handle.set_property_string("deband", "no");
+                    let _ = handle.set_property_string("correct-downscaling", "no");
+                    let _ = handle.set_property_string("linear-downscaling", "no");
+                    let _ = handle.set_property_string("sigmoid-upscaling", "no");
+                    let _ = handle.set_property_string("fbo-format", "rgba8");
                     let _ = handle.set_property_string("video-sync", "audio");
                     let _ = handle.set_property_string("hr-seek", "yes");
                 } else {
                     handle.set_property_string("vo", "null")?;
                 }
+                let _ = handle.set_property_string("demuxer-max-bytes", "33554432");
+                let _ = handle.set_property_string("demuxer-max-back-bytes", "16777216");
                 if headless {
                     let _ = handle.set_property_string("ao", "null");
                 }

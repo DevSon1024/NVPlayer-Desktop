@@ -423,7 +423,7 @@ fn settings_import_export_reset_and_atomic_rollback() {
     bulk.insert("isAmoledTheme".to_string(), "true".to_string());
     assert_eq!(db.set_all_settings(&bulk).unwrap(), 2);
 
-    let exported = db.export_settings_json("0.1.0").unwrap();
+    let exported = db.export_settings_json("0.1.1").unwrap();
     assert!(exported.contains("\"themeMode\": \"dark\""));
 
     // Invalid empty key in set_all_settings rejects before partial writes
