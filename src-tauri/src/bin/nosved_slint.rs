@@ -397,6 +397,18 @@ fn apply_snapshot_to_ui(
         ui.set_has_continue(false);
     }
 
+    let root_items: Vec<FolderItemData> = snap
+        .roots
+        .iter()
+        .map(|r| FolderItemData {
+            path: r.path.clone().into(),
+            name: r.label.clone().into(),
+            count_text: format!("{} video(s)", r.video_count).into(),
+            size_text: format_bytes(r.total_size).into(),
+        })
+        .collect();
+    ui.set_settings_root_folders(ModelRc::new(VecModel::from(root_items)));
+
     let recent_items: Vec<VideoItemData> = recent
         .into_iter()
         .take(8)
@@ -464,6 +476,8 @@ fn apply_saved_theme(ui: &MainWindow, state: &AppState) {
 
     let theme_mode = TitleBarThemeMode::parse(mode_str).unwrap_or(TitleBarThemeMode::Dark);
     let _ = state.windows().set_title_bar_theme(theme_mode, is_amoled);
+    ui.set_settings_theme_mode(mode_str.into());
+    ui.set_settings_amoled_mode(is_amoled);
 
     let resolved_dark = match theme_mode {
         TitleBarThemeMode::Light => false,
@@ -548,6 +562,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let _ = state.player().initialize();
     apply_saved_theme(&ui, &state);
+    {
+        let dp_status =
+            nosved_player_desktop_lib::windows::file_association::get_default_player_status();
+        let label = if dp_status.is_default {
+            "Registered as default video player on Windows".to_string()
+        } else if dp_status.registered {
+            "Registered in Windows Default Apps (select Nosved in Default Apps)".to_string()
+        } else {
+            "Not yet registered as default video player".to_string()
+        };
+        ui.set_settings_default_player_status(label.into());
+    }
 
     refresh_playlists_ui(&ui, &state);
     refresh_recent_ui(&ui, &state);
@@ -1384,6 +1410,87 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 if st_sync.windows().set_video_bounds(bounds).is_ok() {
                     *prev = Some(bounds);
                 }
+            }
+        }
+    });
+
+    // Settings callbacks
+    let ui_w_th = ui.as_weak();
+    let st_th = Arc::clone(&state);
+    ui.on_settings_theme_changed(move |mode, amoled| {
+        let _ = st_th.database().set_setting("theme", mode.as_str());
+        let _ = st_th
+            .database()
+            .set_setting("amoledMode", if amoled { "true" } else { "false" });
+        if let Some(app) = ui_w_th.upgrade() {
+            apply_saved_theme(&app, &st_th);
+        }
+    });
+
+    let ui_w_rf = ui.as_weak();
+    let st_rf = Arc::clone(&state);
+    let snap_rf = Arc::clone(&cached_snapshot);
+    let exp_rf = Arc::clone(&explorer_dir);
+    ui.on_settings_remove_folder(move |path| {
+        if st_rf
+            .database()
+            .remove_library_folder(path.as_str())
+            .unwrap_or(false)
+        {
+            trigger_library_scan(
+                ui_w_rf.clone(),
+                Arc::clone(&st_rf),
+                Arc::clone(&snap_rf),
+                Arc::clone(&exp_rf),
+            );
+        }
+    });
+
+    let ui_w_pc = ui.as_weak();
+    let st_pc = Arc::clone(&state);
+    ui.on_settings_prune_cache(move || {
+        if let Ok(thumb_dir) = nosved_player_desktop_lib::metadata::resolve_thumbnail_dir() {
+            if let Ok(rep) = st_pc.database().prune_missing_files(None, &thumb_dir) {
+                if let Some(app) = ui_w_pc.upgrade() {
+                    app.set_settings_cache_status(
+                        format!(
+                            "Pruned {} cache row(s), {} thumbnail(s), {} history row(s).",
+                            rep.pruned_cache, rep.pruned_thumbnails, rep.pruned_history
+                        )
+                        .into(),
+                    );
+                }
+            }
+        }
+    });
+
+    let ui_w_ct = ui.as_weak();
+    let st_ct = Arc::clone(&state);
+    ui.on_settings_clear_thumbnails(move || {
+        if let Ok(removed) = st_ct.metadata().clear_all_thumbnails() {
+            let _ = st_ct.database().clear_all_thumbnail_keys();
+            if let Some(app) = ui_w_ct.upgrade() {
+                app.set_settings_cache_status(
+                    format!("Cleared {removed} cached thumbnail(s).").into(),
+                );
+            }
+        }
+    });
+
+    let ui_w_dp = ui.as_weak();
+    ui.on_settings_register_default_player(move || {
+        let _ = nosved_player_desktop_lib::windows::file_association::register_default_player();
+        if let Ok(st) =
+            nosved_player_desktop_lib::windows::file_association::open_windows_default_apps_settings(
+            )
+        {
+            if let Some(app) = ui_w_dp.upgrade() {
+                let msg = if st.is_default {
+                    "Registered as default video player on Windows"
+                } else {
+                    "Registered — select Nosved Player Desktop in Windows Default Apps"
+                };
+                app.set_settings_default_player_status(msg.into());
             }
         }
     });

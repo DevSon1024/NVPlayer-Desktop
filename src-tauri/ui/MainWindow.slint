@@ -17,6 +17,7 @@ import { HomeView } from "views/HomeView.slint";
 import { LibraryView } from "views/LibraryView.slint";
 import { PlaylistsView } from "views/PlaylistsView.slint";
 import { RecentView } from "views/RecentView.slint";
+import { SettingsView } from "views/SettingsView.slint";
 import { OpenUrlModal } from "modals/OpenUrlModal.slint";
 import { AudioSubtitleModal } from "modals/AudioSubtitleModal.slint";
 import { MediaInfoModal } from "modals/MediaInfoModal.slint";
@@ -69,6 +70,13 @@ export component MainWindow inherits Window {
     in-out property <string> selected-playlist-id: "";
     in-out property <string> selected-playlist-name: "";
     in-out property <[VideoItemData]> selected-playlist-items;
+
+    // Settings properties
+    in-out property <string> settings-theme-mode: "dark";
+    in-out property <bool> settings-amoled-mode: false;
+    in-out property <[FolderItemData]> settings-root-folders;
+    in-out property <string> settings-cache-status: "";
+    in-out property <string> settings-default-player-status: "Checking...";
 
     // Modal visibility & data models
     in-out property <bool> show-open-url: false;
@@ -132,6 +140,13 @@ export component MainWindow inherits Window {
     callback search-query-changed(string);
     callback select-search-result(SearchResultData);
     callback modal-visibility-changed();
+
+    // Settings callbacks
+    callback settings-theme-changed(string, bool);
+    callback settings-remove-folder(string);
+    callback settings-prune-cache();
+    callback settings-clear-thumbnails();
+    callback settings-register-default-player();
 
     // Player callbacks
     callback player-back();
@@ -369,79 +384,22 @@ export component MainWindow inherits Window {
                     refresh-recent => { root.refresh-recent-clicked(); }
                 }
 
-                if active-nav != NavDestination.player && active-nav != NavDestination.home && active-nav != NavDestination.library && active-nav != NavDestination.playlists && active-nav != NavDestination.recent : VerticalLayout {
-                    padding: is-compact ? 16px : 28px;
-                    spacing: 16px;
-
-                    HorizontalLayout {
-                        alignment: space-between;
-                        height: 36px;
-
-                        Text {
-                            text: active-nav == NavDestination.home ? "Home"
-                                : active-nav == NavDestination.library ? "Media Library"
-                                : active-nav == NavDestination.playlists ? "Playlists"
-                                : active-nav == NavDestination.recent ? "Recently Played"
-                                : "Settings";
-                            font-size: 22px;
-                            font-weight: 600;
-                            color: FluentTokens.text-primary;
-                            vertical-alignment: center;
-                        }
-
-                        Rectangle {
-                            width: 120px;
-                            height: 32px;
-                            border-radius: FluentTokens.radius-md;
-                            background: open-touch.has-hover ? FluentTokens.accent : FluentTokens.bg-card;
-                            border-width: 1px;
-                            border-color: FluentTokens.border-card;
-
-                            Text {
-                                text: "Open File";
-                                font-size: 12px;
-                                font-weight: 600;
-                                color: open-touch.has-hover ? FluentTokens.text-on-accent : FluentTokens.text-primary;
-                                horizontal-alignment: center;
-                                vertical-alignment: center;
-                            }
-
-                            open-touch := TouchArea {
-                                mouse-cursor: pointer;
-                                clicked => { root.open-file-clicked(); }
-                            }
-                        }
-                    }
-
-                    // Active Shell Card
-                    Rectangle {
-                        vertical-stretch: 1;
-                        border-radius: FluentTokens.radius-xl;
-                        background: FluentTokens.bg-card;
-                        border-width: 1px;
-                        border-color: FluentTokens.border-card;
-
-                        VerticalLayout {
-                            alignment: center;
-                            spacing: 10px;
-                            padding: 24px;
-
-                            Text {
-                                text: "Nosved Player Desktop · Native Slint Shell";
-                                font-size: 18px;
-                                font-weight: 600;
-                                color: FluentTokens.text-primary;
-                                horizontal-alignment: center;
-                            }
-
-                            Text {
-                                text: root.status-banner;
-                                font-size: 13px;
-                                color: FluentTokens.text-secondary;
-                                horizontal-alignment: center;
-                            }
-                        }
-                    }
+                if active-nav == NavDestination.settings : SettingsView {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    theme-mode <=> root.settings-theme-mode;
+                    amoled-mode <=> root.settings-amoled-mode;
+                    root-folders: root.settings-root-folders;
+                    cache-status: root.settings-cache-status;
+                    default-player-status: root.settings-default-player-status;
+                    theme-changed(m, a) => { root.settings-theme-changed(m, a); }
+                    select-folder => { root.select-folder-clicked(); }
+                    remove-folder(p) => { root.settings-remove-folder(p); }
+                    prune-cache => { root.settings-prune-cache(); }
+                    clear-thumbnails => { root.settings-clear-thumbnails(); }
+                    register-default-player => { root.settings-register-default-player(); }
                 }
             }
         }

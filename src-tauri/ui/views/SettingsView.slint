@@ -1,0 +1,372 @@
+import { FluentTokens, FolderItemData } from "../tokens.slint";
+
+component CategoryPill inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 30px;
+    border-radius: FluentTokens.radius-md;
+    background: active
+        ? FluentTokens.accent
+        : (t.has-hover ? FluentTokens.bg-card-hover : FluentTokens.bg-card);
+    border-width: 1px;
+    border-color: active ? FluentTokens.accent : FluentTokens.border-card;
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        Text {
+            text: label;
+            font-size: 12px;
+            font-weight: 600;
+            color: active ? FluentTokens.text-on-accent : FluentTokens.text-primary;
+            vertical-alignment: center;
+        }
+    }
+
+    t := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component SettingsView inherits VerticalLayout {
+    in-out property <int> active-tab: 0;
+    in-out property <string> theme-mode: "dark";
+    in-out property <bool> amoled-mode: false;
+    in property <[FolderItemData]> root-folders;
+    in property <string> cache-status: "";
+    in property <string> default-player-status: "Checking...";
+    in property <string> app-version: "0.1.1";
+
+    callback theme-changed(string, bool);
+    callback select-folder();
+    callback remove-folder(string);
+    callback prune-cache();
+    callback clear-thumbnails();
+    callback register-default-player();
+
+    padding: self.width < 640px ? 16px : 28px;
+    spacing: 16px;
+
+    HorizontalLayout {
+        alignment: space-between;
+        height: 36px;
+        Text {
+            text: "Settings";
+            font-size: 22px;
+            font-weight: 600;
+            color: FluentTokens.text-primary;
+            vertical-alignment: center;
+        }
+    }
+
+    // Category Tabs
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        height: 32px;
+
+        CategoryPill {
+            label: "Appearance";
+            active: active-tab == 0;
+            clicked => { root.active-tab = 0; }
+        }
+        CategoryPill {
+            label: "Folders & Storage";
+            active: active-tab == 1;
+            clicked => { root.active-tab = 1; }
+        }
+        CategoryPill {
+            label: "Default Player";
+            active: active-tab == 2;
+            clicked => { root.active-tab = 2; }
+        }
+        CategoryPill {
+            label: "About";
+            active: active-tab == 3;
+            clicked => { root.active-tab = 3; }
+        }
+    }
+
+    Flickable {
+        vertical-stretch: 1;
+        content-width: self.width;
+
+        VerticalLayout {
+            spacing: 14px;
+            alignment: start;
+
+            // TAB 0: Appearance
+            if active-tab == 0 : VerticalLayout {
+                spacing: 12px;
+
+                Rectangle {
+                    border-radius: FluentTokens.radius-xl;
+                    background: FluentTokens.bg-card;
+                    border-width: 1px;
+                    border-color: FluentTokens.border-card;
+
+                    VerticalLayout {
+                        padding: 18px;
+                        spacing: 14px;
+
+                        Text {
+                            text: "Theme Mode";
+                            font-size: 14px;
+                            font-weight: 600;
+                            color: FluentTokens.text-primary;
+                        }
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+
+                            for mode in [
+                                { id: "system", label: "System" },
+                                { id: "dark", label: "Dark" },
+                                { id: "light", label: "Light" },
+                            ] : CategoryPill {
+                                label: mode.label;
+                                active: root.theme-mode == mode.id;
+                                clicked => {
+                                    root.theme-mode = mode.id;
+                                    root.theme-changed(root.theme-mode, root.amoled-mode);
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            height: 1px;
+                            background: FluentTokens.border-subtle;
+                        }
+
+                        HorizontalLayout {
+                            alignment: space-between;
+                            VerticalLayout {
+                                spacing: 2px;
+                                Text {
+                                    text: "AMOLED Pure Black";
+                                    font-size: 13px;
+                                    font-weight: 600;
+                                    color: FluentTokens.text-primary;
+                                }
+                                Text {
+                                    text: "Use #000000 backgrounds when Dark theme is active";
+                                    font-size: 11px;
+                                    color: FluentTokens.text-secondary;
+                                }
+                            }
+
+                            CategoryPill {
+                                label: root.amoled-mode ? "Enabled" : "Disabled";
+                                active: root.amoled-mode;
+                                clicked => {
+                                    root.amoled-mode = !root.amoled-mode;
+                                    root.theme-changed(root.theme-mode, root.amoled-mode);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // TAB 1: Folders & Storage
+            if active-tab == 1 : VerticalLayout {
+                spacing: 12px;
+
+                Rectangle {
+                    border-radius: FluentTokens.radius-xl;
+                    background: FluentTokens.bg-card;
+                    border-width: 1px;
+                    border-color: FluentTokens.border-card;
+
+                    VerticalLayout {
+                        padding: 18px;
+                        spacing: 12px;
+
+                        HorizontalLayout {
+                            alignment: space-between;
+                            Text {
+                                text: "Library Root Folders (" + root-folders.length + ")";
+                                font-size: 14px;
+                                font-weight: 600;
+                                color: FluentTokens.text-primary;
+                                vertical-alignment: center;
+                            }
+                            Rectangle {
+                                width: 112px;
+                                height: 30px;
+                                border-radius: FluentTokens.radius-md;
+                                background: sf-t.has-hover ? FluentTokens.accent.brighter(0.1) : FluentTokens.accent;
+                                Text {
+                                    text: "+ Select Folder";
+                                    font-size: 12px;
+                                    font-weight: 600;
+                                    color: FluentTokens.text-on-accent;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                                sf-t := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.select-folder(); }
+                                }
+                            }
+                        }
+
+                        for folder in root-folders : Rectangle {
+                            height: 48px;
+                            border-radius: FluentTokens.radius-md;
+                            background: FluentTokens.bg-window;
+                            border-width: 1px;
+                            border-color: FluentTokens.border-subtle;
+
+                            HorizontalLayout {
+                                padding-left: 12px;
+                                padding-right: 10px;
+                                spacing: 10px;
+
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    alignment: center;
+                                    spacing: 2px;
+                                    Text {
+                                        text: folder.name;
+                                        font-size: 12px;
+                                        font-weight: 600;
+                                        color: FluentTokens.text-primary;
+                                        overflow: elide;
+                                    }
+                                    Text {
+                                        text: folder.path + " · " + folder.count-text;
+                                        font-size: 11px;
+                                        color: FluentTokens.text-secondary;
+                                        overflow: elide;
+                                    }
+                                }
+
+                                Rectangle {
+                                    width: 68px;
+                                    height: 26px;
+                                    y: (parent.height - self.height) / 2;
+                                    border-radius: FluentTokens.radius-sm;
+                                    background: rm-t.has-hover ? #ef444433 : FluentTokens.bg-card;
+                                    Text {
+                                        text: "Remove";
+                                        font-size: 11px;
+                                        color: rm-t.has-hover ? #ef4444 : FluentTokens.text-secondary;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                    rm-t := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { root.remove-folder(folder.path); }
+                                    }
+                                }
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 10px;
+                            padding-top: 6px;
+                            alignment: start;
+
+                            CategoryPill {
+                                label: "Prune Missing Cache";
+                                clicked => { root.prune-cache(); }
+                            }
+                            CategoryPill {
+                                label: "Clear Thumbnail Cache";
+                                clicked => { root.clear-thumbnails(); }
+                            }
+                        }
+
+                        if cache-status != "" : Text {
+                            text: cache-status;
+                            font-size: 11px;
+                            color: FluentTokens.accent;
+                        }
+                    }
+                }
+            }
+
+            // TAB 2: Default Player
+            if active-tab == 2 : Rectangle {
+                border-radius: FluentTokens.radius-xl;
+                background: FluentTokens.bg-card;
+                border-width: 1px;
+                border-color: FluentTokens.border-card;
+
+                VerticalLayout {
+                    padding: 18px;
+                    spacing: 12px;
+
+                    Text {
+                        text: "Windows Default Video Player";
+                        font-size: 14px;
+                        font-weight: 600;
+                        color: FluentTokens.text-primary;
+                    }
+                    Text {
+                        text: default-player-status;
+                        font-size: 12px;
+                        color: FluentTokens.text-secondary;
+                    }
+                    HorizontalLayout {
+                        alignment: start;
+                        Rectangle {
+                            width: 220px;
+                            height: 32px;
+                            border-radius: FluentTokens.radius-md;
+                            background: dp-t.has-hover ? FluentTokens.accent.brighter(0.1) : FluentTokens.accent;
+                            Text {
+                                text: "Set as Default Video Player";
+                                font-size: 12px;
+                                font-weight: 600;
+                                color: FluentTokens.text-on-accent;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            dp-t := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.register-default-player(); }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // TAB 3: About
+            if active-tab == 3 : Rectangle {
+                border-radius: FluentTokens.radius-xl;
+                background: FluentTokens.bg-card;
+                border-width: 1px;
+                border-color: FluentTokens.border-card;
+
+                VerticalLayout {
+                    padding: 18px;
+                    spacing: 8px;
+
+                    Text {
+                        text: "Nosved Player Desktop";
+                        font-size: 16px;
+                        font-weight: 700;
+                        color: FluentTokens.text-primary;
+                    }
+                    Text {
+                        text: "Version " + app-version + " · Pure Rust + Slint + libmpv";
+                        font-size: 12px;
+                        color: FluentTokens.accent;
+                    }
+                    Text {
+                        text: "Native Windows x64 media player with D3D11VA hardware decoding, zero embedded browser runtime, and SQLite live folder library.";
+                        font-size: 12px;
+                        color: FluentTokens.text-secondary;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+        }
+    }
+}
