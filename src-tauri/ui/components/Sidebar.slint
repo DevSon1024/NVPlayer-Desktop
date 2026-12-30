@@ -1,8 +1,9 @@
 import { FluentTokens, NavDestination } from "../tokens.slint";
+import { AppIcon } from "Icons.slint";
 
 component NavItem inherits Rectangle {
     in property <string> label;
-    in property <string> glyph;
+    in property <string> icon-name;
     in property <bool> active: false;
     in property <bool> collapsed: false;
     callback clicked();
@@ -32,13 +33,12 @@ component NavItem inherits Rectangle {
         spacing: 10px;
         alignment: collapsed ? center : start;
 
-        Text {
-            text: glyph;
-            font-size: 15px;
-            color: active ? FluentTokens.accent : FluentTokens.text-secondary;
-            vertical-alignment: center;
-            horizontal-alignment: center;
-            width: 20px;
+        AppIcon {
+            name: icon-name;
+            size: 16px;
+            icon-color: active ? FluentTokens.accent : FluentTokens.text-secondary;
+            filled: active;
+            y: (parent.height - self.height) / 2;
         }
 
         if !collapsed : Text {
@@ -141,12 +141,12 @@ export component Sidebar inherits Rectangle {
                 border-radius: FluentTokens.radius-md;
                 background: collapse-touch.has-hover ? FluentTokens.bg-subtle-hover : transparent;
 
-                Text {
-                    text: collapsed ? "»" : "«";
-                    font-size: 14px;
-                    color: FluentTokens.text-secondary;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
+                AppIcon {
+                    name: "sidebar-toggle";
+                    size: 15px;
+                    icon-color: FluentTokens.text-secondary;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
                 }
 
                 collapse-touch := TouchArea {
@@ -171,11 +171,11 @@ export component Sidebar inherits Rectangle {
 
                 HorizontalLayout {
                     spacing: 8px;
-                    Text {
-                        text: "⌕";
-                        font-size: 14px;
-                        color: FluentTokens.text-tertiary;
-                        vertical-alignment: center;
+                    AppIcon {
+                        name: "search";
+                        size: 14px;
+                        icon-color: FluentTokens.text-tertiary;
+                        y: (parent.height - self.height) / 2;
                     }
                     if !collapsed : Text {
                         text: "Search...";
@@ -211,28 +211,28 @@ export component Sidebar inherits Rectangle {
 
         NavItem {
             label: "Home";
-            glyph: "⌂";
+            icon-name: "home";
             active: active-nav == NavDestination.home;
             collapsed: collapsed;
             clicked => { root.navigate(NavDestination.home); }
         }
         NavItem {
             label: video-count > 0 ? "Library (" + video-count + ")" : "Library";
-            glyph: "▤";
+            icon-name: "library";
             active: active-nav == NavDestination.library;
             collapsed: collapsed;
             clicked => { root.navigate(NavDestination.library); }
         }
         NavItem {
             label: playlist-count > 0 ? "Playlists (" + playlist-count + ")" : "Playlists";
-            glyph: "≡";
+            icon-name: "playlists";
             active: active-nav == NavDestination.playlists;
             collapsed: collapsed;
             clicked => { root.navigate(NavDestination.playlists); }
         }
         NavItem {
             label: "Recent";
-            glyph: "◷";
+            icon-name: "recent";
             active: active-nav == NavDestination.recent;
             collapsed: collapsed;
             clicked => { root.navigate(NavDestination.recent); }
@@ -250,14 +250,14 @@ export component Sidebar inherits Rectangle {
 
         NavItem {
             label: "Open URL";
-            glyph: "⊕";
+            icon-name: "globe";
             active: false;
             collapsed: collapsed;
             clicked => { root.open-url-clicked(); }
         }
         NavItem {
             label: "Settings";
-            glyph: "⚙";
+            icon-name: "settings";
             active: active-nav == NavDestination.settings;
             collapsed: collapsed;
             clicked => { root.navigate(NavDestination.settings); }

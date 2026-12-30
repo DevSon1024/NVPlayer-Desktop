@@ -1,7 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::cell::RefCell;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -17,7 +17,10 @@ use nosved_player_desktop_lib::metadata::{
 };
 use nosved_player_desktop_lib::player::state::MediaPlaybackState;
 use nosved_player_desktop_lib::windows::{TitleBarThemeMode, WindowSurfaceBounds};
-use slint::{ComponentHandle, ModelRc, PhysicalPosition, Timer, TimerMode, VecModel};
+use slint::{
+    ComponentHandle, Model, ModelRc, PhysicalPosition, Rgba8Pixel, SharedPixelBuffer, Timer,
+    TimerMode, VecModel,
+};
 
 slint::include_modules!();
 
@@ -66,6 +69,92 @@ fn format_bytes(bytes: u64) -> String {
     }
 }
 
+fn downscale_thumbnail_rgba(path: &Path, dst_w: u32, dst_h: u32) -> Option<SharedPixelBuffer<Rgba8Pixel>> {
+    let img = slint::Image::load_from_path(path).ok()?;
+    let src = img.to_rgba8()?;
+    let src_w = src.width();
+    let src_h = src.height();
+    if src_w == 0 || src_h == 0 {
+        return None;
+    }
+    if src_w <= dst_w && src_h <= dst_h {
+        return Some(src);
+    }
+    let src_bytes = src.as_bytes();
+    let mut dst_bytes = vec![0u8; (dst_w * dst_h * 4) as usize];
+    for y in 0..dst_h {
+        let sy = ((y as u64 * src_h as u64) / dst_h as u64).min((src_h - 1) as u64) as usize;
+        for x in 0..dst_w {
+            let sx = ((x as u64 * src_w as u64) / dst_w as u64).min((src_w - 1) as u64) as usize;
+            let si = (sy * src_w as usize + sx) * 4;
+            let di = ((y * dst_w + x) * 4) as usize;
+            dst_bytes[di..di + 4].copy_from_slice(&src_bytes[si..si + 4]);
+        }
+    }
+    Some(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(
+        &dst_bytes,
+        dst_w,
+        dst_h,
+    ))
+}
+
+fn spawn_thumbnail_batch(
+    ui_weak: slint::Weak<MainWindow>,
+    jobs: Vec<(String, PathBuf)>,
+    target: &'static str,
+) {
+    if jobs.is_empty() {
+        return;
+    }
+    std::thread::spawn(move || {
+        for (video_path, thumb_path) in jobs {
+            if let Some(buf) = downscale_thumbnail_rgba(&thumb_path, 208, 117) {
+                let ui_w = ui_weak.clone();
+                let vp = video_path.clone();
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(app) = ui_w.upgrade() {
+                        let img = slint::Image::from_rgba8(buf);
+                        match target {
+                            "continue" => {
+                                let mut item = app.get_continue_item();
+                                if item.path.as_str() == vp {
+                                    item.thumbnail = img;
+                                    item.has_thumbnail = true;
+                                    app.set_continue_item(item);
+                                }
+                            }
+                            "recent" => {
+                                let model = app.get_recent_videos();
+                                for i in 0..model.row_count() {
+                                    if let Some(mut row) = model.row_data(i) {
+                                        if row.path.as_str() == vp {
+                                            row.thumbnail = img.clone();
+                                            row.has_thumbnail = true;
+                                            model.set_row_data(i, row);
+                                        }
+                                    }
+                                }
+                            }
+                            _ => {
+                                let model = app.get_library_videos();
+                                for i in 0..model.row_count() {
+                                    if let Some(mut row) = model.row_data(i) {
+                                        if row.path.as_str() == vp {
+                                            row.thumbnail = img.clone();
+                                            row.has_thumbnail = true;
+                                            model.set_row_data(i, row);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+        }
+    });
+}
+
 fn video_entry_to_slint(v: &LiveVideoEntry) -> VideoItemData {
     let dur_text = v.duration.filter(|&d| d > 0.0).map(format_time).unwrap_or_default();
     let res_text = match (v.width, v.height) {
@@ -100,14 +189,6 @@ fn video_entry_to_slint(v: &LiveVideoEntry) -> VideoItemData {
         "NEW"
     };
 
-    let (thumbnail, has_thumbnail) = match v.thumbnail_path.as_deref() {
-        Some(tp) if Path::new(tp).is_file() => match slint::Image::load_from_path(Path::new(tp)) {
-            Ok(img) => (img, true),
-            Err(_) => (slint::Image::default(), false),
-        },
-        _ => (slint::Image::default(), false),
-    };
-
     VideoItemData {
         path: v.path.clone().into(),
         title: v.name.clone().into(),
@@ -118,8 +199,8 @@ fn video_entry_to_slint(v: &LiveVideoEntry) -> VideoItemData {
         badge_text: badge.into(),
         progress,
         resume_pos: v.position.unwrap_or(0.0) as f32,
-        thumbnail,
-        has_thumbnail,
+        thumbnail: slint::Image::default(),
+        has_thumbnail: false,
     }
 }
 
@@ -149,21 +230,6 @@ fn media_record_to_slint(m: &MediaRecord) -> VideoItemData {
         _ => 0.0,
     };
 
-    let mut thumbnail = slint::Image::default();
-    let mut has_thumbnail = false;
-    let key = compute_media_thumbnail_key(
-        &m.file_path,
-        m.file_size.map(|s| s.max(0) as u64),
-        m.last_modified,
-        &ThumbnailStrategy::default(),
-    );
-    if let Ok(Some(thumb_file)) = resolve_thumbnail_path(&key) {
-        if let Ok(img) = slint::Image::load_from_path(&thumb_file) {
-            thumbnail = img;
-            has_thumbnail = true;
-        }
-    }
-
     VideoItemData {
         path: m.file_path.clone().into(),
         title: m.file_name.clone().into(),
@@ -178,8 +244,8 @@ fn media_record_to_slint(m: &MediaRecord) -> VideoItemData {
         badge_text: "".into(),
         progress,
         resume_pos: m.last_position.unwrap_or(0.0) as f32,
-        thumbnail,
-        has_thumbnail,
+        thumbnail: slint::Image::default(),
+        has_thumbnail: false,
     }
 }
 
@@ -265,15 +331,33 @@ fn sync_video_modal_occlusion(ui: &MainWindow, state: &AppState) {
 
 fn refresh_recent_ui(ui: &MainWindow, state: &AppState) {
     if let Ok(records) = state.database().get_recent_media(50) {
-        let items: Vec<VideoItemData> = records
-            .iter()
+        let filtered: Vec<_> = records
+            .into_iter()
             .filter(|m| {
                 nosved_player_desktop_lib::app::paths::is_network_url(&m.file_path)
                     || Path::new(&m.file_path).is_file()
             })
-            .map(media_record_to_slint)
             .collect();
+        let items: Vec<VideoItemData> = filtered.iter().map(media_record_to_slint).collect();
         ui.set_recent_videos(ModelRc::new(VecModel::from(items)));
+
+        let jobs: Vec<(String, PathBuf)> = filtered
+            .iter()
+            .take(20)
+            .filter_map(|m| {
+                let key = compute_media_thumbnail_key(
+                    &m.file_path,
+                    m.file_size.map(|s| s.max(0) as u64),
+                    m.last_modified,
+                    &ThumbnailStrategy::default(),
+                );
+                resolve_thumbnail_path(&key)
+                    .ok()
+                    .flatten()
+                    .map(|p| (m.file_path.clone(), p))
+            })
+            .collect();
+        spawn_thumbnail_batch(ui.as_weak(), jobs, "recent");
     }
 }
 
@@ -357,6 +441,17 @@ fn apply_snapshot_to_ui(
                         ui.set_library_folders(ModelRc::new(VecModel::from(folders)));
                         ui.set_library_videos(ModelRc::new(VecModel::from(vids)));
                         ui.set_library_breadcrumbs(ModelRc::new(VecModel::from(crumbs)));
+
+                        let dir_jobs: Vec<(String, PathBuf)> = listing
+                            .direct_videos
+                            .iter()
+                            .filter_map(|v| {
+                                v.thumbnail_path
+                                    .as_deref()
+                                    .map(|tp| (v.path.clone(), PathBuf::from(tp)))
+                            })
+                            .collect();
+                        spawn_thumbnail_batch(ui.as_weak(), dir_jobs, "library");
                     }
                 }
             } else {
@@ -393,6 +488,13 @@ fn apply_snapshot_to_ui(
     {
         ui.set_has_continue(true);
         ui.set_continue_item(video_entry_to_slint(first_in_progress));
+        if let Some(ref tp) = first_in_progress.thumbnail_path {
+            spawn_thumbnail_batch(
+                ui.as_weak(),
+                vec![(first_in_progress.path.clone(), PathBuf::from(tp))],
+                "continue",
+            );
+        }
     } else {
         ui.set_has_continue(false);
     }
@@ -409,12 +511,32 @@ fn apply_snapshot_to_ui(
         .collect();
     ui.set_settings_root_folders(ModelRc::new(VecModel::from(root_items)));
 
-    let recent_items: Vec<VideoItemData> = recent
+    let recent_slice: Vec<&LiveVideoEntry> = recent.into_iter().take(8).collect();
+    let recent_jobs: Vec<(String, PathBuf)> = recent_slice
+        .iter()
+        .filter_map(|v| {
+            v.thumbnail_path
+                .as_deref()
+                .map(|tp| (v.path.clone(), PathBuf::from(tp)))
+        })
+        .collect();
+    let recent_items: Vec<VideoItemData> = recent_slice
         .into_iter()
-        .take(8)
         .map(video_entry_to_slint)
         .collect();
     ui.set_recent_videos(ModelRc::new(VecModel::from(recent_items)));
+    spawn_thumbnail_batch(ui.as_weak(), recent_jobs, "recent");
+
+    let lib_jobs: Vec<(String, PathBuf)> = snap
+        .videos
+        .iter()
+        .filter_map(|v| {
+            v.thumbnail_path
+                .as_deref()
+                .map(|tp| (v.path.clone(), PathBuf::from(tp)))
+        })
+        .collect();
+    spawn_thumbnail_batch(ui.as_weak(), lib_jobs, "library");
 }
 
 fn trigger_library_scan(
@@ -504,21 +626,57 @@ fn apply_saved_theme(ui: &MainWindow, state: &AppState) {
     }
 }
 
+fn compute_player_bounds(app: &MainWindow) -> WindowSurfaceBounds {
+    let scale = app.window().scale_factor().max(1.0);
+    if app.get_is_fullscreen() {
+        let sz = app.window().size();
+        WindowSurfaceBounds {
+            x: 0,
+            y: 0,
+            width: sz.width.max(1),
+            height: sz.height.max(1),
+            visible: true,
+        }
+    } else {
+        let mut x = (app.get_player_stage_x() * scale).round() as i32;
+        let mut y = (app.get_player_stage_y() * scale).round() as i32;
+        let mut w = (app.get_player_stage_w() * scale).round() as u32;
+        let mut h = (app.get_player_stage_h() * scale).round() as u32;
+        if w < 10 || h < 10 {
+            let sz = app.window().size();
+            let sb_w = if app.get_sidebar_collapsed() { 68.0 } else { 228.0 };
+            x = (sb_w * scale).round() as i32;
+            y = (48.0 * scale).round() as i32;
+            w = sz.width.saturating_sub(x.max(0) as u32).max(100);
+            h = sz.height.saturating_sub(((48.0 + 88.0) * scale).round() as u32).max(100);
+        }
+        WindowSurfaceBounds {
+            x,
+            y,
+            width: w,
+            height: h,
+            visible: true,
+        }
+    }
+}
+
 fn load_and_play_file(ui: &MainWindow, state: &AppState, path: &str, start_pos: Option<f64>) {
+    let title = Path::new(path)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or(path)
+        .to_string();
+    ui.set_media_title(title.into());
+    ui.set_active_nav(NavDestination::Player);
+    let bounds = compute_player_bounds(ui);
+    let _ = state.windows().set_video_bounds(bounds);
+
     if state.player().load_media(path).is_ok() {
         if let Some(pos) = start_pos {
             if pos > 1.0 {
                 let _ = state.player().seek(pos);
             }
         }
-        let title = Path::new(path)
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or(path)
-            .to_string();
-        ui.set_media_title(title.into());
-        ui.set_active_nav(NavDestination::Player);
-        let _ = state.windows().set_video_visible(true);
     }
 }
 
@@ -595,6 +753,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let ui = MainWindow::new()?;
     let overlay = FullscreenOverlay::new()?;
+    // Realize the winit Win32 window before extracting its HWND for child video & DWM hooks.
+    ui.show()?;
     let main_hwnd = {
         #[cfg(windows)]
         {
@@ -627,7 +787,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         );
     }
 
-    let _ = state.player().initialize();
+    // libmpv initializes lazily on first load_media / load_network_stream call.
     apply_saved_theme(&ui, &state);
     {
         let dp_status =
@@ -1450,28 +1610,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let last_bounds_sync = Rc::clone(&last_bounds);
     sync_timer.start(TimerMode::Repeated, Duration::from_millis(60), move || {
         if let Some(app) = ui_w_sync.upgrade() {
-            if app.get_active_nav() != NavDestination::Player {
+            let any_modal = app.get_show_open_url()
+                || app.get_show_audio_sub()
+                || app.get_show_media_info()
+                || app.get_show_search();
+            if app.get_active_nav() != NavDestination::Player || any_modal {
                 return;
             }
-            let scale = app.window().scale_factor().max(1.0);
-            let bounds = if app.get_is_fullscreen() {
-                let sz = app.window().size();
-                WindowSurfaceBounds {
-                    x: 0,
-                    y: 0,
-                    width: sz.width.max(1),
-                    height: sz.height.max(1),
-                    visible: true,
-                }
-            } else {
-                WindowSurfaceBounds {
-                    x: (app.get_player_stage_x() * scale).round() as i32,
-                    y: (app.get_player_stage_y() * scale).round() as i32,
-                    width: (app.get_player_stage_w() * scale).round().max(1.0) as u32,
-                    height: (app.get_player_stage_h() * scale).round().max(1.0) as u32,
-                    visible: true,
-                }
-            };
+            let bounds = compute_player_bounds(&app);
             let mut prev = last_bounds_sync.borrow_mut();
             if prev.as_ref() != Some(&bounds) {
                 if st_sync.windows().set_video_bounds(bounds).is_ok() {

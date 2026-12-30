@@ -1,4 +1,5 @@
 import { FluentTokens, VideoItemData } from "../tokens.slint";
+import { AppIcon } from "../components/Icons.slint";
 
 export component RecentView inherits VerticalLayout {
     in property <[VideoItemData]> items;
@@ -22,18 +23,29 @@ export component RecentView inherits VerticalLayout {
         }
 
         Rectangle {
-            width: 84px;
+            width: 88px;
             height: 30px;
             border-radius: FluentTokens.radius-md;
             background: r-t.has-hover ? FluentTokens.bg-card-hover : FluentTokens.bg-card;
             border-width: 1px;
             border-color: FluentTokens.border-card;
-            Text {
-                text: "↻ Refresh";
-                font-size: 12px;
-                color: FluentTokens.text-primary;
-                horizontal-alignment: center;
-                vertical-alignment: center;
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 10px;
+                spacing: 6px;
+                alignment: center;
+                AppIcon {
+                    name: "refresh";
+                    size: 13px;
+                    icon-color: FluentTokens.text-primary;
+                    y: (parent.height - self.height) / 2;
+                }
+                Text {
+                    text: "Refresh";
+                    font-size: 12px;
+                    color: FluentTokens.text-primary;
+                    vertical-alignment: center;
+                }
             }
             r-t := TouchArea {
                 mouse-cursor: pointer;
@@ -74,10 +86,12 @@ export component RecentView inherits VerticalLayout {
                             height: parent.height;
                             image-fit: cover;
                         }
-                        if !item.has-thumbnail : Text {
-                            text: "🎬";
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
+                        if !item.has-thumbnail : AppIcon {
+                            name: "film";
+                            size: 18px;
+                            icon-color: FluentTokens.text-tertiary;
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
                         }
                         if item.progress > 0.0 : Rectangle {
                             x: 0;

@@ -1,13 +1,15 @@
 import { FluentTokens } from "../tokens.slint";
 import { PlayerScrubber } from "../components/PlayerScrubber.slint";
+import { AppIcon } from "../components/Icons.slint";
 
 component IconBtn inherits Rectangle {
-    in property <string> label;
+    in property <string> icon-name: "";
+    in property <string> label: "";
     in property <bool> active: false;
     in property <bool> primary: false;
     in property <length> btn-width: 34px;
     in property <length> btn-height: 32px;
-    in property <float> font-sz: 14;
+    in property <float> font-sz: 12;
     callback clicked();
 
     width: btn-width;
@@ -19,7 +21,19 @@ component IconBtn inherits Rectangle {
             ? FluentTokens.bg-subtle-active
             : (touch.has-hover ? FluentTokens.bg-subtle-hover : transparent);
 
-    Text {
+    if icon-name != "" : AppIcon {
+        name: icon-name;
+        size: primary ? 16px : 15px;
+        icon-color: primary
+            ? FluentTokens.text-on-accent
+            : active
+                ? FluentTokens.accent
+                : FluentTokens.text-primary;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+
+    if icon-name == "" : Text {
         text: label;
         font-size: font-sz * 1px;
         font-weight: primary ? 700 : 500;
@@ -106,7 +120,7 @@ export component PlayerView inherits Rectangle {
                     horizontal-stretch: 1;
 
                     IconBtn {
-                        label: "←";
+                        icon-name: "back";
                         y: (parent.height - self.height) / 2;
                         clicked => { root.back-clicked(); }
                     }
@@ -165,17 +179,15 @@ export component PlayerView inherits Rectangle {
                     }
 
                     IconBtn {
-                        label: "CC";
-                        btn-width: 36px;
-                        font-sz: 12;
+                        icon-name: "subtitles";
+                        btn-width: 34px;
                         y: (parent.height - self.height) / 2;
                         clicked => { root.audio-sub-clicked(); }
                     }
 
                     IconBtn {
-                        label: "ℹ";
-                        btn-width: 32px;
-                        font-sz: 13;
+                        icon-name: "info";
+                        btn-width: 34px;
                         y: (parent.height - self.height) / 2;
                         clicked => { root.media-info-clicked(); }
                     }
@@ -258,14 +270,14 @@ export component PlayerView inherits Rectangle {
                         width: 190px;
 
                         IconBtn {
-                            label: "↻";
+                            icon-name: "repeat";
                             active: root.looping;
                             y: (parent.height - self.height) / 2;
                             clicked => { root.toggle-loop(); }
                         }
 
                         IconBtn {
-                            label: root.muted || root.volume == 0 ? "🔇" : "🔊";
+                            icon-name: root.muted || root.volume == 0 ? "mute" : "volume";
                             y: (parent.height - self.height) / 2;
                             clicked => { root.toggle-mute(); }
                         }
@@ -314,7 +326,7 @@ export component PlayerView inherits Rectangle {
                         alignment: center;
 
                         IconBtn {
-                            label: "⏮";
+                            icon-name: "prev";
                             y: (parent.height - self.height) / 2;
                             clicked => { root.prev-clicked(); }
                         }
@@ -326,11 +338,10 @@ export component PlayerView inherits Rectangle {
                             clicked => { root.seek-relative(-10.0); }
                         }
                         IconBtn {
-                            label: root.paused ? "▶" : "⏸";
+                            icon-name: root.paused ? "play" : "pause";
                             primary: true;
                             btn-width: 46px;
                             btn-height: 36px;
-                            font-sz: 15;
                             y: (parent.height - self.height) / 2;
                             clicked => { root.toggle-pause(); }
                         }
@@ -342,7 +353,7 @@ export component PlayerView inherits Rectangle {
                             clicked => { root.seek-relative(10.0); }
                         }
                         IconBtn {
-                            label: "⏭";
+                            icon-name: "next";
                             y: (parent.height - self.height) / 2;
                             clicked => { root.next-clicked(); }
                         }
@@ -363,7 +374,7 @@ export component PlayerView inherits Rectangle {
                         }
 
                         IconBtn {
-                            label: "⛶";
+                            icon-name: "fullscreen";
                             y: (parent.height - self.height) / 2;
                             clicked => { root.toggle-fullscreen(); }
                         }

@@ -1,5 +1,6 @@
 import { FluentTokens } from "tokens.slint";
 import { PlayerScrubber } from "components/PlayerScrubber.slint";
+import { AppIcon } from "components/Icons.slint";
 
 export component FullscreenOverlay inherits Window {
     title: "Nosved Fullscreen Controls";
@@ -80,11 +81,12 @@ export component FullscreenOverlay inherits Window {
                         height: 28px;
                         border-radius: 6px;
                         background: mute-t.has-hover ? #ffffff18 : transparent;
-                        Text {
-                            text: root.muted ? "🔇" : "🔊";
-                            color: #ffffff;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
+                        AppIcon {
+                            name: root.muted ? "mute" : "volume";
+                            size: 15px;
+                            icon-color: #ffffff;
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
                         }
                         mute-t := TouchArea {
                             mouse-cursor: pointer;
@@ -100,7 +102,7 @@ export component FullscreenOverlay inherits Window {
                         height: 28px;
                         border-radius: 6px;
                         background: prev-t.has-hover ? #ffffff18 : transparent;
-                        Text { text: "⏮"; color: #ffffff; horizontal-alignment: center; vertical-alignment: center; }
+                        AppIcon { name: "prev"; size: 15px; icon-color: #ffffff; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
                         prev-t := TouchArea { mouse-cursor: pointer; clicked => { root.prev-clicked(); } }
                     }
                     Rectangle {
@@ -108,12 +110,12 @@ export component FullscreenOverlay inherits Window {
                         height: 32px;
                         border-radius: 16px;
                         background: FluentTokens.accent;
-                        Text {
-                            text: root.paused ? "▶" : "⏸";
-                            color: FluentTokens.text-on-accent;
-                            font-weight: 700;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
+                        AppIcon {
+                            name: root.paused ? "play" : "pause";
+                            size: 15px;
+                            icon-color: FluentTokens.text-on-accent;
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
                         }
                         play-t := TouchArea { mouse-cursor: pointer; clicked => { root.toggle-pause(); } }
                     }
@@ -122,7 +124,7 @@ export component FullscreenOverlay inherits Window {
                         height: 28px;
                         border-radius: 6px;
                         background: next-t.has-hover ? #ffffff18 : transparent;
-                        Text { text: "⏭"; color: #ffffff; horizontal-alignment: center; vertical-alignment: center; }
+                        AppIcon { name: "next"; size: 15px; icon-color: #ffffff; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
                         next-t := TouchArea { mouse-cursor: pointer; clicked => { root.next-clicked(); } }
                     }
                 }
@@ -148,7 +150,7 @@ export component FullscreenOverlay inherits Window {
                         height: 28px;
                         border-radius: 6px;
                         background: fs-t.has-hover ? #ffffff18 : transparent;
-                        Text { text: "⛶"; color: #ffffff; horizontal-alignment: center; vertical-alignment: center; }
+                        AppIcon { name: "fullscreen"; size: 14px; icon-color: #ffffff; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
                         fs-t := TouchArea { mouse-cursor: pointer; clicked => { root.exit-fullscreen(); } }
                     }
                 }

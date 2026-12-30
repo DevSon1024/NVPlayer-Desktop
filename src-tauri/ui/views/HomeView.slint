@@ -1,9 +1,10 @@
 import { FluentTokens, VideoItemData } from "../tokens.slint";
+import { AppIcon } from "../components/Icons.slint";
 
 component QuickActionCard inherits Rectangle {
     in property <string> title;
     in property <string> subtitle;
-    in property <string> glyph;
+    in property <string> icon-name;
     callback clicked();
 
     height: 64px;
@@ -25,12 +26,12 @@ component QuickActionCard inherits Rectangle {
             y: (parent.height - self.height) / 2;
             border-radius: FluentTokens.radius-md;
             background: FluentTokens.bg-subtle-active;
-            Text {
-                text: glyph;
-                font-size: 16px;
-                color: FluentTokens.accent;
-                horizontal-alignment: center;
-                vertical-alignment: center;
+            AppIcon {
+                name: icon-name;
+                size: 16px;
+                icon-color: FluentTokens.accent;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
             }
         }
 
@@ -194,11 +195,12 @@ export component HomeView inherits Flickable {
                         image-fit: cover;
                     }
 
-                    if !continue-item.has-thumbnail : Text {
-                        text: "🎬";
-                        font-size: 28px;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
+                    if !continue-item.has-thumbnail : AppIcon {
+                        name: "film";
+                        size: 28px;
+                        icon-color: FluentTokens.text-tertiary;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
                     }
 
                     if continue-item.duration-text != "" : Rectangle {
@@ -235,19 +237,19 @@ export component HomeView inherits Flickable {
                 QuickActionCard {
                     title: "Open File";
                     subtitle: "Play local video";
-                    glyph: "▶";
+                    icon-name: "play";
                     clicked => { root.open-file(); }
                 }
                 QuickActionCard {
                     title: "Select Folder";
                     subtitle: root-folder-count > 0 ? root-folder-count + " folder(s)" : "Add video folder";
-                    glyph: "📁";
+                    icon-name: "folder";
                     clicked => { root.select-folder(); }
                 }
                 QuickActionCard {
                     title: "Media Library";
                     subtitle: total-videos + " videos";
-                    glyph: "▤";
+                    icon-name: "library";
                     clicked => { root.open-library(); }
                 }
             }
@@ -289,10 +291,12 @@ export component HomeView inherits Flickable {
                                 height: parent.height;
                                 image-fit: cover;
                             }
-                            if !item.has-thumbnail : Text {
-                                text: "🎬";
-                                horizontal-alignment: center;
-                                vertical-alignment: center;
+                            if !item.has-thumbnail : AppIcon {
+                                name: "film";
+                                size: 18px;
+                                icon-color: FluentTokens.text-tertiary;
+                                x: (parent.width - self.width) / 2;
+                                y: (parent.height - self.height) / 2;
                             }
                         }
 

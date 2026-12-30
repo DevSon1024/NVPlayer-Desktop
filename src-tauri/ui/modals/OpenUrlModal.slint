@@ -1,4 +1,5 @@
 import { FluentTokens } from "../tokens.slint";
+import { AppIcon } from "../components/Icons.slint";
 
 export component OpenUrlModal inherits Rectangle {
     in-out property <string> url-text: "";
@@ -43,11 +44,12 @@ export component OpenUrlModal inherits Rectangle {
                     height: 28px;
                     border-radius: 6px;
                     background: cl-t.has-hover ? FluentTokens.bg-subtle-hover : transparent;
-                    Text {
-                        text: "✕";
-                        color: FluentTokens.text-secondary;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
+                    AppIcon {
+                        name: "close";
+                        size: 14px;
+                        icon-color: FluentTokens.text-secondary;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
                     }
                     cl-t := TouchArea {
                         mouse-cursor: pointer;

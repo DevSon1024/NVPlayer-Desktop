@@ -26,7 +26,7 @@ mod win32 {
         GetWindowLongPtrW, IsWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow, GWL_STYLE,
         HWND_TOP, SWP_ASYNCWINDOWPOS, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
         SWP_NOZORDER, SW_HIDE, SW_SHOWNOACTIVATE, WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS,
-        WS_DISABLED, WS_EX_NOACTIVATE, WS_EX_TRANSPARENT,
+        WS_DISABLED, WS_EX_NOACTIVATE,
     };
 
     const SURFACE_TITLE: &str = "NosvedNativeVideoSurface";
@@ -157,7 +157,7 @@ mod win32 {
         let class_name = to_wide_null("STATIC");
         let window_name = to_wide_null(SURFACE_TITLE);
 
-        let ex_style = WS_EX_TRANSPARENT | WS_EX_NOACTIVATE;
+        let ex_style = WS_EX_NOACTIVATE;
         let style = WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN | WS_DISABLED;
 
         // SAFETY: class/title buffers are null-terminated UTF-16; parent_hwnd was verified with IsWindow.
@@ -216,6 +216,7 @@ mod win32 {
             return Ok(false);
         }
 
+        ensure_parent_clip_children(parent_hwnd);
         let _ = ensure_wry_sibling_clipping(parent_hwnd, child_hwnd);
 
         // Place video_hwnd at HWND_TOP within the sibling stack so WebView2 (with WS_CLIPSIBLINGS)
@@ -250,7 +251,8 @@ mod win32 {
         }
         let child = child_hwnd as HWND;
         if visible {
-            let _ = ensure_wry_sibling_clipping(parent_hwnd, child_hwnd);
+            ensure_parent_clip_children(parent_hwnd);
+        let _ = ensure_wry_sibling_clipping(parent_hwnd, child_hwnd);
             // SAFETY: child is a validated live HWND; SWP_NOACTIVATE/SW_SHOWNOACTIVATE avoid stealing focus.
             unsafe {
                 SetWindowPos(

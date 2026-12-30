@@ -1,4 +1,5 @@
 import { FluentTokens, PlaylistData, VideoItemData } from "../tokens.slint";
+import { AppIcon } from "../components/Icons.slint";
 
 export component PlaylistsView inherits VerticalLayout {
     in property <[PlaylistData]> playlists;
@@ -183,12 +184,12 @@ export component PlaylistsView inherits VerticalLayout {
                                 y: (parent.height - self.height) / 2;
                                 border-radius: 4px;
                                 background: del-t.has-hover ? #ef444433 : transparent;
-                                Text {
-                                    text: "✕";
-                                    font-size: 11px;
-                                    color: del-t.has-hover ? #ef4444 : FluentTokens.text-tertiary;
-                                    horizontal-alignment: center;
-                                    vertical-alignment: center;
+                                AppIcon {
+                                    name: "close";
+                                    size: 12px;
+                                    icon-color: del-t.has-hover ? #ef4444 : FluentTokens.text-tertiary;
+                                    x: (parent.width - self.width) / 2;
+                                    y: (parent.height - self.height) / 2;
                                 }
                                 del-t := TouchArea {
                                     mouse-cursor: pointer;
@@ -367,12 +368,12 @@ export component PlaylistsView inherits VerticalLayout {
                                     y: (parent.height - self.height) / 2;
                                     border-radius: 4px;
                                     background: rem-t.has-hover ? #ef444433 : transparent;
-                                    Text {
-                                        text: "✕";
-                                        font-size: 11px;
-                                        color: rem-t.has-hover ? #ef4444 : FluentTokens.text-tertiary;
-                                        horizontal-alignment: center;
-                                        vertical-alignment: center;
+                                    AppIcon {
+                                        name: "close";
+                                        size: 12px;
+                                        icon-color: rem-t.has-hover ? #ef4444 : FluentTokens.text-tertiary;
+                                        x: (parent.width - self.width) / 2;
+                                        y: (parent.height - self.height) / 2;
                                     }
                                     rem-t := TouchArea {
                                         mouse-cursor: pointer;

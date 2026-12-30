@@ -1,0 +1,348 @@
+import { FluentTokens } from "../tokens.slint";
+
+export component AppIcon inherits Rectangle {
+    in property <string> name;
+    in property <length> size: 16px;
+    in property <color> icon-color: FluentTokens.text-secondary;
+    in property <bool> filled: false;
+
+    width: size;
+    height: size;
+    background: transparent;
+
+    if name == "home" : Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        stroke: icon-color;
+        stroke-width: 2px;
+        fill: filled ? icon-color.with-alpha(0.2) : transparent;
+        commands: "M 3 10 L 12 3 L 21 10 V 20 A 2 2 0 0 1 19 22 H 5 A 2 2 0 0 1 3 20 Z M 9 22 V 12 H 15 V 22";
+    }
+
+    if name == "library" : Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        stroke: icon-color;
+        stroke-width: 2px;
+        fill: transparent;
+        commands: "M 4 4 V 20 M 9 4 V 20 M 14 4 L 20 20";
+    }
+
+    if name == "playlists" : Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        stroke: icon-color;
+        stroke-width: 2px;
+        fill: transparent;
+        commands: "M 3 6 H 17 M 3 12 H 17 M 3 18 H 11 M 16 14 L 21 17 L 16 20 Z";
+    }
+
+    if name == "recent" : Rectangle {
+        width: parent.width * 0.84;
+        height: parent.height * 0.84;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: self.width / 2;
+        border-width: 1.6px;
+        border-color: icon-color;
+        background: transparent;
+
+        Path {
+            width: parent.width;
+            height: parent.height;
+            viewbox-width: 24;
+            viewbox-height: 24;
+            stroke: icon-color;
+            stroke-width: 2px;
+            fill: transparent;
+            commands: "M 12 6 V 12 L 16 14";
+        }
+    }
+
+    if name == "globe" : Rectangle {
+        width: parent.width * 0.84;
+        height: parent.height * 0.84;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: self.width / 2;
+        border-width: 1.6px;
+        border-color: icon-color;
+        background: transparent;
+
+        Path {
+            width: parent.width;
+            height: parent.height;
+            viewbox-width: 24;
+            viewbox-height: 24;
+            stroke: icon-color;
+            stroke-width: 1.8px;
+            fill: transparent;
+            commands: "M 2 12 H 22 M 12 2 V 22";
+        }
+    }
+
+    if name == "settings" : Rectangle {
+        width: parent.width;
+        height: parent.height;
+        background: transparent;
+
+        Rectangle {
+            width: parent.width * 0.36;
+            height: parent.height * 0.36;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            border-radius: self.width / 2;
+            border-width: 1.6px;
+            border-color: icon-color;
+            background: transparent;
+        }
+
+        Path {
+            width: parent.width;
+            height: parent.height;
+            viewbox-width: 24;
+            viewbox-height: 24;
+            stroke: icon-color;
+            stroke-width: 2px;
+            fill: transparent;
+            commands: "M 12 2 V 5 M 12 19 V 22 M 4.9 4.9 L 7.1 7.1 M 16.9 16.9 L 19.1 19.1 M 2 12 H 5 M 19 12 H 22 M 4.9 19.1 L 7.1 16.9 M 16.9 7.1 L 19.1 4.9";
+        }
+    }
+
+    if name == "search" : Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        stroke: icon-color;
+        stroke-width: 2px;
+        fill: transparent;
+        commands: "M 11 3 A 8 8 0 1 0 19 11 A 8 8 0 1 0 11 3 M 21 21 L 16.7 16.7";
+    }
+
+    if name == "folder" : Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        stroke: icon-color;
+        stroke-width: 2px;
+        fill: filled ? icon-color.with-alpha(0.18) : transparent;
+        commands: "M 3 6 A 2 2 0 0 1 5 4 H 9 L 11 7 H 19 A 2 2 0 0 1 21 9 V 18 A 2 2 0 0 1 19 20 H 5 A 2 2 0 0 1 3 18 Z";
+    }
+
+    if name == "film" : Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        stroke: icon-color;
+        stroke-width: 2px;
+        fill: transparent;
+        commands: "M 4 4 H 20 A 2 2 0 0 1 22 6 V 18 A 2 2 0 0 1 20 20 H 4 A 2 2 0 0 1 2 18 V 6 A 2 2 0 0 1 4 4 Z M 10 9 L 15 12 L 10 15 Z";
+    }
+
+    if name == "play" : Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        stroke: icon-color;
+        stroke-width: 2px;
+        fill: icon-color;
+        commands: "M 6 4 L 20 12 L 6 20 Z";
+    }
+
+    if name == "pause" : Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        stroke: icon-color;
+        stroke-width: 2px;
+        fill: icon-color;
+        commands: "M 6 4 H 10 V 20 H 6 Z M 14 4 H 18 V 20 H 14 Z";
+    }
+
+    if name == "prev" : Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        stroke: icon-color;
+        stroke-width: 2px;
+        fill: icon-color;
+        commands: "M 5 5 V 19 M 19 5 L 9 12 L 19 19 Z";
+    }
+
+    if name == "next" : Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        stroke: icon-color;
+        stroke-width: 2px;
+        fill: icon-color;
+        commands: "M 19 5 V 19 M 5 5 L 15 12 L 5 19 Z";
+    }
+
+    if name == "volume" : Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        stroke: icon-color;
+        stroke-width: 2px;
+        fill: transparent;
+        commands: "M 11 5 L 6 9 H 2 V 15 H 6 L 11 19 Z M 15.5 8.5 L 15.5 15.5 M 18.5 5.5 L 18.5 18.5";
+    }
+
+    if name == "mute" : Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        stroke: icon-color;
+        stroke-width: 2px;
+        fill: transparent;
+        commands: "M 11 5 L 6 9 H 2 V 15 H 6 L 11 19 Z M 22 9 L 16 15 M 16 9 L 22 15";
+    }
+
+    if name == "fullscreen" : Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        stroke: icon-color;
+        stroke-width: 2px;
+        fill: transparent;
+        commands: "M 3 8 V 3 H 8 M 16 3 H 21 V 8 M 21 16 V 21 H 16 M 8 21 H 3 V 16";
+    }
+
+    if name == "back" : Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        stroke: icon-color;
+        stroke-width: 2px;
+        fill: transparent;
+        commands: "M 19 12 H 5 M 12 19 L 5 12 L 12 5";
+    }
+
+    if name == "refresh" : Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        stroke: icon-color;
+        stroke-width: 2px;
+        fill: transparent;
+        commands: "M 21 12 A 9 9 0 1 1 18.4 5.6 M 21 3 V 8 H 16";
+    }
+
+    if name == "repeat" : Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        stroke: icon-color;
+        stroke-width: 2px;
+        fill: transparent;
+        commands: "M 17 2 L 21 6 L 17 10 M 3 11 V 9 A 4 4 0 0 1 7 5 H 21 M 7 22 L 3 18 L 7 14 M 21 13 V 15 A 4 4 0 0 1 17 19 H 3";
+    }
+
+    if name == "grid" : Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        stroke: icon-color;
+        stroke-width: 2px;
+        fill: transparent;
+        commands: "M 3 3 H 10 V 10 H 3 Z M 14 3 H 21 V 10 H 14 Z M 14 14 H 21 V 21 H 14 Z M 3 14 H 10 V 21 H 3 Z";
+    }
+
+    if name == "list" : Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        stroke: icon-color;
+        stroke-width: 2px;
+        fill: transparent;
+        commands: "M 8 6 H 21 M 8 12 H 21 M 8 18 H 21 M 3 6 H 4 M 3 12 H 4 M 3 18 H 4";
+    }
+
+    if name == "info" : Rectangle {
+        width: parent.width * 0.84;
+        height: parent.height * 0.84;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: self.width / 2;
+        border-width: 1.6px;
+        border-color: icon-color;
+        background: transparent;
+
+        Path {
+            width: parent.width;
+            height: parent.height;
+            viewbox-width: 24;
+            viewbox-height: 24;
+            stroke: icon-color;
+            stroke-width: 2.2px;
+            fill: transparent;
+            commands: "M 12 16 V 11 M 12 7 V 8";
+        }
+    }
+
+    if name == "subtitles" : Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        stroke: icon-color;
+        stroke-width: 2px;
+        fill: transparent;
+        commands: "M 3 5 H 21 A 2 2 0 0 1 23 7 V 17 A 2 2 0 0 1 21 19 H 3 A 2 2 0 0 1 1 17 V 7 A 2 2 0 0 1 3 5 Z M 7 13 H 11 M 15 13 H 17 M 7 16 H 17";
+    }
+
+    if name == "sidebar-toggle" : Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        stroke: icon-color;
+        stroke-width: 2px;
+        fill: transparent;
+        commands: "M 3 3 H 21 V 21 H 3 Z M 9 3 V 21";
+    }
+
+    if name == "chevron-right" : Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        stroke: icon-color;
+        stroke-width: 2px;
+        fill: transparent;
+        commands: "M 9 18 L 15 12 L 9 6";
+    }
+
+    if name == "close" : Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        stroke: icon-color;
+        stroke-width: 2px;
+        fill: transparent;
+        commands: "M 18 6 L 6 18 M 6 6 L 18 18";
+    }
+}

@@ -1,4 +1,5 @@
 import { FluentTokens, LibraryViewMode, VideoItemData, FolderItemData, BreadcrumbItem } from "../tokens.slint";
+import { AppIcon } from "../components/Icons.slint";
 
 component ModeChip inherits Rectangle {
     in property <string> label;
@@ -31,8 +32,116 @@ component ModeChip inherits Rectangle {
     }
 }
 
+component GridVideoCard inherits Rectangle {
+    in property <VideoItemData> item;
+    callback clicked();
+
+    height: 196px;
+    border-radius: FluentTokens.radius-lg;
+    background: t.has-hover ? FluentTokens.bg-card-hover : FluentTokens.bg-card;
+    border-width: 1px;
+    border-color: t.has-hover ? FluentTokens.accent.with-alpha(0.5) : FluentTokens.border-card;
+    clip: true;
+
+    VerticalLayout {
+        // 16:9 Thumbnail header
+        Rectangle {
+            height: 122px;
+            background: #141414;
+            clip: true;
+
+            if item.has-thumbnail : Image {
+                source: item.thumbnail;
+                width: parent.width;
+                height: parent.height;
+                image-fit: cover;
+            }
+            if !item.has-thumbnail : AppIcon {
+                name: "film";
+                size: 26px;
+                icon-color: FluentTokens.text-tertiary;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+            }
+
+            // Badge top-left
+            if item.badge-text != "" : Rectangle {
+                x: 8px;
+                y: 8px;
+                height: 18px;
+                border-radius: 4px;
+                background: #000000b8;
+                HorizontalLayout {
+                    padding-left: 6px;
+                    padding-right: 6px;
+                    Text {
+                        text: item.badge-text;
+                        font-size: 9px;
+                        font-weight: 700;
+                        color: FluentTokens.accent;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            // Duration bottom-right
+            if item.duration-text != "" : Rectangle {
+                x: parent.width - self.width - 6px;
+                y: parent.height - self.height - 6px;
+                width: 44px;
+                height: 18px;
+                border-radius: 4px;
+                background: #000000cc;
+                Text {
+                    text: item.duration-text;
+                    font-size: 10px;
+                    font-weight: 600;
+                    color: #ffffff;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+
+            // Progress bar
+            if item.progress > 0.0 : Rectangle {
+                x: 0;
+                y: parent.height - 3px;
+                width: parent.width * Math.clamp(item.progress, 0.0, 1.0);
+                height: 3px;
+                background: FluentTokens.accent;
+            }
+        }
+
+        VerticalLayout {
+            padding: 10px;
+            spacing: 4px;
+            vertical-stretch: 1;
+
+            Text {
+                text: item.title;
+                font-size: 12px;
+                font-weight: 600;
+                color: FluentTokens.text-primary;
+                overflow: elide;
+            }
+            Text {
+                text: item.subtitle;
+                font-size: 10px;
+                color: FluentTokens.text-secondary;
+                overflow: elide;
+            }
+        }
+    }
+
+    t := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
 export component LibraryView inherits VerticalLayout {
     in-out property <LibraryViewMode> view-mode: LibraryViewMode.all_videos;
+    in-out property <bool> is-grid: true;
     in property <[VideoItemData]> videos;
     in property <[FolderItemData]> folders;
     in property <[BreadcrumbItem]> breadcrumbs;
@@ -44,6 +153,8 @@ export component LibraryView inherits VerticalLayout {
     callback refresh-library();
     callback open-folder(string);
     callback play-video(string, float);
+
+    property <int> cols: self.width >= 960px ? 3 : self.width >= 580px ? 2 : 1;
 
     padding: self.width < 640px ? 16px : 28px;
     spacing: 14px;
@@ -111,6 +222,27 @@ export component LibraryView inherits VerticalLayout {
                 }
             }
 
+            // Grid / List Toggle
+            Rectangle {
+                width: 32px;
+                height: 30px;
+                border-radius: FluentTokens.radius-md;
+                background: gl-t.has-hover ? FluentTokens.bg-card-hover : FluentTokens.bg-card;
+                border-width: 1px;
+                border-color: FluentTokens.border-card;
+                AppIcon {
+                    name: root.is-grid ? "list" : "grid";
+                    size: 15px;
+                    icon-color: FluentTokens.text-primary;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                }
+                gl-t := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.is-grid = !root.is-grid; }
+                }
+            }
+
             Rectangle {
                 width: 32px;
                 height: 30px;
@@ -118,12 +250,12 @@ export component LibraryView inherits VerticalLayout {
                 background: ref-t.has-hover ? FluentTokens.bg-card-hover : FluentTokens.bg-card;
                 border-width: 1px;
                 border-color: FluentTokens.border-card;
-                Text {
-                    text: "↻";
-                    font-size: 14px;
-                    color: FluentTokens.text-primary;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
+                AppIcon {
+                    name: "refresh";
+                    size: 14px;
+                    icon-color: FluentTokens.text-primary;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
                 }
                 ref-t := TouchArea {
                     mouse-cursor: pointer;
@@ -181,13 +313,13 @@ export component LibraryView inherits VerticalLayout {
         }
     }
 
-    // Scrollable Content List
+    // Scrollable Content
     Flickable {
         vertical-stretch: 1;
         content-width: self.width;
 
         VerticalLayout {
-            spacing: 8px;
+            spacing: 10px;
             alignment: start;
 
             // Folders (in Explorer or All Folders mode)
@@ -205,10 +337,12 @@ export component LibraryView inherits VerticalLayout {
                         padding-right: 14px;
                         spacing: 12px;
 
-                        Text {
-                            text: "📁";
-                            font-size: 18px;
-                            vertical-alignment: center;
+                        AppIcon {
+                            name: "folder";
+                            size: 18px;
+                            filled: true;
+                            icon-color: FluentTokens.accent;
+                            y: (parent.height - self.height) / 2;
                         }
 
                         VerticalLayout {
@@ -230,11 +364,11 @@ export component LibraryView inherits VerticalLayout {
                             }
                         }
 
-                        Text {
-                            text: "›";
-                            font-size: 18px;
-                            color: FluentTokens.text-tertiary;
-                            vertical-alignment: center;
+                        AppIcon {
+                            name: "chevron-right";
+                            size: 16px;
+                            icon-color: FluentTokens.text-tertiary;
+                            y: (parent.height - self.height) / 2;
                         }
                     }
 
@@ -245,8 +379,35 @@ export component LibraryView inherits VerticalLayout {
                 }
             }
 
-            // Video Rows
-            if view-mode != LibraryViewMode.all_folders : VerticalLayout {
+            // Video Grid Mode
+            if view-mode != LibraryViewMode.all_folders && root.is-grid : VerticalLayout {
+                spacing: 12px;
+                for row-idx in Math.ceil(videos.length / cols) : HorizontalLayout {
+                    spacing: 12px;
+                    for col-idx in cols : Rectangle {
+                        horizontal-stretch: 1;
+                        height: 196px;
+                        background: transparent;
+
+                        if (row-idx * cols + col-idx) < videos.length : GridVideoCard {
+                            x: 0;
+                            y: 0;
+                            width: parent.width;
+                            height: parent.height;
+                            item: videos[row-idx * cols + col-idx];
+                            clicked => {
+                                root.play-video(
+                                    videos[row-idx * cols + col-idx].path,
+                                    videos[row-idx * cols + col-idx].resume-pos
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Video List Mode
+            if view-mode != LibraryViewMode.all_folders && !root.is-grid : VerticalLayout {
                 spacing: 8px;
                 for item in videos : Rectangle {
                     height: 74px;
@@ -272,11 +433,12 @@ export component LibraryView inherits VerticalLayout {
                                 height: parent.height;
                                 image-fit: cover;
                             }
-                            if !item.has-thumbnail : Text {
-                                text: "🎬";
-                                font-size: 18px;
-                                horizontal-alignment: center;
-                                vertical-alignment: center;
+                            if !item.has-thumbnail : AppIcon {
+                                name: "film";
+                                size: 18px;
+                                icon-color: FluentTokens.text-tertiary;
+                                x: (parent.width - self.width) / 2;
+                                y: (parent.height - self.height) / 2;
                             }
 
                             if item.duration-text != "" : Rectangle {
@@ -344,13 +506,11 @@ export component LibraryView inherits VerticalLayout {
                             }
                         }
 
-                        Text {
-                            text: "▶";
-                            font-size: 14px;
-                            color: v-t.has-hover ? FluentTokens.accent : FluentTokens.text-tertiary;
-                            vertical-alignment: center;
-                            width: 28px;
-                            horizontal-alignment: center;
+                        AppIcon {
+                            name: "play";
+                            size: 14px;
+                            icon-color: v-t.has-hover ? FluentTokens.accent : FluentTokens.text-tertiary;
+                            y: (parent.height - self.height) / 2;
                         }
                     }
 
