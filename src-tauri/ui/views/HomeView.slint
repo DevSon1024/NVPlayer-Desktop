@@ -1,34 +1,43 @@
-import { FluentTokens, VideoItemData } from "../tokens.slint";
+import { FluentTokens, VideoItemData, FolderItemData } from "../tokens.slint";
 import { AppIcon } from "../components/Icons.slint";
+import { SmoothScrollView } from "../components/SmoothScrollView.slint";
+import { LiveVideoCard } from "../components/library/LiveVideoCard.slint";
 
 component QuickActionCard inherits Rectangle {
     in property <string> title;
     in property <string> subtitle;
     in property <string> icon-name;
+    in property <string> badge: "";
     callback clicked();
 
-    height: 64px;
+    height: 66px;
     horizontal-stretch: 1;
-    border-radius: FluentTokens.radius-lg;
+    border-radius: FluentTokens.radius-xl;
     background: touch.has-hover ? FluentTokens.bg-card-hover : FluentTokens.bg-card;
     border-width: 1px;
-    border-color: FluentTokens.border-card;
+    border-color: touch.has-hover ? FluentTokens.accent-border : FluentTokens.border-card;
+
+    animate background { duration: FluentTokens.anim-fast; easing: ease-out; }
+    animate border-color { duration: FluentTokens.anim-fast; easing: ease-out; }
 
     HorizontalLayout {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
         padding-left: 14px;
         padding-right: 14px;
         spacing: 12px;
-        alignment: start;
 
         Rectangle {
-            width: 34px;
-            height: 34px;
+            width: 38px;
+            height: 38px;
             y: (parent.height - self.height) / 2;
-            border-radius: FluentTokens.radius-md;
-            background: FluentTokens.bg-subtle-active;
+            border-radius: FluentTokens.radius-lg;
+            background: FluentTokens.accent-container;
             AppIcon {
                 name: icon-name;
-                size: 16px;
+                size: 18px;
                 icon-color: FluentTokens.accent;
                 x: (parent.width - self.width) / 2;
                 y: (parent.height - self.height) / 2;
@@ -36,6 +45,7 @@ component QuickActionCard inherits Rectangle {
         }
 
         VerticalLayout {
+            horizontal-stretch: 1;
             alignment: center;
             spacing: 2px;
             Text {
@@ -52,6 +62,26 @@ component QuickActionCard inherits Rectangle {
                 overflow: elide;
             }
         }
+
+        if root.badge != "" && root.width >= 200px : Rectangle {
+            height: 20px;
+            y: (parent.height - self.height) / 2;
+            border-radius: FluentTokens.radius-sm;
+            background: FluentTokens.surface-container;
+            border-width: 1px;
+            border-color: FluentTokens.border-subtle;
+            HorizontalLayout {
+                padding-left: 6px;
+                padding-right: 6px;
+                Text {
+                    text: root.badge;
+                    font-family: FluentTokens.font-mono;
+                    font-size: 10px;
+                    color: FluentTokens.text-secondary;
+                    vertical-alignment: center;
+                }
+            }
+        }
     }
 
     touch := TouchArea {
@@ -60,56 +90,71 @@ component QuickActionCard inherits Rectangle {
     }
 }
 
-export component HomeView inherits Flickable {
+export component HomeView inherits SmoothScrollView {
     in property <bool> has-continue: false;
     in property <VideoItemData> continue-item;
     in property <[VideoItemData]> recent-videos;
     in property <[VideoItemData]> library-videos;
+    in property <[FolderItemData]> quick-folders;
     in property <int> total-videos: 0;
     in property <int> root-folder-count: 0;
+    in property <bool> is-short-viewport: false;
+    in property <bool> show-thumbnails: true;
 
     callback play-video(string, float);
     callback select-folder();
     callback open-file();
     callback open-library();
+    callback open-recent();
+    callback open-folder(string);
     callback open-url();
+    callback video-context-menu(string, length, length);
 
     content-width: self.width;
+    private property <bool> is-narrow: self.width < 640px;
 
     VerticalLayout {
-        padding: self.width < 640px ? 16px : 28px;
-        spacing: 22px;
+        padding-left: root.is-narrow ? 14px : 28px;
+        padding-right: root.is-narrow ? 14px : 28px;
+        padding-top: root.is-short-viewport || root.is-narrow ? 14px : 24px;
+        padding-bottom: 28px;
+        spacing: root.is-short-viewport ? 14px : 22px;
         alignment: start;
 
-        // Continue Watching Hero Card
+        // Continue Watching Hero Banner (Responsive horizontal -> stacked below 640px)
         if has-continue : Rectangle {
-            min-height: 152px;
-            border-radius: FluentTokens.radius-xl;
-            background: FluentTokens.bg-card;
+            border-radius: FluentTokens.radius-2xl;
+            background: FluentTokens.surface-container;
             border-width: 1px;
             border-color: FluentTokens.border-card;
 
-            HorizontalLayout {
-                padding: 18px;
-                spacing: 18px;
+            if !root.is-narrow : HorizontalLayout {
+                padding: root.is-short-viewport ? 14px : 20px;
+                spacing: 20px;
 
                 VerticalLayout {
                     horizontal-stretch: 1;
                     spacing: 8px;
                     alignment: center;
 
-                    Text {
-                        text: "CONTINUE WATCHING";
-                        font-size: 10px;
-                        font-weight: 700;
-                        letter-spacing: 0.8px;
-                        color: FluentTokens.accent;
+                    Rectangle {
+                        height: 22px;
+                        width: cw-lbl.preferred-width + 20px;
+                        border-radius: FluentTokens.radius-pill;
+                        background: FluentTokens.accent-container;
+                        cw-lbl := HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 10px;
+                            spacing: 5px;
+                            AppIcon { name: "clock"; size: 12px; icon-color: FluentTokens.on-accent-container; y: (parent.height - self.height) / 2; }
+                            Text { text: "CONTINUE WATCHING"; font-size: 10px; font-weight: 700; letter-spacing: 0.6px; color: FluentTokens.on-accent-container; vertical-alignment: center; }
+                        }
                     }
 
                     Text {
                         text: continue-item.title;
-                        font-size: 18px;
-                        font-weight: 600;
+                        font-size: root.is-short-viewport ? 17px : 20px;
+                        font-weight: 700;
                         color: FluentTokens.text-primary;
                         overflow: elide;
                     }
@@ -121,15 +166,14 @@ export component HomeView inherits Flickable {
                         overflow: elide;
                     }
 
-                    // Progress Bar
                     Rectangle {
-                        height: 4px;
-                        border-radius: 2px;
-                        background: #ffffff20;
+                        height: 5px;
+                        border-radius: 3px;
+                        background: FluentTokens.surface-container-highest;
                         Rectangle {
-                            width: parent.width * Math.clamp(continue-item.progress, 0.0, 1.0);
-                            height: 4px;
-                            border-radius: 2px;
+                            width: parent.width * clamp(continue-item.progress, 0.0, 1.0);
+                            height: parent.height;
+                            border-radius: 3px;
                             background: FluentTokens.accent;
                         }
                     }
@@ -140,17 +184,15 @@ export component HomeView inherits Flickable {
                         alignment: start;
 
                         Rectangle {
-                            width: 136px;
-                            height: 32px;
-                            border-radius: FluentTokens.radius-md;
-                            background: res-t.has-hover ? FluentTokens.accent.brighter(0.1) : FluentTokens.accent;
-                            Text {
-                                text: "▶ Resume";
-                                font-size: 12px;
-                                font-weight: 600;
-                                color: FluentTokens.text-on-accent;
-                                horizontal-alignment: center;
-                                vertical-alignment: center;
+                            width: 138px;
+                            height: 34px;
+                            border-radius: FluentTokens.radius-lg;
+                            background: res-t.has-hover ? FluentTokens.accent-hover : FluentTokens.accent;
+                            HorizontalLayout {
+                                alignment: center;
+                                spacing: 6px;
+                                AppIcon { name: "play"; size: 13px; icon-color: FluentTokens.text-on-accent; y: (parent.height - self.height) / 2; }
+                                Text { text: "Resume"; font-size: 12px; font-weight: 600; color: FluentTokens.text-on-accent; vertical-alignment: center; }
                             }
                             res-t := TouchArea {
                                 mouse-cursor: pointer;
@@ -159,19 +201,17 @@ export component HomeView inherits Flickable {
                         }
 
                         Rectangle {
-                            width: 130px;
-                            height: 32px;
-                            border-radius: FluentTokens.radius-md;
-                            background: start-t.has-hover ? FluentTokens.bg-card-hover : FluentTokens.bg-subtle-hover;
+                            width: 134px;
+                            height: 34px;
+                            border-radius: FluentTokens.radius-lg;
+                            background: start-t.has-hover ? FluentTokens.bg-card-hover : FluentTokens.bg-card;
                             border-width: 1px;
                             border-color: FluentTokens.border-card;
-                            Text {
-                                text: "Play From Start";
-                                font-size: 12px;
-                                font-weight: 500;
-                                color: FluentTokens.text-primary;
-                                horizontal-alignment: center;
-                                vertical-alignment: center;
+                            HorizontalLayout {
+                                alignment: center;
+                                spacing: 6px;
+                                AppIcon { name: "rotate-ccw"; size: 13px; icon-color: FluentTokens.text-primary; y: (parent.height - self.height) / 2; }
+                                Text { text: "Play From Start"; font-size: 12px; font-weight: 500; color: FluentTokens.text-primary; vertical-alignment: center; }
                             }
                             start-t := TouchArea {
                                 mouse-cursor: pointer;
@@ -181,76 +221,244 @@ export component HomeView inherits Flickable {
                     }
                 }
 
-                if root.width >= 600px : Rectangle {
-                    width: 210px;
-                    height: 118px;
-                    border-radius: FluentTokens.radius-lg;
-                    background: #141414;
+                Rectangle {
+                    width: root.is-short-viewport ? 220px : 280px;
+                    height: root.is-short-viewport ? 124px : 158px;
+                    border-radius: FluentTokens.radius-xl;
+                    background: FluentTokens.surface-dim;
+                    border-width: 1px;
+                    border-color: FluentTokens.border-subtle;
                     clip: true;
 
-                    if continue-item.has-thumbnail : Image {
+                    if show-thumbnails && continue-item.has-thumbnail : Image {
                         source: continue-item.thumbnail;
                         width: parent.width;
                         height: parent.height;
                         image-fit: cover;
                     }
-
-                    if !continue-item.has-thumbnail : AppIcon {
+                    if !show-thumbnails || !continue-item.has-thumbnail : AppIcon {
                         name: "film";
-                        size: 28px;
+                        size: 32px;
                         icon-color: FluentTokens.text-tertiary;
                         x: (parent.width - self.width) / 2;
                         y: (parent.height - self.height) / 2;
                     }
-
                     if continue-item.duration-text != "" : Rectangle {
-                        x: parent.width - self.width - 6px;
-                        y: parent.height - self.height - 6px;
-                        width: 44px;
+                        x: parent.width - self.width - 8px;
+                        y: parent.height - self.height - 8px;
                         height: 18px;
                         border-radius: 4px;
                         background: #000000cc;
-                        Text {
-                            text: continue-item.duration-text;
-                            font-size: 10px;
-                            color: #ffffff;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
+                        HorizontalLayout {
+                            padding-left: 6px;
+                            padding-right: 6px;
+                            Text { text: continue-item.duration-text; font-family: FluentTokens.font-mono; font-size: 10px; color: #ffffff; vertical-alignment: center; }
                         }
+                    }
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        double-clicked => { root.play-video(continue-item.path, continue-item.resume-pos); }
+                    }
+                }
+            }
+
+            if root.is-narrow : VerticalLayout {
+                padding: 14px;
+                spacing: 12px;
+
+                Rectangle {
+                    height: 150px;
+                    border-radius: FluentTokens.radius-xl;
+                    background: FluentTokens.surface-dim;
+                    clip: true;
+                    if show-thumbnails && continue-item.has-thumbnail : Image {
+                        source: continue-item.thumbnail;
+                        width: parent.width;
+                        height: parent.height;
+                        image-fit: cover;
+                    }
+                    if !show-thumbnails || !continue-item.has-thumbnail : AppIcon {
+                        name: "film";
+                        size: 30px;
+                        icon-color: FluentTokens.text-tertiary;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                    }
+                }
+
+                Text { text: "CONTINUE WATCHING"; font-size: 10px; font-weight: 700; letter-spacing: 0.6px; color: FluentTokens.accent; }
+                Text { text: continue-item.title; font-size: 16px; font-weight: 700; color: FluentTokens.text-primary; overflow: elide; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        height: 34px;
+                        border-radius: FluentTokens.radius-lg;
+                        background: FluentTokens.accent;
+                        Text { text: "Resume"; font-size: 12px; font-weight: 600; color: FluentTokens.text-on-accent; horizontal-alignment: center; vertical-alignment: center; }
+                        TouchArea { mouse-cursor: pointer; clicked => { root.play-video(continue-item.path, continue-item.resume-pos); } }
+                    }
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        height: 34px;
+                        border-radius: FluentTokens.radius-lg;
+                        background: FluentTokens.bg-card;
+                        border-width: 1px;
+                        border-color: FluentTokens.border-card;
+                        Text { text: "From Start"; font-size: 12px; font-weight: 500; color: FluentTokens.text-primary; horizontal-alignment: center; vertical-alignment: center; }
+                        TouchArea { mouse-cursor: pointer; clicked => { root.play-video(continue-item.path, 0.0); } }
                     }
                 }
             }
         }
 
-        // Quick Actions
+        // Empty State when no folders selected and no history
+        if !has-continue : Rectangle {
+            border-radius: FluentTokens.radius-2xl;
+            background: FluentTokens.surface-container;
+            border-width: 1px;
+            border-color: FluentTokens.border-card;
+
+            VerticalLayout {
+                padding: root.is-narrow ? 16px : 24px;
+                spacing: 12px;
+
+                Text { text: "NATIVE LIBMPV ENGINE"; font-size: 10px; font-weight: 700; letter-spacing: 0.8px; color: FluentTokens.accent; }
+                Text { text: "Nosved Desktop Player"; font-size: 22px; font-weight: 700; color: FluentTokens.text-primary; }
+                Text {
+                    text: "High-performance hardware-accelerated playback with zero WebView overhead. Select a video folder to build your live library or open any file directly.";
+                    font-size: 12px;
+                    color: FluentTokens.text-secondary;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    padding-top: 4px;
+                    alignment: start;
+                    Rectangle {
+                        width: 136px;
+                        height: 34px;
+                        border-radius: FluentTokens.radius-lg;
+                        background: FluentTokens.accent;
+                        HorizontalLayout {
+                            alignment: center;
+                            spacing: 6px;
+                            AppIcon { name: "folder-plus"; size: 14px; icon-color: FluentTokens.text-on-accent; y: (parent.height - self.height) / 2; }
+                            Text { text: "Select Folder"; font-size: 12px; font-weight: 600; color: FluentTokens.text-on-accent; vertical-alignment: center; }
+                        }
+                        TouchArea { mouse-cursor: pointer; clicked => { root.select-folder(); } }
+                    }
+                    Rectangle {
+                        width: 128px;
+                        height: 34px;
+                        border-radius: FluentTokens.radius-lg;
+                        background: FluentTokens.bg-card;
+                        border-width: 1px;
+                        border-color: FluentTokens.border-card;
+                        HorizontalLayout {
+                            alignment: center;
+                            spacing: 6px;
+                            AppIcon { name: "folder-open"; size: 14px; icon-color: FluentTokens.text-primary; y: (parent.height - self.height) / 2; }
+                            Text { text: "Open File"; font-size: 12px; font-weight: 600; color: FluentTokens.text-primary; vertical-alignment: center; }
+                        }
+                        TouchArea { mouse-cursor: pointer; clicked => { root.open-file(); } }
+                    }
+                }
+            }
+        }
+
+        // Quick Actions Grid
         VerticalLayout {
             spacing: 10px;
             Text {
-                text: "Quick Actions";
+                text: "Quick Actions & Shortcuts";
                 font-size: 14px;
                 font-weight: 600;
                 color: FluentTokens.text-primary;
             }
 
+            if !root.is-narrow : HorizontalLayout {
+                spacing: 10px;
+                QuickActionCard { title: "Select Folder"; subtitle: root-folder-count > 0 ? root-folder-count + " watched" : "Add live folder"; icon-name: "folder-plus"; badge: "Live"; clicked => { root.select-folder(); } }
+                QuickActionCard { title: "Open File"; subtitle: "Play local video"; icon-name: "folder-open"; badge: "O"; clicked => { root.open-file(); } }
+                QuickActionCard { title: "Open URL"; subtitle: "HLS / DASH / yt-dlp"; icon-name: "globe"; badge: "Ctrl+U"; clicked => { root.open-url(); } }
+                QuickActionCard { title: "Media Library"; subtitle: total-videos + " video(s)"; icon-name: "library"; clicked => { root.open-library(); } }
+            }
+
+            if root.is-narrow : VerticalLayout {
+                spacing: 8px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    QuickActionCard { title: "Select Folder"; subtitle: "Add live folder"; icon-name: "folder-plus"; clicked => { root.select-folder(); } }
+                    QuickActionCard { title: "Open File"; subtitle: "Local video"; icon-name: "folder-open"; clicked => { root.open-file(); } }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    QuickActionCard { title: "Open URL"; subtitle: "Network stream"; icon-name: "globe"; clicked => { root.open-url(); } }
+                    QuickActionCard { title: "Library"; subtitle: total-videos + " videos"; icon-name: "library"; clicked => { root.open-library(); } }
+                }
+            }
+        }
+
+        // Quick Access Folders Shelf
+        if quick-folders.length > 0 : VerticalLayout {
+            spacing: 10px;
             HorizontalLayout {
-                spacing: 12px;
-                QuickActionCard {
-                    title: "Open File";
-                    subtitle: "Play local video";
-                    icon-name: "play";
-                    clicked => { root.open-file(); }
+                alignment: space-between;
+                HorizontalLayout {
+                    spacing: 8px;
+                    AppIcon { name: "folder"; size: 16px; icon-color: FluentTokens.accent; y: (parent.height - self.height) / 2; }
+                    Text { text: "Quick Access Folders"; font-size: 14px; font-weight: 600; color: FluentTokens.text-primary; vertical-alignment: center; }
                 }
-                QuickActionCard {
-                    title: "Select Folder";
-                    subtitle: root-folder-count > 0 ? root-folder-count + " folder(s)" : "Add video folder";
-                    icon-name: "folder";
-                    clicked => { root.select-folder(); }
+                Rectangle {
+                    width: 84px;
+                    height: 24px;
+                    Text { text: "All Folders >"; font-size: 12px; font-weight: 600; color: FluentTokens.accent; horizontal-alignment: right; vertical-alignment: center; }
+                    TouchArea { mouse-cursor: pointer; clicked => { root.open-library(); } }
                 }
-                QuickActionCard {
-                    title: "Media Library";
-                    subtitle: total-videos + " videos";
-                    icon-name: "library";
-                    clicked => { root.open-library(); }
+            }
+
+            Flickable {
+                height: 68px;
+                content-width: qf-row.preferred-width;
+                content-height: 68px;
+
+                qf-row := HorizontalLayout {
+                    spacing: 10px;
+                    alignment: start;
+
+                    for f in quick-folders : Rectangle {
+                        width: 210px;
+                        height: 64px;
+                        border-radius: FluentTokens.radius-xl;
+                        background: ft.has-hover ? FluentTokens.bg-card-hover : FluentTokens.bg-card;
+                        border-width: 1px;
+                        border-color: ft.has-hover ? FluentTokens.accent-border : FluentTokens.border-card;
+
+                        HorizontalLayout {
+                            padding: 10px;
+                            spacing: 10px;
+                            Rectangle {
+                                width: 38px;
+                                height: 38px;
+                                y: (parent.height - self.height) / 2;
+                                border-radius: FluentTokens.radius-lg;
+                                background: FluentTokens.accent-container;
+                                AppIcon { name: "folder"; filled: true; size: 18px; icon-color: FluentTokens.accent; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+                            }
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                alignment: center;
+                                spacing: 2px;
+                                Text { text: f.name; font-size: 12px; font-weight: 600; color: FluentTokens.text-primary; overflow: elide; }
+                                Text { text: f.count-text + " · " + f.size-text; font-size: 10px; color: FluentTokens.text-secondary; overflow: elide; }
+                            }
+                        }
+                        ft := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.open-folder(f.path); }
+                        }
+                    }
                 }
             }
         }
@@ -258,106 +466,41 @@ export component HomeView inherits Flickable {
         // Recently Played Shelf
         if recent-videos.length > 0 : VerticalLayout {
             spacing: 10px;
-            Text {
-                text: "Recently Played";
-                font-size: 14px;
-                font-weight: 600;
-                color: FluentTokens.text-primary;
-            }
-
-            VerticalLayout {
-                spacing: 8px;
-                for item in recent-videos : Rectangle {
-                    height: 64px;
-                    border-radius: FluentTokens.radius-lg;
-                    background: r-touch.has-hover ? FluentTokens.bg-card-hover : FluentTokens.bg-card;
-                    border-width: 1px;
-                    border-color: FluentTokens.border-card;
-
-                    HorizontalLayout {
-                        padding: 8px;
-                        spacing: 12px;
-
-                        Rectangle {
-                            width: 86px;
-                            height: 48px;
-                            border-radius: FluentTokens.radius-sm;
-                            background: #141414;
-                            clip: true;
-
-                            if item.has-thumbnail : Image {
-                                source: item.thumbnail;
-                                width: parent.width;
-                                height: parent.height;
-                                image-fit: cover;
-                            }
-                            if !item.has-thumbnail : AppIcon {
-                                name: "film";
-                                size: 18px;
-                                icon-color: FluentTokens.text-tertiary;
-                                x: (parent.width - self.width) / 2;
-                                y: (parent.height - self.height) / 2;
-                            }
-                        }
-
-                        VerticalLayout {
-                            horizontal-stretch: 1;
-                            alignment: center;
-                            spacing: 3px;
-                            Text {
-                                text: item.title;
-                                font-size: 13px;
-                                font-weight: 600;
-                                color: FluentTokens.text-primary;
-                                overflow: elide;
-                            }
-                            Text {
-                                text: item.subtitle;
-                                font-size: 11px;
-                                color: FluentTokens.text-secondary;
-                                overflow: elide;
-                            }
-                        }
-
-                        Text {
-                            text: item.duration-text;
-                            font-size: 11px;
-                            color: FluentTokens.text-tertiary;
-                            vertical-alignment: center;
-                        }
-                    }
-
-                    r-touch := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => { root.play-video(item.path, item.resume-pos); }
-                    }
+            HorizontalLayout {
+                alignment: space-between;
+                HorizontalLayout {
+                    spacing: 8px;
+                    AppIcon { name: "recent"; size: 16px; icon-color: FluentTokens.accent; y: (parent.height - self.height) / 2; }
+                    Text { text: "Recently Played"; font-size: 14px; font-weight: 600; color: FluentTokens.text-primary; vertical-alignment: center; }
+                }
+                Rectangle {
+                    width: 96px;
+                    height: 24px;
+                    Text { text: "View History >"; font-size: 12px; font-weight: 600; color: FluentTokens.accent; horizontal-alignment: right; vertical-alignment: center; }
+                    TouchArea { mouse-cursor: pointer; clicked => { root.open-recent(); } }
                 }
             }
-        }
 
-        // Empty State when no folders selected
-        if total-videos == 0 && recent-videos.length == 0 : Rectangle {
-            height: 180px;
-            border-radius: FluentTokens.radius-xl;
-            background: FluentTokens.bg-card;
-            border-width: 1px;
-            border-color: FluentTokens.border-card;
+            Flickable {
+                height: 212px;
+                content-width: rec-row.preferred-width;
+                content-height: 212px;
 
-            VerticalLayout {
-                alignment: center;
-                spacing: 8px;
-                Text {
-                    text: "No Media Folders Added Yet";
-                    font-size: 16px;
-                    font-weight: 600;
-                    color: FluentTokens.text-primary;
-                    horizontal-alignment: center;
-                }
-                Text {
-                    text: "Click 'Select Folder' to scan your local videos or 'Open File' to play a video right away.";
-                    font-size: 12px;
-                    color: FluentTokens.text-secondary;
-                    horizontal-alignment: center;
+                rec-row := HorizontalLayout {
+                    spacing: 12px;
+                    alignment: start;
+
+                    for v in recent-videos : LiveVideoCard {
+                        width: 224px;
+                        item: v;
+                        is-grid: true;
+                        show-thumbnails: root.show-thumbnails;
+                        clicked => { root.play-video(v.path, v.resume-pos); }
+                        double-clicked => { root.play-video(v.path, v.resume-pos); }
+                        context-menu-requested(mx, my) => {
+                            root.video-context-menu(v.path, self.absolute-position.x + mx, self.absolute-position.y + my);
+                        }
+                    }
                 }
             }
         }

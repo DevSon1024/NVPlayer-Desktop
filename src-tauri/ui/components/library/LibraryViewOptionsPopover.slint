@@ -1,0 +1,262 @@
+import { FluentTokens, LibraryViewMode } from "../../tokens.slint";
+import { AppIcon } from "../Icons.slint";
+
+export component LibraryViewOptionsPopover inherits Rectangle {
+    in-out property <LibraryViewMode> view-mode: LibraryViewMode.explorer;
+    in-out property <bool> is-grid: true;
+    in-out property <string> sort-by: "date";
+    in-out property <string> sort-order: "desc";
+
+    callback mode-changed(LibraryViewMode);
+    callback layout-changed(bool);
+    callback sort-changed(string, string);
+    callback close();
+
+    width: 300px;
+    height: content-col.preferred-height + 28px;
+    border-radius: FluentTokens.radius-2xl;
+    background: FluentTokens.bg-flyout;
+    border-width: 1px;
+    border-color: FluentTokens.border-card;
+    drop-shadow-blur: 24px;
+    drop-shadow-color: #00000066;
+    drop-shadow-offset-y: 8px;
+
+    TouchArea { }
+
+    content-col := VerticalLayout {
+        x: 14px;
+        y: 14px;
+        width: parent.width - 28px;
+        spacing: 12px;
+
+        // Default View Mode
+        HorizontalLayout {
+            alignment: space-between;
+            HorizontalLayout {
+                spacing: 6px;
+                AppIcon {
+                    name: "sliders";
+                    size: 13px;
+                    icon-color: FluentTokens.accent;
+                    y: (parent.height - self.height) / 2;
+                }
+                Text {
+                    text: "VIEW MODE (DEFAULT)";
+                    font-size: 10px;
+                    font-weight: 700;
+                    letter-spacing: 0.6px;
+                    color: FluentTokens.text-tertiary;
+                    vertical-alignment: center;
+                }
+            }
+            Rectangle {
+                width: 22px;
+                height: 22px;
+                border-radius: 6px;
+                background: cl-t.has-hover ? FluentTokens.bg-subtle-hover : transparent;
+                AppIcon {
+                    name: "close";
+                    size: 12px;
+                    icon-color: FluentTokens.text-secondary;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                }
+                cl-t := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.close(); }
+                }
+            }
+        }
+
+        VerticalLayout {
+            spacing: 6px;
+            for opt in [
+                { mode: LibraryViewMode.all_videos, label: "All Videos", desc: "Every video across selected folders", icon: "film" },
+                { mode: LibraryViewMode.explorer, label: "Explorer", desc: "Real-time folder & subfolder hierarchy", icon: "folder" },
+                { mode: LibraryViewMode.all_folders, label: "All Folders", desc: "All folders & subfolders at one level", icon: "library" },
+            ] : Rectangle {
+                height: 44px;
+                border-radius: FluentTokens.radius-lg;
+                background: root.view-mode == opt.mode
+                    ? FluentTokens.accent-container
+                    : (mt.has-hover ? FluentTokens.bg-card-hover : FluentTokens.surface-container);
+                border-width: 1px;
+                border-color: root.view-mode == opt.mode ? FluentTokens.accent-border : FluentTokens.border-subtle;
+
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    spacing: 10px;
+
+                    AppIcon {
+                        name: opt.icon;
+                        size: 15px;
+                        icon-color: root.view-mode == opt.mode ? FluentTokens.accent : FluentTokens.text-secondary;
+                        y: (parent.height - self.height) / 2;
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        spacing: 1px;
+                        Text {
+                            text: opt.label;
+                            font-size: 12px;
+                            font-weight: 600;
+                            color: root.view-mode == opt.mode ? FluentTokens.on-accent-container : FluentTokens.text-primary;
+                        }
+                        Text {
+                            text: opt.desc;
+                            font-size: 10px;
+                            color: FluentTokens.text-secondary;
+                            overflow: elide;
+                        }
+                    }
+                    if root.view-mode == opt.mode : AppIcon {
+                        name: "check";
+                        size: 14px;
+                        icon-color: FluentTokens.accent;
+                        y: (parent.height - self.height) / 2;
+                    }
+                }
+                mt := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.view-mode = opt.mode;
+                        root.mode-changed(opt.mode);
+                        root.close();
+                    }
+                }
+            }
+        }
+
+        // Layout
+        Rectangle { height: 1px; background: FluentTokens.border-divider; }
+        Text {
+            text: "LAYOUT";
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 0.6px;
+            color: FluentTokens.text-tertiary;
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            Rectangle {
+                horizontal-stretch: 1;
+                height: 30px;
+                border-radius: FluentTokens.radius-md;
+                background: root.is-grid ? FluentTokens.accent : FluentTokens.surface-container;
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 6px;
+                    AppIcon { name: "grid"; size: 13px; icon-color: root.is-grid ? FluentTokens.text-on-accent : FluentTokens.text-secondary; y: (parent.height - self.height) / 2; }
+                    Text { text: "Grid"; font-size: 12px; font-weight: 600; color: root.is-grid ? FluentTokens.text-on-accent : FluentTokens.text-primary; vertical-alignment: center; }
+                }
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.is-grid = true;
+                        root.layout-changed(true);
+                    }
+                }
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+                height: 30px;
+                border-radius: FluentTokens.radius-md;
+                background: !root.is-grid ? FluentTokens.accent : FluentTokens.surface-container;
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 6px;
+                    AppIcon { name: "list"; size: 13px; icon-color: !root.is-grid ? FluentTokens.text-on-accent : FluentTokens.text-secondary; y: (parent.height - self.height) / 2; }
+                    Text { text: "List"; font-size: 12px; font-weight: 600; color: !root.is-grid ? FluentTokens.text-on-accent : FluentTokens.text-primary; vertical-alignment: center; }
+                }
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.is-grid = false;
+                        root.layout-changed(false);
+                    }
+                }
+            }
+        }
+
+        // Sort By
+        Rectangle { height: 1px; background: FluentTokens.border-divider; }
+        HorizontalLayout {
+            alignment: space-between;
+            Text {
+                text: "SORT BY";
+                font-size: 10px;
+                font-weight: 700;
+                letter-spacing: 0.6px;
+                color: FluentTokens.text-tertiary;
+                vertical-alignment: center;
+            }
+            Rectangle {
+                height: 24px;
+                border-radius: FluentTokens.radius-md;
+                background: ord-t.has-hover ? FluentTokens.bg-card-hover : FluentTokens.surface-container;
+                border-width: 1px;
+                border-color: FluentTokens.border-subtle;
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    spacing: 4px;
+                    AppIcon {
+                        name: root.sort-order == "asc" ? "arrow-up" : "arrow-down";
+                        size: 11px;
+                        icon-color: FluentTokens.accent;
+                        y: (parent.height - self.height) / 2;
+                    }
+                    Text {
+                        text: root.sort-order == "asc" ? "Asc" : "Desc";
+                        font-size: 11px;
+                        font-weight: 600;
+                        color: FluentTokens.text-primary;
+                        vertical-alignment: center;
+                    }
+                }
+                ord-t := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.sort-order = root.sort-order == "asc" ? "desc" : "asc";
+                        root.sort-changed(root.sort-by, root.sort-order);
+                    }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 6px;
+            for s in [
+                { id: "name", label: "Name" },
+                { id: "date", label: "Date" },
+                { id: "duration", label: "Length" },
+                { id: "size", label: "Size" },
+            ] : Rectangle {
+                horizontal-stretch: 1;
+                height: 28px;
+                border-radius: FluentTokens.radius-md;
+                background: root.sort-by == s.id ? FluentTokens.accent-container : FluentTokens.surface-container;
+                border-width: 1px;
+                border-color: root.sort-by == s.id ? FluentTokens.accent : FluentTokens.border-subtle;
+                Text {
+                    text: s.label;
+                    font-size: 11px;
+                    font-weight: 600;
+                    color: root.sort-by == s.id ? FluentTokens.on-accent-container : FluentTokens.text-primary;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.sort-by = s.id;
+                        root.sort-changed(root.sort-by, root.sort-order);
+                    }
+                }
+            }
+        }
+    }
+}

@@ -520,6 +520,7 @@ impl MediaDatabaseService {
             let sql = format!(
                 "SELECT {MEDIA_SELECT_COLUMNS}
                  FROM media
+                 WHERE last_opened > 0
                  ORDER BY last_opened DESC, first_added DESC, rowid DESC
                  LIMIT ?1;"
             );
@@ -926,6 +927,33 @@ impl MediaDatabaseService {
                 entry.updated_at,
             ])
             .map_err(|err| Self::map_err("executing upsert_video_cache", err))?;
+            Ok(())
+        })
+    }
+
+    pub fn remove_watch_history(&self, path: &str) -> AppResult<()> {
+        let trimmed = path.trim();
+        if trimmed.is_empty() {
+            return Ok(());
+        }
+        self.with_conn(|conn, _| {
+            conn.execute("DELETE FROM watch_history WHERE path = ?1;", [trimmed])
+                .map_err(|err| Self::map_err("deleting watch_history row", err))?;
+            conn.execute(
+                "UPDATE media SET last_opened = 0, last_position = 0 WHERE file_path = ?1;",
+                [trimmed],
+            )
+            .map_err(|err| Self::map_err("clearing media last_opened", err))?;
+            Ok(())
+        })
+    }
+
+    pub fn clear_watch_history(&self) -> AppResult<()> {
+        self.with_conn(|conn, _| {
+            conn.execute("DELETE FROM watch_history;", [])
+                .map_err(|err| Self::map_err("clearing watch_history", err))?;
+            conn.execute("UPDATE media SET last_opened = 0, last_position = 0;", [])
+                .map_err(|err| Self::map_err("clearing media last_opened all", err))?;
             Ok(())
         })
     }

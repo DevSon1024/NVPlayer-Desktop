@@ -1,550 +1,515 @@
-import { FluentTokens, LibraryViewMode, VideoItemData, FolderItemData, BreadcrumbItem } from "../tokens.slint";
+import { FluentTokens, LibraryViewMode, VideoItemData, FolderItemData, RootFolderItemData, BreadcrumbItem } from "../tokens.slint";
 import { AppIcon } from "../components/Icons.slint";
+import { SmoothScrollView } from "../components/SmoothScrollView.slint";
+import { LiveVideoCard } from "../components/library/LiveVideoCard.slint";
+import { FolderCard } from "../components/library/FolderCard.slint";
+import { ExplorerPathStrip } from "../components/library/ExplorerPathStrip.slint";
+import { LibraryViewOptionsPopover } from "../components/library/LibraryViewOptionsPopover.slint";
 
-component ModeChip inherits Rectangle {
-    in property <string> label;
-    in property <bool> active: false;
-    callback clicked();
-
-    height: 30px;
-    border-radius: FluentTokens.radius-md;
-    background: active
-        ? FluentTokens.accent
-        : (t.has-hover ? FluentTokens.bg-card-hover : FluentTokens.bg-card);
-    border-width: 1px;
-    border-color: active ? FluentTokens.accent : FluentTokens.border-card;
-
-    HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
-        Text {
-            text: label;
-            font-size: 12px;
-            font-weight: 600;
-            color: active ? FluentTokens.text-on-accent : FluentTokens.text-primary;
-            vertical-alignment: center;
-        }
-    }
-
-    t := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
-}
-
-component GridVideoCard inherits Rectangle {
-    in property <VideoItemData> item;
-    callback clicked();
-
-    height: 196px;
-    border-radius: FluentTokens.radius-lg;
-    background: t.has-hover ? FluentTokens.bg-card-hover : FluentTokens.bg-card;
-    border-width: 1px;
-    border-color: t.has-hover ? FluentTokens.accent.with-alpha(0.5) : FluentTokens.border-card;
-    clip: true;
-
-    VerticalLayout {
-        // 16:9 Thumbnail header
-        Rectangle {
-            height: 122px;
-            background: #141414;
-            clip: true;
-
-            if item.has-thumbnail : Image {
-                source: item.thumbnail;
-                width: parent.width;
-                height: parent.height;
-                image-fit: cover;
-            }
-            if !item.has-thumbnail : AppIcon {
-                name: "film";
-                size: 26px;
-                icon-color: FluentTokens.text-tertiary;
-                x: (parent.width - self.width) / 2;
-                y: (parent.height - self.height) / 2;
-            }
-
-            // Badge top-left
-            if item.badge-text != "" : Rectangle {
-                x: 8px;
-                y: 8px;
-                height: 18px;
-                border-radius: 4px;
-                background: #000000b8;
-                HorizontalLayout {
-                    padding-left: 6px;
-                    padding-right: 6px;
-                    Text {
-                        text: item.badge-text;
-                        font-size: 9px;
-                        font-weight: 700;
-                        color: FluentTokens.accent;
-                        vertical-alignment: center;
-                    }
-                }
-            }
-
-            // Duration bottom-right
-            if item.duration-text != "" : Rectangle {
-                x: parent.width - self.width - 6px;
-                y: parent.height - self.height - 6px;
-                width: 44px;
-                height: 18px;
-                border-radius: 4px;
-                background: #000000cc;
-                Text {
-                    text: item.duration-text;
-                    font-size: 10px;
-                    font-weight: 600;
-                    color: #ffffff;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                }
-            }
-
-            // Progress bar
-            if item.progress > 0.0 : Rectangle {
-                x: 0;
-                y: parent.height - 3px;
-                width: parent.width * Math.clamp(item.progress, 0.0, 1.0);
-                height: 3px;
-                background: FluentTokens.accent;
-            }
-        }
-
-        VerticalLayout {
-            padding: 10px;
-            spacing: 4px;
-            vertical-stretch: 1;
-
-            Text {
-                text: item.title;
-                font-size: 12px;
-                font-weight: 600;
-                color: FluentTokens.text-primary;
-                overflow: elide;
-            }
-            Text {
-                text: item.subtitle;
-                font-size: 10px;
-                color: FluentTokens.text-secondary;
-                overflow: elide;
-            }
-        }
-    }
-
-    t := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
-}
-
-export component LibraryView inherits VerticalLayout {
-    in-out property <LibraryViewMode> view-mode: LibraryViewMode.all_videos;
+export component LibraryView inherits Rectangle {
+    in-out property <LibraryViewMode> view-mode: LibraryViewMode.explorer;
     in-out property <bool> is-grid: true;
+    in-out property <string> sort-by: "date";
+    in-out property <string> sort-order: "desc";
+    in-out property <string> filter-query: "";
+    in-out property <bool> show-manage-folders: false;
+    in-out property <bool> show-view-options: false;
     in property <[VideoItemData]> videos;
     in property <[FolderItemData]> folders;
+    in property <[RootFolderItemData]> root-folders;
     in property <[BreadcrumbItem]> breadcrumbs;
+    in property <string> current-explorer-path: "";
+    in property <string> opened-folder-title: "";
     in property <int> total-count: 0;
     in property <bool> is-scanning: false;
+    in property <bool> show-thumbnails: true;
+    in property <string> current-playing-file: "";
 
     callback mode-changed(LibraryViewMode);
+    callback layout-changed(bool);
+    callback sort-changed(string, string);
+    callback filter-changed(string);
     callback select-folder();
+    callback remove-root-folder(string);
+    callback reveal-in-explorer(string);
     callback refresh-library();
     callback open-folder(string);
+    callback close-opened-folder();
+    callback play-all-opened-folder();
     callback play-video(string, float);
+    callback video-context-menu(string, length, length);
 
-    property <int> cols: self.width >= 960px ? 3 : self.width >= 580px ? 2 : 1;
+    private property <int> cols: max(1, floor((root.width - (root.width < 640px ? 28px : 56px) + 12px) / 228px));
 
-    padding: self.width < 640px ? 16px : 28px;
-    spacing: 14px;
+    background: transparent;
 
-    // Header & Toolbar
-    HorizontalLayout {
-        alignment: space-between;
-        spacing: 10px;
-        height: 36px;
+    VerticalLayout {
+        padding: root.width < 640px ? 14px : 28px;
+        spacing: 14px;
 
+        // Top Header
         HorizontalLayout {
+            alignment: space-between;
             spacing: 10px;
-            Text {
-                text: "Media Library";
-                font-size: 22px;
-                font-weight: 600;
-                color: FluentTokens.text-primary;
-                vertical-alignment: center;
-            }
-            Rectangle {
-                height: 22px;
-                y: (parent.height - self.height) / 2;
-                border-radius: 11px;
-                background: FluentTokens.bg-card;
-                border-width: 1px;
-                border-color: FluentTokens.border-card;
-                HorizontalLayout {
-                    padding-left: 8px;
-                    padding-right: 8px;
-                    Text {
-                        text: is-scanning ? "Scanning..." : total-count + " videos";
-                        font-size: 11px;
-                        color: FluentTokens.text-secondary;
-                        vertical-alignment: center;
-                    }
-                }
-            }
-        }
+            height: 36px;
 
-        HorizontalLayout {
-            spacing: 8px;
-
-            ModeChip {
-                label: "All Videos";
-                active: view-mode == LibraryViewMode.all_videos;
-                clicked => {
-                    root.view-mode = LibraryViewMode.all_videos;
-                    root.mode-changed(LibraryViewMode.all_videos);
-                }
-            }
-            ModeChip {
-                label: "Explorer";
-                active: view-mode == LibraryViewMode.explorer;
-                clicked => {
-                    root.view-mode = LibraryViewMode.explorer;
-                    root.mode-changed(LibraryViewMode.explorer);
-                }
-            }
-            ModeChip {
-                label: "All Folders";
-                active: view-mode == LibraryViewMode.all_folders;
-                clicked => {
-                    root.view-mode = LibraryViewMode.all_folders;
-                    root.mode-changed(LibraryViewMode.all_folders);
-                }
-            }
-
-            // Grid / List Toggle
-            Rectangle {
-                width: 32px;
-                height: 30px;
-                border-radius: FluentTokens.radius-md;
-                background: gl-t.has-hover ? FluentTokens.bg-card-hover : FluentTokens.bg-card;
-                border-width: 1px;
-                border-color: FluentTokens.border-card;
-                AppIcon {
-                    name: root.is-grid ? "list" : "grid";
-                    size: 15px;
-                    icon-color: FluentTokens.text-primary;
-                    x: (parent.width - self.width) / 2;
-                    y: (parent.height - self.height) / 2;
-                }
-                gl-t := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => { root.is-grid = !root.is-grid; }
-                }
-            }
-
-            Rectangle {
-                width: 32px;
-                height: 30px;
-                border-radius: FluentTokens.radius-md;
-                background: ref-t.has-hover ? FluentTokens.bg-card-hover : FluentTokens.bg-card;
-                border-width: 1px;
-                border-color: FluentTokens.border-card;
-                AppIcon {
-                    name: "refresh";
-                    size: 14px;
-                    icon-color: FluentTokens.text-primary;
-                    x: (parent.width - self.width) / 2;
-                    y: (parent.height - self.height) / 2;
-                }
-                ref-t := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => { root.refresh-library(); }
-                }
-            }
-
-            Rectangle {
-                width: 112px;
-                height: 30px;
-                border-radius: FluentTokens.radius-md;
-                background: add-t.has-hover ? FluentTokens.accent.brighter(0.1) : FluentTokens.accent;
-                Text {
-                    text: "+ Select Folder";
-                    font-size: 12px;
-                    font-weight: 600;
-                    color: FluentTokens.text-on-accent;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                }
-                add-t := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => { root.select-folder(); }
-                }
-            }
-        }
-    }
-
-    // Explorer Breadcrumbs
-    if view-mode == LibraryViewMode.explorer && breadcrumbs.length > 0 : HorizontalLayout {
-        spacing: 6px;
-        height: 28px;
-        alignment: start;
-
-        for crumb in breadcrumbs : Rectangle {
-            height: 26px;
-            border-radius: FluentTokens.radius-sm;
-            background: c-t.has-hover ? FluentTokens.bg-card-hover : FluentTokens.bg-card;
-            border-width: 1px;
-            border-color: FluentTokens.border-card;
             HorizontalLayout {
-                padding-left: 8px;
-                padding-right: 8px;
+                spacing: 10px;
+                AppIcon {
+                    name: "library";
+                    size: 20px;
+                    icon-color: FluentTokens.accent;
+                    y: (parent.height - self.height) / 2;
+                }
                 Text {
-                    text: crumb.label;
-                    font-size: 11px;
+                    text: "Media Library";
+                    font-size: 20px;
+                    font-weight: 700;
                     color: FluentTokens.text-primary;
                     vertical-alignment: center;
                 }
+                Rectangle {
+                    height: 22px;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: FluentTokens.radius-pill;
+                    background: FluentTokens.accent-container;
+                    HorizontalLayout {
+                        padding-left: 9px;
+                        padding-right: 9px;
+                        Text {
+                            text: is-scanning ? "Scanning..." : total-count + " videos";
+                            font-size: 11px;
+                            font-weight: 600;
+                            color: FluentTokens.on-accent-container;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
             }
-            c-t := TouchArea {
-                mouse-cursor: pointer;
-                clicked => { root.open-folder(crumb.path); }
+
+            HorizontalLayout {
+                spacing: 8px;
+
+                if root-folders.length > 0 : Rectangle {
+                    height: 32px;
+                    border-radius: FluentTokens.radius-lg;
+                    background: root.show-manage-folders ? FluentTokens.accent-container : (mf-t.has-hover ? FluentTokens.bg-card-hover : FluentTokens.bg-card);
+                    border-width: 1px;
+                    border-color: root.show-manage-folders ? FluentTokens.accent-border : FluentTokens.border-card;
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        spacing: 6px;
+                        AppIcon { name: "folder"; size: 14px; icon-color: root.show-manage-folders ? FluentTokens.accent : FluentTokens.text-primary; y: (parent.height - self.height) / 2; }
+                        if root.width >= 520px : Text {
+                            text: "Folders (" + root-folders.length + ")";
+                            font-size: 12px;
+                            font-weight: 600;
+                            color: root.show-manage-folders ? FluentTokens.on-accent-container : FluentTokens.text-primary;
+                            vertical-alignment: center;
+                        }
+                    }
+                    mf-t := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.show-manage-folders = !root.show-manage-folders; }
+                    }
+                }
+
+                Rectangle {
+                    height: 32px;
+                    border-radius: FluentTokens.radius-lg;
+                    background: sf-t.has-hover ? FluentTokens.accent-hover : FluentTokens.accent;
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        spacing: 6px;
+                        AppIcon { name: "folder-plus"; size: 14px; icon-color: FluentTokens.text-on-accent; y: (parent.height - self.height) / 2; }
+                        Text { text: "Select Folder"; font-size: 12px; font-weight: 600; color: FluentTokens.text-on-accent; vertical-alignment: center; }
+                    }
+                    sf-t := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.select-folder(); }
+                    }
+                }
+            }
+        }
+
+        // Manage Folders Drawer
+        if root.show-manage-folders && root-folders.length > 0 : Rectangle {
+            border-radius: FluentTokens.radius-xl;
+            background: FluentTokens.bg-card;
+            border-width: 1px;
+            border-color: FluentTokens.border-card;
+
+            VerticalLayout {
+                padding: 14px;
+                spacing: 8px;
+
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text { text: "Watched Library Folders"; font-size: 12px; font-weight: 700; color: FluentTokens.text-primary; }
+                    Rectangle {
+                        width: 24px;
+                        height: 24px;
+                        border-radius: 6px;
+                        background: cmf-t.has-hover ? FluentTokens.bg-subtle-hover : transparent;
+                        AppIcon { name: "close"; size: 12px; icon-color: FluentTokens.text-secondary; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+                        cmf-t := TouchArea { mouse-cursor: pointer; clicked => { root.show-manage-folders = false; } }
+                    }
+                }
+
+                for rf in root-folders : Rectangle {
+                    height: 44px;
+                    border-radius: FluentTokens.radius-lg;
+                    background: FluentTokens.surface-container;
+                    border-width: 1px;
+                    border-color: FluentTokens.border-subtle;
+
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 10px;
+                        spacing: 10px;
+
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            spacing: 1px;
+                            HorizontalLayout {
+                                spacing: 6px;
+                                Text { text: rf.label; font-size: 12px; font-weight: 600; color: FluentTokens.text-primary; }
+                                if !rf.online : Text { text: "Offline"; font-size: 10px; font-weight: 700; color: FluentTokens.destructive; vertical-alignment: center; }
+                            }
+                            Text { text: rf.info-text; font-family: FluentTokens.font-mono; font-size: 10px; color: FluentTokens.text-secondary; overflow: elide; }
+                        }
+
+                        Rectangle {
+                            width: 28px;
+                            height: 28px;
+                            y: (parent.height - self.height) / 2;
+                            border-radius: 6px;
+                            background: rvf-t.has-hover ? FluentTokens.bg-card-hover : transparent;
+                            AppIcon { name: "folder-open"; size: 13px; icon-color: FluentTokens.text-secondary; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+                            rvf-t := TouchArea { mouse-cursor: pointer; clicked => { root.reveal-in-explorer(rf.path); } }
+                        }
+
+                        Rectangle {
+                            width: 28px;
+                            height: 28px;
+                            y: (parent.height - self.height) / 2;
+                            border-radius: 6px;
+                            background: rmf-t.has-hover ? FluentTokens.destructive-container : transparent;
+                            AppIcon { name: "trash"; size: 13px; icon-color: rmf-t.has-hover ? FluentTokens.destructive : FluentTokens.text-secondary; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+                            rmf-t := TouchArea { mouse-cursor: pointer; clicked => { root.remove-root-folder(rf.path); } }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Filter + View Options Popover Trigger + Grid/List + Refresh
+        if root-folders.length > 0 : HorizontalLayout {
+            spacing: 8px;
+            alignment: space-between;
+
+            Rectangle {
+                horizontal-stretch: 1;
+                max-width: 320px;
+                height: 32px;
+                border-radius: FluentTokens.radius-lg;
+                background: FluentTokens.bg-card;
+                border-width: 1px;
+                border-color: FluentTokens.border-card;
+
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 8px;
+                    spacing: 6px;
+                    AppIcon { name: "search"; size: 13px; icon-color: FluentTokens.text-tertiary; y: (parent.height - self.height) / 2; }
+                    TextInput {
+                        horizontal-stretch: 1;
+                        text <=> root.filter-query;
+                        font-size: 12px;
+                        color: FluentTokens.text-primary;
+                        vertical-alignment: center;
+                        edited => { root.filter-changed(root.filter-query); }
+                    }
+                    if root.filter-query != "" : Rectangle {
+                        width: 20px;
+                        height: 20px;
+                        y: (parent.height - self.height) / 2;
+                        AppIcon { name: "close"; size: 11px; icon-color: FluentTokens.text-secondary; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.filter-query = "";
+                                root.filter-changed("");
+                            }
+                        }
+                    }
+                }
+
+                if root.filter-query == "" : Text {
+                    x: 29px;
+                    text: "Filter current view...";
+                    font-size: 12px;
+                    color: FluentTokens.text-tertiary;
+                    vertical-alignment: center;
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+
+                // View Options Popover Button
+                Rectangle {
+                    height: 32px;
+                    border-radius: FluentTokens.radius-lg;
+                    background: root.show-view-options ? FluentTokens.accent-container : (vo-t.has-hover ? FluentTokens.bg-card-hover : FluentTokens.bg-card);
+                    border-width: 1px;
+                    border-color: root.show-view-options ? FluentTokens.accent-border : FluentTokens.border-card;
+
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        spacing: 6px;
+                        AppIcon { name: "sliders"; size: 13px; icon-color: FluentTokens.accent; y: (parent.height - self.height) / 2; }
+                        Text {
+                            text: root.view-mode == LibraryViewMode.all_videos ? "All Videos"
+                                : root.view-mode == LibraryViewMode.all_folders ? "All Folders" : "Explorer";
+                            font-size: 12px;
+                            font-weight: 600;
+                            color: root.show-view-options ? FluentTokens.on-accent-container : FluentTokens.text-primary;
+                            vertical-alignment: center;
+                        }
+                        AppIcon { name: "chevron-down"; size: 12px; icon-color: FluentTokens.text-secondary; y: (parent.height - self.height) / 2; }
+                    }
+                    vo-t := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.show-view-options = !root.show-view-options; }
+                    }
+                }
+
+                // Grid / List Toggle
+                Rectangle {
+                    width: 32px;
+                    height: 32px;
+                    border-radius: FluentTokens.radius-lg;
+                    background: gl-t.has-hover ? FluentTokens.bg-card-hover : FluentTokens.bg-card;
+                    border-width: 1px;
+                    border-color: FluentTokens.border-card;
+                    AppIcon { name: root.is-grid ? "list" : "grid"; size: 15px; icon-color: FluentTokens.text-primary; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+                    gl-t := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.is-grid = !root.is-grid;
+                            root.layout-changed(root.is-grid);
+                        }
+                    }
+                }
+
+                // Refresh
+                Rectangle {
+                    width: 32px;
+                    height: 32px;
+                    border-radius: FluentTokens.radius-lg;
+                    background: ref-t.has-hover ? FluentTokens.bg-card-hover : FluentTokens.bg-card;
+                    border-width: 1px;
+                    border-color: FluentTokens.border-card;
+                    AppIcon { name: "refresh"; size: 14px; icon-color: is-scanning ? FluentTokens.accent : FluentTokens.text-primary; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+                    ref-t := TouchArea { mouse-cursor: pointer; clicked => { root.refresh-library(); } }
+                }
+            }
+        }
+
+        // Explorer Breadcrumb Strip
+        if view-mode == LibraryViewMode.explorer && breadcrumbs.length > 0 : ExplorerPathStrip {
+            breadcrumbs: root.breadcrumbs;
+            current-path: root.current-explorer-path;
+            navigate-path(p) => { root.open-folder(p); }
+            reveal-in-explorer(p) => { root.reveal-in-explorer(p); }
+        }
+
+        // AllFolders Drill-down Header
+        if view-mode == LibraryViewMode.all_folders && root.opened-folder-title != "" : Rectangle {
+            height: 44px;
+            border-radius: FluentTokens.radius-xl;
+            background: FluentTokens.bg-card;
+            border-width: 1px;
+            border-color: FluentTokens.border-card;
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 10px;
+                spacing: 10px;
+                alignment: space-between;
+                HorizontalLayout {
+                    spacing: 10px;
+                    Rectangle {
+                        height: 28px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: FluentTokens.radius-md;
+                        background: FluentTokens.surface-container;
+                        border-width: 1px;
+                        border-color: FluentTokens.border-subtle;
+                        HorizontalLayout {
+                            padding-left: 8px;
+                            padding-right: 10px;
+                            spacing: 5px;
+                            AppIcon { name: "arrow-left"; size: 13px; icon-color: FluentTokens.text-primary; y: (parent.height - self.height) / 2; }
+                            Text { text: "All Folders"; font-size: 11px; font-weight: 600; color: FluentTokens.text-primary; vertical-alignment: center; }
+                        }
+                        TouchArea { mouse-cursor: pointer; clicked => { root.close-opened-folder(); } }
+                    }
+                    Text { text: root.opened-folder-title; font-size: 13px; font-weight: 700; color: FluentTokens.text-primary; vertical-alignment: center; overflow: elide; }
+                }
+                if videos.length > 0 : Rectangle {
+                    height: 28px;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: FluentTokens.radius-md;
+                    background: FluentTokens.accent;
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        spacing: 5px;
+                        AppIcon { name: "play"; size: 12px; icon-color: FluentTokens.text-on-accent; y: (parent.height - self.height) / 2; }
+                        Text { text: "Play All"; font-size: 11px; font-weight: 600; color: FluentTokens.text-on-accent; vertical-alignment: center; }
+                    }
+                    TouchArea { mouse-cursor: pointer; clicked => { root.play-all-opened-folder(); } }
+                }
+            }
+        }
+
+        // Scrollable Content Area
+        SmoothScrollView {
+            vertical-stretch: 1;
+            content-width: self.width;
+
+            VerticalLayout {
+                spacing: 14px;
+                alignment: start;
+
+                // Subfolders / Folders Section
+                if folders.length > 0 : VerticalLayout {
+                    spacing: 10px;
+                    if root.is-grid : VerticalLayout {
+                        spacing: 12px;
+                        for row-idx in Math.ceil(folders.length / root.cols) : HorizontalLayout {
+                            spacing: 12px;
+                            for col-idx in root.cols : Rectangle {
+                                horizontal-stretch: 1;
+                                height: row-idx * root.cols + col-idx < folders.length ? 202px : 0px;
+                                if row-idx * root.cols + col-idx < folders.length : FolderCard {
+                                    width: parent.width;
+                                    item: folders[row-idx * root.cols + col-idx];
+                                    is-grid: true;
+                                    show-thumbnails: root.show-thumbnails;
+                                    clicked => { root.open-folder(folders[row-idx * root.cols + col-idx].path); }
+                                }
+                            }
+                        }
+                    }
+                    if !root.is-grid : VerticalLayout {
+                        spacing: 8px;
+                        for f in folders : FolderCard {
+                            item: f;
+                            is-grid: false;
+                            show-thumbnails: root.show-thumbnails;
+                            clicked => { root.open-folder(f.path); }
+                        }
+                    }
+                }
+
+                // Videos Section
+                if videos.length > 0 : VerticalLayout {
+                    spacing: 10px;
+                    if root.is-grid : VerticalLayout {
+                        spacing: 12px;
+                        for row-idx in Math.ceil(videos.length / root.cols) : HorizontalLayout {
+                            spacing: 12px;
+                            for col-idx in root.cols : Rectangle {
+                                horizontal-stretch: 1;
+                                height: row-idx * root.cols + col-idx < videos.length ? 206px : 0px;
+                                if row-idx * root.cols + col-idx < videos.length : LiveVideoCard {
+                                    width: parent.width;
+                                    item: videos[row-idx * root.cols + col-idx];
+                                    is-grid: true;
+                                    is-playing: root.current-playing-file == videos[row-idx * root.cols + col-idx].path;
+                                    show-thumbnails: root.show-thumbnails;
+                                    clicked => { root.play-video(videos[row-idx * root.cols + col-idx].path, videos[row-idx * root.cols + col-idx].resume-pos); }
+                                    double-clicked => { root.play-video(videos[row-idx * root.cols + col-idx].path, videos[row-idx * root.cols + col-idx].resume-pos); }
+                                    context-menu-requested(mx, my) => {
+                                        root.video-context-menu(videos[row-idx * root.cols + col-idx].path, self.absolute-position.x + mx, self.absolute-position.y + my);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if !root.is-grid : VerticalLayout {
+                        spacing: 8px;
+                        for v in videos : LiveVideoCard {
+                            item: v;
+                            is-grid: false;
+                            is-playing: root.current-playing-file == v.path;
+                            show-thumbnails: root.show-thumbnails;
+                            clicked => { root.play-video(v.path, v.resume-pos); }
+                            double-clicked => { root.play-video(v.path, v.resume-pos); }
+                            context-menu-requested(mx, my) => {
+                                root.video-context-menu(v.path, self.absolute-position.x + mx, self.absolute-position.y + my);
+                            }
+                        }
+                    }
+                }
+
+                // Empty State
+                if videos.length == 0 && folders.length == 0 : Rectangle {
+                    height: 180px;
+                    border-radius: FluentTokens.radius-2xl;
+                    background: FluentTokens.bg-card;
+                    border-width: 1px;
+                    border-color: FluentTokens.border-card;
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 10px;
+                        AppIcon { name: "folder"; size: 36px; icon-color: FluentTokens.text-tertiary; x: (parent.width - self.width) / 2; }
+                        Text {
+                            text: is-scanning ? "Scanning library folders..." : "No folders or videos found";
+                            font-size: 14px;
+                            font-weight: 600;
+                            color: FluentTokens.text-primary;
+                            horizontal-alignment: center;
+                        }
+                        Text {
+                            text: "Click Select Folder to add a local video folder.";
+                            font-size: 12px;
+                            color: FluentTokens.text-secondary;
+                            horizontal-alignment: center;
+                        }
+                    }
+                }
             }
         }
     }
 
-    // Scrollable Content
-    Flickable {
-        vertical-stretch: 1;
-        content-width: self.width;
+    // View Options Popover Overlay
+    if root.show-view-options : Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        background: transparent;
 
-        VerticalLayout {
-            spacing: 10px;
-            alignment: start;
+        TouchArea { clicked => { root.show-view-options = false; } }
 
-            // Folders (in Explorer or All Folders mode)
-            if view-mode != LibraryViewMode.all_videos : VerticalLayout {
-                spacing: 8px;
-                for folder in folders : Rectangle {
-                    height: 58px;
-                    border-radius: FluentTokens.radius-lg;
-                    background: f-t.has-hover ? FluentTokens.bg-card-hover : FluentTokens.bg-card;
-                    border-width: 1px;
-                    border-color: FluentTokens.border-card;
-
-                    HorizontalLayout {
-                        padding-left: 14px;
-                        padding-right: 14px;
-                        spacing: 12px;
-
-                        AppIcon {
-                            name: "folder";
-                            size: 18px;
-                            filled: true;
-                            icon-color: FluentTokens.accent;
-                            y: (parent.height - self.height) / 2;
-                        }
-
-                        VerticalLayout {
-                            horizontal-stretch: 1;
-                            alignment: center;
-                            spacing: 2px;
-                            Text {
-                                text: folder.name;
-                                font-size: 13px;
-                                font-weight: 600;
-                                color: FluentTokens.text-primary;
-                                overflow: elide;
-                            }
-                            Text {
-                                text: folder.count-text + " · " + folder.size-text;
-                                font-size: 11px;
-                                color: FluentTokens.text-secondary;
-                                overflow: elide;
-                            }
-                        }
-
-                        AppIcon {
-                            name: "chevron-right";
-                            size: 16px;
-                            icon-color: FluentTokens.text-tertiary;
-                            y: (parent.height - self.height) / 2;
-                        }
-                    }
-
-                    f-t := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => { root.open-folder(folder.path); }
-                    }
-                }
-            }
-
-            // Video Grid Mode
-            if view-mode != LibraryViewMode.all_folders && root.is-grid : VerticalLayout {
-                spacing: 12px;
-                for row-idx in Math.ceil(videos.length / cols) : HorizontalLayout {
-                    spacing: 12px;
-                    for col-idx in cols : Rectangle {
-                        horizontal-stretch: 1;
-                        height: 196px;
-                        background: transparent;
-
-                        if (row-idx * cols + col-idx) < videos.length : GridVideoCard {
-                            x: 0;
-                            y: 0;
-                            width: parent.width;
-                            height: parent.height;
-                            item: videos[row-idx * cols + col-idx];
-                            clicked => {
-                                root.play-video(
-                                    videos[row-idx * cols + col-idx].path,
-                                    videos[row-idx * cols + col-idx].resume-pos
-                                );
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Video List Mode
-            if view-mode != LibraryViewMode.all_folders && !root.is-grid : VerticalLayout {
-                spacing: 8px;
-                for item in videos : Rectangle {
-                    height: 74px;
-                    border-radius: FluentTokens.radius-lg;
-                    background: v-t.has-hover ? FluentTokens.bg-card-hover : FluentTokens.bg-card;
-                    border-width: 1px;
-                    border-color: FluentTokens.border-card;
-
-                    HorizontalLayout {
-                        padding: 8px;
-                        spacing: 14px;
-
-                        Rectangle {
-                            width: 104px;
-                            height: 58px;
-                            border-radius: FluentTokens.radius-sm;
-                            background: #141414;
-                            clip: true;
-
-                            if item.has-thumbnail : Image {
-                                source: item.thumbnail;
-                                width: parent.width;
-                                height: parent.height;
-                                image-fit: cover;
-                            }
-                            if !item.has-thumbnail : AppIcon {
-                                name: "film";
-                                size: 18px;
-                                icon-color: FluentTokens.text-tertiary;
-                                x: (parent.width - self.width) / 2;
-                                y: (parent.height - self.height) / 2;
-                            }
-
-                            if item.duration-text != "" : Rectangle {
-                                x: parent.width - self.width - 4px;
-                                y: parent.height - self.height - 4px;
-                                width: 42px;
-                                height: 16px;
-                                border-radius: 3px;
-                                background: #000000cc;
-                                Text {
-                                    text: item.duration-text;
-                                    font-size: 9px;
-                                    color: #ffffff;
-                                    horizontal-alignment: center;
-                                    vertical-alignment: center;
-                                }
-                            }
-
-                            if item.progress > 0.0 : Rectangle {
-                                x: 0;
-                                y: parent.height - 3px;
-                                width: parent.width * Math.clamp(item.progress, 0.0, 1.0);
-                                height: 3px;
-                                background: FluentTokens.accent;
-                            }
-                        }
-
-                        VerticalLayout {
-                            horizontal-stretch: 1;
-                            alignment: center;
-                            spacing: 4px;
-
-                            HorizontalLayout {
-                                spacing: 8px;
-                                Text {
-                                    text: item.title;
-                                    font-size: 13px;
-                                    font-weight: 600;
-                                    color: FluentTokens.text-primary;
-                                    overflow: elide;
-                                }
-                                if item.badge-text != "" : Rectangle {
-                                    height: 18px;
-                                    border-radius: 4px;
-                                    background: FluentTokens.bg-subtle-active;
-                                    HorizontalLayout {
-                                        padding-left: 6px;
-                                        padding-right: 6px;
-                                        Text {
-                                            text: item.badge-text;
-                                            font-size: 9px;
-                                            font-weight: 700;
-                                            color: FluentTokens.accent;
-                                            vertical-alignment: center;
-                                        }
-                                    }
-                                }
-                            }
-
-                            Text {
-                                text: item.subtitle;
-                                font-size: 11px;
-                                color: FluentTokens.text-secondary;
-                                overflow: elide;
-                            }
-                        }
-
-                        AppIcon {
-                            name: "play";
-                            size: 14px;
-                            icon-color: v-t.has-hover ? FluentTokens.accent : FluentTokens.text-tertiary;
-                            y: (parent.height - self.height) / 2;
-                        }
-                    }
-
-                    v-t := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => { root.play-video(item.path, item.resume-pos); }
-                    }
-                }
-            }
-
-            if videos.length == 0 && folders.length == 0 && !is-scanning : Rectangle {
-                height: 160px;
-                border-radius: FluentTokens.radius-xl;
-                background: FluentTokens.bg-card;
-                border-width: 1px;
-                border-color: FluentTokens.border-card;
-                VerticalLayout {
-                    alignment: center;
-                    spacing: 6px;
-                    Text {
-                        text: "No Videos Found";
-                        font-size: 15px;
-                        font-weight: 600;
-                        color: FluentTokens.text-primary;
-                        horizontal-alignment: center;
-                    }
-                    Text {
-                        text: "Click '+ Select Folder' to add a folder containing videos.";
-                        font-size: 12px;
-                        color: FluentTokens.text-secondary;
-                        horizontal-alignment: center;
-                    }
-                }
-            }
+        LibraryViewOptionsPopover {
+            x: max(12px, parent.width - self.width - (root.width < 640px ? 14px : 28px));
+            y: (root.width < 640px ? 14px : 28px) + 86px;
+            view-mode <=> root.view-mode;
+            is-grid <=> root.is-grid;
+            sort-by <=> root.sort-by;
+            sort-order <=> root.sort-order;
+            mode-changed(m) => { root.mode-changed(m); }
+            layout-changed(g) => { root.layout-changed(g); }
+            sort-changed(sb, so) => { root.sort-changed(sb, so); }
+            close => { root.show-view-options = false; }
         }
     }
 }

@@ -1,0 +1,263 @@
+import { FluentTokens, FolderItemData } from "../../tokens.slint";
+import { AppIcon } from "../Icons.slint";
+
+export component FolderCard inherits Rectangle {
+    in property <FolderItemData> item;
+    in property <bool> is-grid: true;
+    in property <bool> show-thumbnails: true;
+
+    callback clicked();
+    callback context-menu-requested(length, length);
+
+    height: is-grid ? 202px : 68px;
+    background: transparent;
+
+    if is-grid : VerticalLayout {
+        spacing: 0px;
+
+        // Material 3 Folder Tab Silhouette
+        HorizontalLayout {
+            padding-left: 10px;
+            alignment: start;
+            Rectangle {
+                width: 74px;
+                height: 10px;
+                border-top-left-radius: 8px;
+                border-top-right-radius: 8px;
+                background: touch.has-hover ? FluentTokens.bg-card-hover : FluentTokens.surface-container-highest;
+                border-width: 1px;
+                border-color: touch.has-hover ? FluentTokens.accent-border : FluentTokens.border-card;
+            }
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+            border-radius: FluentTokens.radius-xl;
+            border-top-left-radius: 0px;
+            background: touch.has-hover ? FluentTokens.bg-card-hover : FluentTokens.bg-card;
+            border-width: 1px;
+            border-color: touch.has-hover ? FluentTokens.accent-border : FluentTokens.border-card;
+            clip: true;
+
+            VerticalLayout {
+                Rectangle {
+                    height: 122px;
+                    background: FluentTokens.surface-dim;
+                    clip: true;
+
+                    if show-thumbnails && item.has-thumbnail : Image {
+                        source: item.thumbnail;
+                        width: parent.width;
+                        height: parent.height;
+                        image-fit: cover;
+                    }
+                    if !show-thumbnails || !item.has-thumbnail : AppIcon {
+                        name: "folder";
+                        filled: true;
+                        size: 36px;
+                        icon-color: FluentTokens.accent;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                    }
+
+                    if item.is-root : Rectangle {
+                        x: 8px;
+                        y: 8px;
+                        height: 18px;
+                        border-radius: FluentTokens.radius-pill;
+                        background: FluentTokens.accent;
+                        HorizontalLayout {
+                            padding-left: 7px;
+                            padding-right: 7px;
+                            Text {
+                                text: "ROOT";
+                                font-size: 9px;
+                                font-weight: 700;
+                                color: FluentTokens.text-on-accent;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        x: parent.width - self.width - 8px;
+                        y: parent.height - self.height - 8px;
+                        height: 18px;
+                        border-radius: FluentTokens.radius-pill;
+                        background: #000000cc;
+                        HorizontalLayout {
+                            padding-left: 7px;
+                            padding-right: 7px;
+                            Text {
+                                text: item.count-text;
+                                font-family: FluentTokens.font-mono;
+                                font-size: 10px;
+                                font-weight: 600;
+                                color: #ffffff;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    padding-top: 8px;
+                    padding-bottom: 8px;
+                    spacing: 3px;
+                    vertical-stretch: 1;
+
+                    HorizontalLayout {
+                        spacing: 6px;
+                        AppIcon {
+                            name: "folder";
+                            size: 13px;
+                            icon-color: FluentTokens.accent;
+                            y: (parent.height - self.height) / 2;
+                        }
+                        Text {
+                            text: item.name;
+                            font-size: 12px;
+                            font-weight: 600;
+                            color: FluentTokens.text-primary;
+                            overflow: elide;
+                            horizontal-stretch: 1;
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: space-between;
+                        Text {
+                            text: item.subtitle != "" ? item.subtitle : "Folder";
+                            font-size: 10px;
+                            color: FluentTokens.text-secondary;
+                            overflow: elide;
+                            horizontal-stretch: 1;
+                        }
+                        if item.size-text != "" : Text {
+                            text: item.size-text;
+                            font-family: FluentTokens.font-mono;
+                            font-size: 10px;
+                            color: FluentTokens.text-tertiary;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if !is-grid : Rectangle {
+        width: parent.width;
+        height: parent.height;
+        border-radius: FluentTokens.radius-xl;
+        background: touch.has-hover ? FluentTokens.bg-card-hover : FluentTokens.bg-card;
+        border-width: 1px;
+        border-color: touch.has-hover ? FluentTokens.accent-border : FluentTokens.border-card;
+
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            spacing: 12px;
+
+            Rectangle {
+                width: 44px;
+                height: 44px;
+                y: (parent.height - self.height) / 2;
+                border-radius: FluentTokens.radius-lg;
+                background: FluentTokens.accent-container.with-alpha(0.35);
+                clip: true;
+
+                if show-thumbnails && item.has-thumbnail : Image {
+                    source: item.thumbnail;
+                    width: parent.width;
+                    height: parent.height;
+                    image-fit: cover;
+                }
+                if !show-thumbnails || !item.has-thumbnail : AppIcon {
+                    name: "folder";
+                    filled: true;
+                    size: 20px;
+                    icon-color: FluentTokens.accent;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                }
+            }
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 2px;
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    Text {
+                        text: item.name;
+                        font-size: 13px;
+                        font-weight: 600;
+                        color: FluentTokens.text-primary;
+                        overflow: elide;
+                    }
+                    if item.is-root : Rectangle {
+                        height: 16px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: 4px;
+                        background: FluentTokens.accent-container;
+                        HorizontalLayout {
+                            padding-left: 5px;
+                            padding-right: 5px;
+                            Text {
+                                text: "ROOT";
+                                font-size: 9px;
+                                font-weight: 700;
+                                color: FluentTokens.on-accent-container;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+
+                Text {
+                    text: item.subtitle != "" ? item.subtitle : item.path;
+                    font-size: 11px;
+                    color: FluentTokens.text-secondary;
+                    overflow: elide;
+                }
+            }
+
+            Text {
+                text: item.count-text;
+                font-family: FluentTokens.font-mono;
+                font-size: 11px;
+                color: FluentTokens.text-primary;
+                vertical-alignment: center;
+            }
+
+            if root.width >= 480px && item.size-text != "" : Text {
+                text: item.size-text;
+                font-family: FluentTokens.font-mono;
+                font-size: 11px;
+                color: FluentTokens.text-tertiary;
+                vertical-alignment: center;
+            }
+
+            AppIcon {
+                name: "chevron-right";
+                size: 15px;
+                icon-color: touch.has-hover ? FluentTokens.accent : FluentTokens.text-tertiary;
+                y: (parent.height - self.height) / 2;
+            }
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+        pointer-event(ev) => {
+            if (ev.kind == PointerEventKind.up && ev.button == PointerEventButton.right) {
+                root.context-menu-requested(self.mouse-x, self.mouse-y);
+            }
+        }
+    }
+}

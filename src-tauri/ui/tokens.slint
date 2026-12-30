@@ -36,8 +36,19 @@ export struct VideoItemData {
 export struct FolderItemData {
     path: string,
     name: string,
+    subtitle: string,
     count-text: string,
     size-text: string,
+    is-root: bool,
+    thumbnail: image,
+    has-thumbnail: bool,
+}
+
+export struct RootFolderItemData {
+    path: string,
+    label: string,
+    info-text: string,
+    online: bool,
 }
 
 export struct BreadcrumbItem {

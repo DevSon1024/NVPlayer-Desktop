@@ -5,6 +5,7 @@ import {
     LibraryViewMode,
     VideoItemData,
     FolderItemData,
+    RootFolderItemData,
     BreadcrumbItem,
     PlaylistData,
     TrackItemData,
@@ -36,6 +37,7 @@ export {
     LibraryViewMode,
     VideoItemData,
     FolderItemData,
+    RootFolderItemData,
     BreadcrumbItem,
     PlaylistData,
     TrackItemData,
@@ -98,9 +100,18 @@ export component MainWindow inherits Window {
     in-out property <[VideoItemData]> recent-videos;
     in-out property <[VideoItemData]> library-videos;
     in-out property <[FolderItemData]> library-folders;
+    in-out property <[RootFolderItemData]> library-root-folders;
+    in-out property <[FolderItemData]> home-quick-folders;
     in-out property <[BreadcrumbItem]> library-breadcrumbs;
     in-out property <LibraryViewMode> library-view-mode: LibraryViewMode.all_videos;
+    in-out property <bool> library-is-grid: true;
+    in-out property <string> library-sort-by: "date";
+    in-out property <string> library-sort-order: "desc";
+    in-out property <string> library-filter-query: "";
+    in-out property <string> library-explorer-path: "";
+    in-out property <string> library-opened-folder-title: "";
     in-out property <bool> library-scanning: false;
+    in-out property <string> current-playing-file: "";
 
     // Playlists & Recent models
     in-out property <[PlaylistData]> playlists-list;
@@ -163,8 +174,15 @@ export component MainWindow inherits Window {
     callback select-folder-clicked();
     callback refresh-library-clicked();
     callback library-mode-changed(LibraryViewMode);
+    callback library-layout-changed(bool);
+    callback library-sort-changed(string, string);
+    callback library-filter-changed(string);
     callback library-open-folder(string);
+    callback library-close-opened-folder();
+    callback library-play-all-opened-folder();
+    callback reveal-in-explorer(string);
     callback play-video-at(string, float);
+    callback open-video-context-menu(string, length, length);
 
     // Playlists & Recent callbacks
     callback create-playlist(string);
@@ -172,8 +190,12 @@ export component MainWindow inherits Window {
     callback delete-playlist(string);
     callback add-files-to-playlist(string);
     callback remove-playlist-item(string, string);
+    callback reorder-playlist-item(string, int, int);
+    callback shuffle-playlist(string);
     callback play-playlist-item(string, float, int);
     callback refresh-recent-clicked();
+    callback remove-recent(string);
+    callback clear-recent-history();
 
     // Modal callbacks
     callback play-network-stream(string, string);
@@ -557,8 +579,11 @@ export component MainWindow inherits Window {
                         continue-item: root.continue-item;
                         recent-videos: root.recent-videos;
                         library-videos: root.library-videos;
+                        quick-folders: root.home-quick-folders;
                         total-videos: root.video-count;
                         root-folder-count: root.root-folder-count;
+                        is-short-viewport: root.is-short-viewport;
+                        show-thumbnails: true;
                         play-video(p, pos) => { root.play-video-at(p, pos); }
                         select-folder => { root.select-folder-clicked(); }
                         open-file => { root.open-file-clicked(); }
@@ -566,7 +591,17 @@ export component MainWindow inherits Window {
                             root.active-nav = NavDestination.library;
                             root.navigate(NavDestination.library);
                         }
+                        open-recent => {
+                            root.active-nav = NavDestination.recent;
+                            root.navigate(NavDestination.recent);
+                        }
+                        open-folder(p) => {
+                            root.library-open-folder(p);
+                            root.active-nav = NavDestination.library;
+                            root.navigate(NavDestination.library);
+                        }
                         open-url => { root.open-url-clicked(); }
+                        video-context-menu(p, x, y) => { root.open-video-context-menu(p, x, y); }
                     }
 
                     if active-nav == NavDestination.library : LibraryView {
@@ -575,16 +610,32 @@ export component MainWindow inherits Window {
                         width: parent.width;
                         height: parent.height;
                         view-mode <=> root.library-view-mode;
+                        is-grid <=> root.library-is-grid;
+                        sort-by <=> root.library-sort-by;
+                        sort-order <=> root.library-sort-order;
+                        filter-query <=> root.library-filter-query;
                         videos: root.library-videos;
                         folders: root.library-folders;
+                        root-folders: root.library-root-folders;
                         breadcrumbs: root.library-breadcrumbs;
+                        current-explorer-path: root.library-explorer-path;
+                        opened-folder-title: root.library-opened-folder-title;
                         total-count: root.video-count;
                         is-scanning: root.library-scanning;
+                        current-playing-file: root.current-playing-file;
                         mode-changed(m) => { root.library-mode-changed(m); }
+                        layout-changed(g) => { root.library-layout-changed(g); }
+                        sort-changed(sb, so) => { root.library-sort-changed(sb, so); }
+                        filter-changed(q) => { root.library-filter-changed(q); }
                         select-folder => { root.select-folder-clicked(); }
+                        remove-root-folder(p) => { root.settings-remove-folder(p); }
+                        reveal-in-explorer(p) => { root.reveal-in-explorer(p); }
                         refresh-library => { root.refresh-library-clicked(); }
                         open-folder(p) => { root.library-open-folder(p); }
+                        close-opened-folder => { root.library-close-opened-folder(); }
+                        play-all-opened-folder => { root.library-play-all-opened-folder(); }
                         play-video(p, pos) => { root.play-video-at(p, pos); }
+                        video-context-menu(p, x, y) => { root.open-video-context-menu(p, x, y); }
                     }
 
                     if active-nav == NavDestination.playlists : PlaylistsView {
@@ -596,11 +647,14 @@ export component MainWindow inherits Window {
                         selected-playlist-id <=> root.selected-playlist-id;
                         selected-playlist-name: root.selected-playlist-name;
                         playlist-items: root.selected-playlist-items;
+                        show-thumbnails: true;
                         create-playlist(n) => { root.create-playlist(n); }
                         select-playlist(id) => { root.select-playlist(id); }
                         delete-playlist(id) => { root.delete-playlist(id); }
                         add-files-to-playlist(id) => { root.add-files-to-playlist(id); }
                         remove-item(pid, path) => { root.remove-playlist-item(pid, path); }
+                        reorder-item(pid, from_idx, to_idx) => { root.reorder-playlist-item(pid, from_idx, to_idx); }
+                        shuffle-playlist(pid) => { root.shuffle-playlist(pid); }
                         play-item(p, pos, idx) => { root.play-playlist-item(p, pos, idx); }
                     }
 
@@ -610,8 +664,14 @@ export component MainWindow inherits Window {
                         width: parent.width;
                         height: parent.height;
                         items: root.recent-videos;
+                        show-thumbnails: true;
+                        current-playing-file: root.current-playing-file;
                         play-video(p, pos) => { root.play-video-at(p, pos); }
                         refresh-recent => { root.refresh-recent-clicked(); }
+                        remove-recent(p) => { root.remove-recent(p); }
+                        clear-history => { root.clear-recent-history(); }
+                        open-file => { root.open-file-clicked(); }
+                        video-context-menu(p, x, y) => { root.open-video-context-menu(p, x, y); }
                     }
 
                     if active-nav == NavDestination.settings : SettingsView {

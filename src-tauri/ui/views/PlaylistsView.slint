@@ -1,5 +1,6 @@
 import { FluentTokens, PlaylistData, VideoItemData } from "../tokens.slint";
 import { AppIcon } from "../components/Icons.slint";
+import { SmoothScrollView } from "../components/SmoothScrollView.slint";
 
 export component PlaylistsView inherits VerticalLayout {
     in property <[PlaylistData]> playlists;
@@ -7,18 +8,21 @@ export component PlaylistsView inherits VerticalLayout {
     in property <string> selected-playlist-name: "";
     in property <[VideoItemData]> playlist-items;
     in-out property <string> new-playlist-name: "";
+    in property <bool> show-thumbnails: true;
 
     callback create-playlist(string);
     callback select-playlist(string);
     callback delete-playlist(string);
     callback add-files-to-playlist(string);
     callback remove-item(string, string);
+    callback reorder-item(string, int, int);
     callback play-item(string, float, int);
+    callback shuffle-playlist(string);
 
-    property <bool> is-narrow: self.width < 720px;
+    property <bool> is-narrow: self.width < 768px;
     property <bool> showing-detail: selected-playlist-id != "";
 
-    padding: self.width < 640px ? 16px : 28px;
+    padding: self.width < 640px ? 14px : 28px;
     spacing: 14px;
 
     // Header
@@ -29,19 +33,18 @@ export component PlaylistsView inherits VerticalLayout {
         HorizontalLayout {
             spacing: 10px;
             if is-narrow && showing-detail : Rectangle {
-                width: 96px;
                 height: 30px;
                 y: (parent.height - self.height) / 2;
                 border-radius: FluentTokens.radius-md;
                 background: back-t.has-hover ? FluentTokens.bg-card-hover : FluentTokens.bg-card;
                 border-width: 1px;
                 border-color: FluentTokens.border-card;
-                Text {
-                    text: "← Playlists";
-                    font-size: 12px;
-                    color: FluentTokens.text-primary;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 10px;
+                    spacing: 5px;
+                    AppIcon { name: "arrow-left"; size: 13px; icon-color: FluentTokens.text-primary; y: (parent.height - self.height) / 2; }
+                    Text { text: "Playlists"; font-size: 12px; font-weight: 600; color: FluentTokens.text-primary; vertical-alignment: center; }
                 }
                 back-t := TouchArea {
                     mouse-cursor: pointer;
@@ -49,10 +52,11 @@ export component PlaylistsView inherits VerticalLayout {
                 }
             }
 
+            AppIcon { name: "playlists"; size: 20px; icon-color: FluentTokens.accent; y: (parent.height - self.height) / 2; }
             Text {
                 text: is-narrow && showing-detail ? selected-playlist-name : "Playlists";
-                font-size: 22px;
-                font-weight: 600;
+                font-size: 20px;
+                font-weight: 700;
                 color: FluentTokens.text-primary;
                 vertical-alignment: center;
                 overflow: elide;
@@ -64,9 +68,9 @@ export component PlaylistsView inherits VerticalLayout {
             spacing: 8px;
 
             Rectangle {
-                width: 180px;
-                height: 30px;
-                border-radius: FluentTokens.radius-md;
+                width: root.width < 520px ? 130px : 180px;
+                height: 32px;
+                border-radius: FluentTokens.radius-lg;
                 background: FluentTokens.bg-card;
                 border-width: 1px;
                 border-color: FluentTokens.border-card;
@@ -89,7 +93,7 @@ export component PlaylistsView inherits VerticalLayout {
 
                 if root.new-playlist-name == "" : Text {
                     x: 10px;
-                    text: "New playlist name...";
+                    text: "New playlist...";
                     font-size: 12px;
                     color: FluentTokens.text-tertiary;
                     vertical-alignment: center;
@@ -97,17 +101,15 @@ export component PlaylistsView inherits VerticalLayout {
             }
 
             Rectangle {
-                width: 82px;
-                height: 30px;
-                border-radius: FluentTokens.radius-md;
-                background: create-t.has-hover ? FluentTokens.accent.brighter(0.1) : FluentTokens.accent;
-                Text {
-                    text: "+ Create";
-                    font-size: 12px;
-                    font-weight: 600;
-                    color: FluentTokens.text-on-accent;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
+                height: 32px;
+                border-radius: FluentTokens.radius-lg;
+                background: create-t.has-hover ? FluentTokens.accent-hover : FluentTokens.accent;
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 12px;
+                    spacing: 5px;
+                    AppIcon { name: "plus"; size: 13px; icon-color: FluentTokens.text-on-accent; y: (parent.height - self.height) / 2; }
+                    Text { text: "Create"; font-size: 12px; font-weight: 600; color: FluentTokens.text-on-accent; vertical-alignment: center; }
                 }
                 create-t := TouchArea {
                     mouse-cursor: pointer;
@@ -135,7 +137,7 @@ export component PlaylistsView inherits VerticalLayout {
             border-width: 1px;
             border-color: FluentTokens.border-card;
 
-            Flickable {
+            SmoothScrollView {
                 x: 8px;
                 y: 8px;
                 width: parent.width - 16px;
@@ -147,13 +149,13 @@ export component PlaylistsView inherits VerticalLayout {
                     alignment: start;
 
                     for pl in playlists : Rectangle {
-                        height: 52px;
-                        border-radius: FluentTokens.radius-md;
+                        height: 54px;
+                        border-radius: FluentTokens.radius-lg;
                         background: pl.id == root.selected-playlist-id
-                            ? FluentTokens.bg-subtle-active
+                            ? FluentTokens.accent-container
                             : (pl-t.has-hover ? FluentTokens.bg-subtle-hover : transparent);
                         border-width: pl.id == root.selected-playlist-id ? 1px : 0px;
-                        border-color: FluentTokens.accent;
+                        border-color: FluentTokens.accent-border;
 
                         HorizontalLayout {
                             padding-left: 12px;
@@ -168,7 +170,7 @@ export component PlaylistsView inherits VerticalLayout {
                                     text: pl.name;
                                     font-size: 13px;
                                     font-weight: 600;
-                                    color: FluentTokens.text-primary;
+                                    color: pl.id == root.selected-playlist-id ? FluentTokens.on-accent-container : FluentTokens.text-primary;
                                     overflow: elide;
                                 }
                                 Text {
@@ -182,12 +184,12 @@ export component PlaylistsView inherits VerticalLayout {
                                 width: 26px;
                                 height: 26px;
                                 y: (parent.height - self.height) / 2;
-                                border-radius: 4px;
-                                background: del-t.has-hover ? #ef444433 : transparent;
+                                border-radius: 6px;
+                                background: del-t.has-hover ? FluentTokens.destructive-container : transparent;
                                 AppIcon {
-                                    name: "close";
-                                    size: 12px;
-                                    icon-color: del-t.has-hover ? #ef4444 : FluentTokens.text-tertiary;
+                                    name: "trash";
+                                    size: 13px;
+                                    icon-color: del-t.has-hover ? FluentTokens.destructive : FluentTokens.text-tertiary;
                                     x: (parent.width - self.width) / 2;
                                     y: (parent.height - self.height) / 2;
                                 }
@@ -208,21 +210,11 @@ export component PlaylistsView inherits VerticalLayout {
                     }
 
                     if playlists.length == 0 : VerticalLayout {
-                        padding: 20px;
+                        padding: 24px;
                         spacing: 6px;
-                        Text {
-                            text: "No playlists yet";
-                            font-size: 13px;
-                            font-weight: 600;
-                            color: FluentTokens.text-primary;
-                            horizontal-alignment: center;
-                        }
-                        Text {
-                            text: "Enter a name above and click + Create.";
-                            font-size: 11px;
-                            color: FluentTokens.text-secondary;
-                            horizontal-alignment: center;
-                        }
+                        AppIcon { name: "playlists"; size: 30px; icon-color: FluentTokens.text-tertiary; x: (parent.width - self.width) / 2; }
+                        Text { text: "No playlists yet"; font-size: 13px; font-weight: 600; color: FluentTokens.text-primary; horizontal-alignment: center; }
+                        Text { text: "Enter a name above and click Create."; font-size: 11px; color: FluentTokens.text-secondary; horizontal-alignment: center; }
                     }
                 }
             }
@@ -238,12 +230,9 @@ export component PlaylistsView inherits VerticalLayout {
 
             if selected-playlist-id == "" : VerticalLayout {
                 alignment: center;
-                Text {
-                    text: "Select a playlist to view or manage tracks";
-                    font-size: 13px;
-                    color: FluentTokens.text-secondary;
-                    horizontal-alignment: center;
-                }
+                spacing: 8px;
+                AppIcon { name: "playlists"; size: 34px; icon-color: FluentTokens.text-tertiary; x: (parent.width - self.width) / 2; }
+                Text { text: "Select a playlist to view or manage tracks"; font-size: 13px; color: FluentTokens.text-secondary; horizontal-alignment: center; }
             }
 
             if selected-playlist-id != "" : VerticalLayout {
@@ -252,55 +241,72 @@ export component PlaylistsView inherits VerticalLayout {
 
                 HorizontalLayout {
                     alignment: space-between;
-                    height: 32px;
+                    spacing: 8px;
+                    height: 34px;
 
                     Text {
                         text: selected-playlist-name + " (" + playlist-items.length + ")";
                         font-size: 16px;
-                        font-weight: 600;
+                        font-weight: 700;
                         color: FluentTokens.text-primary;
                         vertical-alignment: center;
                         overflow: elide;
+                        horizontal-stretch: 1;
                     }
 
                     HorizontalLayout {
                         spacing: 8px;
 
                         if playlist-items.length > 0 : Rectangle {
-                            width: 90px;
                             height: 30px;
                             border-radius: FluentTokens.radius-md;
-                            background: pall-t.has-hover ? FluentTokens.accent.brighter(0.1) : FluentTokens.accent;
-                            Text {
-                                text: "▶ Play All";
-                                font-size: 12px;
-                                font-weight: 600;
-                                color: FluentTokens.text-on-accent;
-                                horizontal-alignment: center;
-                                vertical-alignment: center;
+                            background: pa-t.has-hover ? FluentTokens.accent-hover : FluentTokens.accent;
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 12px;
+                                spacing: 5px;
+                                AppIcon { name: "play"; size: 12px; icon-color: FluentTokens.text-on-accent; y: (parent.height - self.height) / 2; }
+                                Text { text: "Play All"; font-size: 12px; font-weight: 600; color: FluentTokens.text-on-accent; vertical-alignment: center; }
                             }
-                            pall-t := TouchArea {
+                            pa-t := TouchArea {
                                 mouse-cursor: pointer;
                                 clicked => { root.play-item(playlist-items[0].path, 0.0, 0); }
                             }
                         }
 
-                        Rectangle {
-                            width: 100px;
+                        if playlist-items.length > 1 : Rectangle {
                             height: 30px;
                             border-radius: FluentTokens.radius-md;
-                            background: addf-t.has-hover ? FluentTokens.bg-card-hover : FluentTokens.bg-subtle-hover;
+                            background: sh-t.has-hover ? FluentTokens.bg-card-hover : FluentTokens.surface-container;
                             border-width: 1px;
                             border-color: FluentTokens.border-card;
-                            Text {
-                                text: "+ Add Files";
-                                font-size: 12px;
-                                font-weight: 500;
-                                color: FluentTokens.text-primary;
-                                horizontal-alignment: center;
-                                vertical-alignment: center;
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 10px;
+                                spacing: 5px;
+                                AppIcon { name: "repeat"; size: 12px; icon-color: FluentTokens.text-primary; y: (parent.height - self.height) / 2; }
+                                Text { text: "Shuffle"; font-size: 12px; font-weight: 500; color: FluentTokens.text-primary; vertical-alignment: center; }
                             }
-                            addf-t := TouchArea {
+                            sh-t := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.shuffle-playlist(root.selected-playlist-id); }
+                            }
+                        }
+
+                        Rectangle {
+                            height: 30px;
+                            border-radius: FluentTokens.radius-md;
+                            background: af-t.has-hover ? FluentTokens.bg-card-hover : FluentTokens.surface-container;
+                            border-width: 1px;
+                            border-color: FluentTokens.border-card;
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 10px;
+                                spacing: 5px;
+                                AppIcon { name: "folder-plus"; size: 13px; icon-color: FluentTokens.accent; y: (parent.height - self.height) / 2; }
+                                Text { text: "Add Videos"; font-size: 12px; font-weight: 500; color: FluentTokens.text-primary; vertical-alignment: center; }
+                            }
+                            af-t := TouchArea {
                                 mouse-cursor: pointer;
                                 clicked => { root.add-files-to-playlist(root.selected-playlist-id); }
                             }
@@ -308,7 +314,7 @@ export component PlaylistsView inherits VerticalLayout {
                     }
                 }
 
-                Flickable {
+                SmoothScrollView {
                     vertical-stretch: 1;
                     content-width: self.width;
 
@@ -317,75 +323,117 @@ export component PlaylistsView inherits VerticalLayout {
                         alignment: start;
 
                         for item[idx] in playlist-items : Rectangle {
-                            height: 54px;
-                            border-radius: FluentTokens.radius-md;
-                            background: it-t.has-hover ? FluentTokens.bg-subtle-hover : transparent;
+                            height: 58px;
+                            border-radius: FluentTokens.radius-lg;
+                            background: tr-t.has-hover ? FluentTokens.bg-subtle-hover : FluentTokens.surface-container;
                             border-width: 1px;
                             border-color: FluentTokens.border-subtle;
 
                             HorizontalLayout {
-                                padding-left: 12px;
-                                padding-right: 10px;
+                                padding-left: 10px;
+                                padding-right: 8px;
                                 spacing: 10px;
 
                                 Text {
                                     text: (idx + 1) + "";
-                                    font-size: 12px;
+                                    font-family: FluentTokens.font-mono;
+                                    font-size: 11px;
                                     color: FluentTokens.text-tertiary;
                                     width: 22px;
                                     vertical-alignment: center;
+                                }
+
+                                Rectangle {
+                                    width: 64px;
+                                    height: 38px;
+                                    y: (parent.height - self.height) / 2;
+                                    border-radius: 5px;
+                                    background: FluentTokens.surface-dim;
+                                    clip: true;
+                                    if root.show-thumbnails && item.has-thumbnail : Image {
+                                        source: item.thumbnail;
+                                        width: parent.width;
+                                        height: parent.height;
+                                        image-fit: cover;
+                                    }
+                                    if !root.show-thumbnails || !item.has-thumbnail : AppIcon {
+                                        name: "film";
+                                        size: 14px;
+                                        icon-color: FluentTokens.text-tertiary;
+                                        x: (parent.width - self.width) / 2;
+                                        y: (parent.height - self.height) / 2;
+                                    }
                                 }
 
                                 VerticalLayout {
                                     horizontal-stretch: 1;
                                     alignment: center;
                                     spacing: 2px;
-                                    Text {
-                                        text: item.title;
-                                        font-size: 13px;
-                                        font-weight: 600;
-                                        color: FluentTokens.text-primary;
-                                        overflow: elide;
-                                    }
-                                    Text {
-                                        text: item.subtitle;
-                                        font-size: 11px;
-                                        color: FluentTokens.text-secondary;
-                                        overflow: elide;
-                                    }
+                                    Text { text: item.title; font-size: 12px; font-weight: 600; color: FluentTokens.text-primary; overflow: elide; }
+                                    Text { text: item.subtitle; font-size: 11px; color: FluentTokens.text-secondary; overflow: elide; }
                                 }
 
-                                Text {
+                                if item.duration-text != "" : Text {
                                     text: item.duration-text;
+                                    font-family: FluentTokens.font-mono;
                                     font-size: 11px;
                                     color: FluentTokens.text-tertiary;
                                     vertical-alignment: center;
+                                }
+
+                                // Move Up
+                                if idx > 0 : Rectangle {
+                                    width: 24px;
+                                    height: 24px;
+                                    y: (parent.height - self.height) / 2;
+                                    border-radius: 5px;
+                                    background: up-t.has-hover ? FluentTokens.bg-card-hover : transparent;
+                                    AppIcon { name: "arrow-up"; size: 12px; icon-color: FluentTokens.text-secondary; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+                                    up-t := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { root.reorder-item(root.selected-playlist-id, idx, idx - 1); }
+                                    }
+                                }
+
+                                // Move Down
+                                if idx < playlist-items.length - 1 : Rectangle {
+                                    width: 24px;
+                                    height: 24px;
+                                    y: (parent.height - self.height) / 2;
+                                    border-radius: 5px;
+                                    background: dn-t.has-hover ? FluentTokens.bg-card-hover : transparent;
+                                    AppIcon { name: "arrow-down"; size: 12px; icon-color: FluentTokens.text-secondary; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+                                    dn-t := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { root.reorder-item(root.selected-playlist-id, idx, idx + 1); }
+                                    }
                                 }
 
                                 Rectangle {
                                     width: 26px;
                                     height: 26px;
                                     y: (parent.height - self.height) / 2;
-                                    border-radius: 4px;
-                                    background: rem-t.has-hover ? #ef444433 : transparent;
-                                    AppIcon {
-                                        name: "close";
-                                        size: 12px;
-                                        icon-color: rem-t.has-hover ? #ef4444 : FluentTokens.text-tertiary;
-                                        x: (parent.width - self.width) / 2;
-                                        y: (parent.height - self.height) / 2;
-                                    }
-                                    rem-t := TouchArea {
+                                    border-radius: 5px;
+                                    background: rm-t.has-hover ? FluentTokens.destructive-container : transparent;
+                                    AppIcon { name: "trash"; size: 12px; icon-color: rm-t.has-hover ? FluentTokens.destructive : FluentTokens.text-tertiary; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+                                    rm-t := TouchArea {
                                         mouse-cursor: pointer;
                                         clicked => { root.remove-item(root.selected-playlist-id, item.path); }
                                     }
                                 }
                             }
 
-                            it-t := TouchArea {
+                            tr-t := TouchArea {
                                 mouse-cursor: pointer;
-                                clicked => { root.play-item(item.path, item.resume-pos, idx); }
+                                clicked => { root.play-item(item.path, 0.0, idx); }
                             }
+                        }
+
+                        if playlist-items.length == 0 : VerticalLayout {
+                            padding: 28px;
+                            spacing: 6px;
+                            Text { text: "Playlist is empty"; font-size: 13px; font-weight: 600; color: FluentTokens.text-primary; horizontal-alignment: center; }
+                            Text { text: "Click Add Videos above to populate this playlist."; font-size: 11px; color: FluentTokens.text-secondary; horizontal-alignment: center; }
                         }
                     }
                 }

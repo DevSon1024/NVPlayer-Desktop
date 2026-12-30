@@ -1,0 +1,152 @@
+import { FluentTokens, BreadcrumbItem } from "../../tokens.slint";
+import { AppIcon } from "../Icons.slint";
+
+export component ExplorerPathStrip inherits Rectangle {
+    in property <[BreadcrumbItem]> breadcrumbs;
+    in property <string> current-path: "";
+
+    callback navigate-path(string);
+    callback reveal-in-explorer(string);
+
+    height: 40px;
+    border-radius: FluentTokens.radius-xl;
+    background: FluentTokens.bg-card;
+    border-width: 1px;
+    border-color: FluentTokens.border-card;
+
+    private property <bool> can-go-up: root.breadcrumbs.length > 1;
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 8px;
+
+        // Up Button
+        Rectangle {
+            width: 28px;
+            height: 28px;
+            y: (parent.height - self.height) / 2;
+            border-radius: FluentTokens.radius-md;
+            background: up-t.has-hover && root.can-go-up ? FluentTokens.bg-card-hover : FluentTokens.surface-container;
+            border-width: 1px;
+            border-color: FluentTokens.border-subtle;
+            opacity: root.can-go-up ? 1.0 : 0.35;
+
+            AppIcon {
+                name: "arrow-up";
+                size: 14px;
+                icon-color: FluentTokens.text-primary;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+            }
+
+            up-t := TouchArea {
+                enabled: root.can-go-up;
+                mouse-cursor: root.can-go-up ? pointer : default;
+                clicked => {
+                    if (root.breadcrumbs.length >= 2) {
+                        root.navigate-path(root.breadcrumbs[root.breadcrumbs.length - 2].path);
+                    }
+                }
+            }
+        }
+
+        // Horizontally Scrollable Breadcrumb Trail
+        Flickable {
+            horizontal-stretch: 1;
+            height: parent.height;
+            content-width: crumbs-row.preferred-width;
+            content-height: parent.height;
+
+            crumbs-row := HorizontalLayout {
+                height: parent.height;
+                spacing: 4px;
+                alignment: start;
+
+                for bc[idx] in root.breadcrumbs : HorizontalLayout {
+                    spacing: 4px;
+
+                    if idx > 0 : AppIcon {
+                        name: "chevron-right";
+                        size: 13px;
+                        icon-color: FluentTokens.text-tertiary;
+                        y: (parent.height - self.height) / 2;
+                    }
+
+                    Rectangle {
+                        height: 26px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: FluentTokens.radius-md;
+                        background: idx == root.breadcrumbs.length - 1
+                            ? FluentTokens.accent-container
+                            : (bc-t.has-hover ? FluentTokens.bg-subtle-hover : transparent);
+
+                        HorizontalLayout {
+                            padding-left: 8px;
+                            padding-right: 8px;
+                            spacing: 5px;
+
+                            if idx == 0 : AppIcon {
+                                name: "folder";
+                                size: 12px;
+                                icon-color: idx == root.breadcrumbs.length - 1 ? FluentTokens.accent : FluentTokens.text-secondary;
+                                y: (parent.height - self.height) / 2;
+                            }
+
+                            Text {
+                                text: bc.label;
+                                font-size: 12px;
+                                font-weight: idx == root.breadcrumbs.length - 1 ? 600 : 500;
+                                color: idx == root.breadcrumbs.length - 1
+                                    ? FluentTokens.on-accent-container
+                                    : (bc-t.has-hover ? FluentTokens.text-primary : FluentTokens.text-secondary);
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        bc-t := TouchArea {
+                            enabled: idx < root.breadcrumbs.length - 1;
+                            mouse-cursor: idx < root.breadcrumbs.length - 1 ? pointer : default;
+                            clicked => { root.navigate-path(bc.path); }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Reveal in Windows Explorer
+        if root.current-path != "" : Rectangle {
+            height: 28px;
+            y: (parent.height - self.height) / 2;
+            border-radius: FluentTokens.radius-md;
+            background: rev-t.has-hover ? FluentTokens.bg-card-hover : FluentTokens.surface-container;
+            border-width: 1px;
+            border-color: FluentTokens.border-subtle;
+
+            HorizontalLayout {
+                padding-left: 9px;
+                padding-right: 9px;
+                spacing: 6px;
+
+                AppIcon {
+                    name: "folder-open";
+                    size: 13px;
+                    icon-color: FluentTokens.text-secondary;
+                    y: (parent.height - self.height) / 2;
+                }
+                if root.width >= 480px : Text {
+                    text: "Reveal";
+                    font-size: 11px;
+                    font-weight: 500;
+                    color: FluentTokens.text-primary;
+                    vertical-alignment: center;
+                }
+            }
+
+            rev-t := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.reveal-in-explorer(root.current-path); }
+            }
+        }
+    }
+}

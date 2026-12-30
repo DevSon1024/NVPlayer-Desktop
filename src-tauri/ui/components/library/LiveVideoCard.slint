@@ -1,0 +1,318 @@
+import { FluentTokens, VideoItemData } from "../../tokens.slint";
+import { AppIcon } from "../Icons.slint";
+
+export component LiveVideoCard inherits Rectangle {
+    in property <VideoItemData> item;
+    in property <bool> is-grid: true;
+    in property <bool> is-selected: false;
+    in property <bool> is-playing: false;
+    in property <bool> show-thumbnails: true;
+
+    callback clicked();
+    callback double-clicked();
+    callback play-clicked();
+    callback context-menu-requested(length, length);
+
+    height: is-grid ? 206px : 72px;
+    border-radius: FluentTokens.radius-xl;
+    background: is-selected
+        ? FluentTokens.accent-container.with-alpha(0.35)
+        : (touch.has-hover ? FluentTokens.bg-card-hover : FluentTokens.bg-card);
+    border-width: is-selected || is-playing ? 1.5px : 1px;
+    border-color: is-selected || is-playing
+        ? FluentTokens.accent
+        : (touch.has-hover ? FluentTokens.accent-border : FluentTokens.border-card);
+    clip: true;
+
+    animate background { duration: FluentTokens.anim-fast; easing: ease-out; }
+    animate border-color { duration: FluentTokens.anim-fast; easing: ease-out; }
+
+    if is-grid : VerticalLayout {
+        // 16:9 Thumbnail Stage
+        Rectangle {
+            height: 132px;
+            background: FluentTokens.surface-dim;
+            clip: true;
+
+            if show-thumbnails && item.has-thumbnail : Image {
+                source: item.thumbnail;
+                width: parent.width;
+                height: parent.height;
+                image-fit: cover;
+            }
+            if !show-thumbnails || !item.has-thumbnail : AppIcon {
+                name: "film";
+                size: 28px;
+                icon-color: FluentTokens.text-tertiary;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+            }
+
+            // Watch State Badge (Top-Left)
+            if is-playing || item.badge-text != "" : Rectangle {
+                x: 8px;
+                y: 8px;
+                height: 19px;
+                border-radius: FluentTokens.radius-sm;
+                background: is-playing
+                    ? FluentTokens.accent
+                    : (item.badge-text == "WATCHED" ? #16a34acc : #000000bf);
+
+                HorizontalLayout {
+                    padding-left: 6px;
+                    padding-right: 6px;
+                    spacing: 4px;
+
+                    if is-playing : AppIcon {
+                        name: "volume";
+                        size: 10px;
+                        icon-color: FluentTokens.text-on-accent;
+                        y: (parent.height - self.height) / 2;
+                    }
+                    if !is-playing && item.badge-text == "WATCHED" : AppIcon {
+                        name: "check";
+                        size: 10px;
+                        icon-color: #ffffff;
+                        y: (parent.height - self.height) / 2;
+                    }
+                    Text {
+                        text: is-playing ? "PLAYING" : item.badge-text;
+                        font-size: 9px;
+                        font-weight: 700;
+                        color: is-playing
+                            ? FluentTokens.text-on-accent
+                            : (item.badge-text == "WATCHED" ? #ffffff : FluentTokens.accent);
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            // Resolution / Codec Chip (Top-Right)
+            if item.resolution-text != "" : Rectangle {
+                x: parent.width - self.width - 8px;
+                y: 8px;
+                height: 19px;
+                border-radius: FluentTokens.radius-sm;
+                background: #000000b8;
+                HorizontalLayout {
+                    padding-left: 6px;
+                    padding-right: 6px;
+                    Text {
+                        text: item.resolution-text;
+                        font-family: FluentTokens.font-mono;
+                        font-size: 9px;
+                        font-weight: 600;
+                        color: #ffffff;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            // Duration Pill (Bottom-Right)
+            if item.duration-text != "" : Rectangle {
+                x: parent.width - self.width - 8px;
+                y: parent.height - self.height - 8px;
+                height: 18px;
+                border-radius: FluentTokens.radius-sm;
+                background: #000000cc;
+                HorizontalLayout {
+                    padding-left: 6px;
+                    padding-right: 6px;
+                    Text {
+                        text: item.duration-text;
+                        font-family: FluentTokens.font-mono;
+                        font-size: 10px;
+                        font-weight: 600;
+                        color: #ffffff;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            // Hover Play Overlay
+            if touch.has-hover : Rectangle {
+                width: 38px;
+                height: 38px;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                border-radius: 19px;
+                background: FluentTokens.accent;
+
+                AppIcon {
+                    name: "play";
+                    size: 16px;
+                    icon-color: FluentTokens.text-on-accent;
+                    x: (parent.width - self.width) / 2 + 1px;
+                    y: (parent.height - self.height) / 2;
+                }
+            }
+
+            // Resume Progress Bar
+            if item.progress > 0.0 : Rectangle {
+                x: 0;
+                y: parent.height - 3px;
+                width: parent.width;
+                height: 3px;
+                background: #ffffff28;
+
+                Rectangle {
+                    x: 0;
+                    y: 0;
+                    width: parent.width * clamp(item.progress, 0.0, 1.0);
+                    height: parent.height;
+                    background: FluentTokens.accent;
+                }
+            }
+        }
+
+        // Card Footer
+        VerticalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            padding-top: 9px;
+            padding-bottom: 9px;
+            spacing: 4px;
+            vertical-stretch: 1;
+
+            Text {
+                text: item.title;
+                font-size: 12px;
+                font-weight: 600;
+                color: FluentTokens.text-primary;
+                overflow: elide;
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: space-between;
+                Text {
+                    text: item.subtitle;
+                    font-size: 11px;
+                    color: FluentTokens.text-secondary;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+                if item.size-text != "" : Text {
+                    text: item.size-text;
+                    font-family: FluentTokens.font-mono;
+                    font-size: 10px;
+                    color: FluentTokens.text-tertiary;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+
+    if !is-grid : HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 12px;
+        spacing: 12px;
+
+        Rectangle {
+            width: 96px;
+            height: 54px;
+            y: (parent.height - self.height) / 2;
+            border-radius: FluentTokens.radius-md;
+            background: FluentTokens.surface-dim;
+            clip: true;
+
+            if show-thumbnails && item.has-thumbnail : Image {
+                source: item.thumbnail;
+                width: parent.width;
+                height: parent.height;
+                image-fit: cover;
+            }
+            if !show-thumbnails || !item.has-thumbnail : AppIcon {
+                name: "film";
+                size: 18px;
+                icon-color: FluentTokens.text-tertiary;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+            }
+            if item.duration-text != "" : Rectangle {
+                x: parent.width - self.width - 4px;
+                y: parent.height - self.height - 4px;
+                height: 14px;
+                border-radius: 3px;
+                background: #000000cc;
+                HorizontalLayout {
+                    padding-left: 4px;
+                    padding-right: 4px;
+                    Text {
+                        text: item.duration-text;
+                        font-family: FluentTokens.font-mono;
+                        font-size: 9px;
+                        color: #ffffff;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+            if item.progress > 0.0 : Rectangle {
+                x: 0;
+                y: parent.height - 2px;
+                width: parent.width * clamp(item.progress, 0.0, 1.0);
+                height: 2px;
+                background: FluentTokens.accent;
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 3px;
+
+            HorizontalLayout {
+                spacing: 6px;
+                Text {
+                    text: item.title;
+                    font-size: 12px;
+                    font-weight: 600;
+                    color: FluentTokens.text-primary;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+                if is-playing : Text {
+                    text: "PLAYING";
+                    font-size: 9px;
+                    font-weight: 700;
+                    color: FluentTokens.accent;
+                    vertical-alignment: center;
+                }
+            }
+
+            Text {
+                text: item.subtitle;
+                font-size: 11px;
+                color: FluentTokens.text-secondary;
+                overflow: elide;
+            }
+        }
+
+        if root.width >= 480px && item.resolution-text != "" : Text {
+            text: item.resolution-text;
+            font-family: FluentTokens.font-mono;
+            font-size: 10px;
+            color: FluentTokens.accent;
+            vertical-alignment: center;
+        }
+
+        if root.width >= 380px && item.size-text != "" : Text {
+            text: item.size-text;
+            font-family: FluentTokens.font-mono;
+            font-size: 11px;
+            color: FluentTokens.text-tertiary;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+        double-clicked => { root.double-clicked(); }
+        pointer-event(ev) => {
+            if (ev.kind == PointerEventKind.up && ev.button == PointerEventButton.right) {
+                root.context-menu-requested(self.mouse-x, self.mouse-y);
+            }
+        }
+    }
+}
