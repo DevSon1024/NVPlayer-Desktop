@@ -1,102 +1,116 @@
 import { FluentTokens, InfoRowData } from "../tokens.slint";
-import { AppIcon } from "../components/Icons.slint";
+import { ModalFrame } from "../components/ModalFrame.slint";
 
 export component MediaInfoModal inherits Rectangle {
     in property <string> media-title: "";
     in property <[InfoRowData]> rows;
+    in-out property <bool> live-refresh: false;
+    in property <bool> copied-feedback: false;
 
+    callback toggle-live-refresh(bool);
+    callback copy-info();
     callback close();
 
-    background: #00000088;
+    ModalFrame {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        title: "Media Properties";
+        subtitle: root.media-title != "" ? root.media-title : "No media loaded";
+        max-w: 680px;
+        max-h: 560px;
+        close => {
+            root.live-refresh = false;
+            root.toggle-live-refresh(false);
+            root.close();
+        }
 
-    TouchArea {
-        clicked => { root.close(); }
-    }
-
-    Rectangle {
-        width: Math.min(560px, parent.width - 32px);
-        height: Math.min(480px, parent.height - 48px);
-        border-radius: FluentTokens.radius-xl;
-        background: FluentTokens.bg-card;
-        border-width: 1px;
-        border-color: FluentTokens.border-card;
-
-        TouchArea {}
-
-        VerticalLayout {
-            padding: 20px;
-            spacing: 12px;
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: space-between;
 
             HorizontalLayout {
-                alignment: space-between;
-                Text {
-                    text: "Media Properties";
-                    font-size: 16px;
-                    font-weight: 600;
-                    color: FluentTokens.text-primary;
-                    vertical-alignment: center;
-                }
+                spacing: 8px;
                 Rectangle {
-                    width: 28px;
                     height: 28px;
-                    border-radius: 6px;
-                    background: cl-t.has-hover ? FluentTokens.bg-subtle-hover : transparent;
-                    AppIcon {
-                        name: "close";
-                        size: 14px;
-                        icon-color: FluentTokens.text-secondary;
-                        x: (parent.width - self.width) / 2;
-                        y: (parent.height - self.height) / 2;
-                    }
-                    cl-t := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => { root.close(); }
-                    }
-                }
-            }
-
-            if media-title != "" : Text {
-                text: media-title;
-                font-size: 12px;
-                color: FluentTokens.accent;
-                overflow: elide;
-            }
-
-            Flickable {
-                vertical-stretch: 1;
-                content-width: self.width;
-
-                VerticalLayout {
-                    spacing: 6px;
-                    alignment: start;
-
-                    for row in rows : Rectangle {
-                        height: 32px;
-                        border-radius: FluentTokens.radius-sm;
-                        background: FluentTokens.bg-window;
-
-                        HorizontalLayout {
-                            padding-left: 10px;
-                            padding-right: 10px;
-                            spacing: 12px;
-                            Text {
-                                text: row.label;
-                                font-size: 12px;
-                                color: FluentTokens.text-secondary;
-                                width: 150px;
-                                vertical-alignment: center;
-                            }
-                            Text {
-                                text: row.value;
-                                font-size: 12px;
-                                font-weight: 500;
-                                color: FluentTokens.text-primary;
-                                horizontal-stretch: 1;
-                                vertical-alignment: center;
-                                overflow: elide;
-                            }
+                    border-radius: FluentTokens.radius-md;
+                    background: root.live-refresh ? FluentTokens.accent : FluentTokens.surface-container;
+                    border-width: 1px;
+                    border-color: root.live-refresh ? FluentTokens.accent : FluentTokens.border-card;
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        Text {
+                            text: root.live-refresh ? "Live Refresh (1s): ON" : "Live Refresh (1s): OFF";
+                            font-size: 11px;
+                            font-weight: 600;
+                            color: root.live-refresh ? FluentTokens.text-on-accent : FluentTokens.text-primary;
+                            vertical-alignment: center;
                         }
                     }
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.live-refresh = !root.live-refresh;
+                            root.toggle-live-refresh(root.live-refresh);
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                height: 28px;
+                border-radius: FluentTokens.radius-md;
+                background: cp-t.has-hover ? FluentTokens.bg-card-hover : FluentTokens.surface-container;
+                border-width: 1px;
+                border-color: FluentTokens.border-card;
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    Text {
+                        text: root.copied-feedback ? "Copied!" : "Copy Info";
+                        font-size: 11px;
+                        font-weight: 600;
+                        color: root.copied-feedback ? FluentTokens.accent : FluentTokens.text-primary;
+                        vertical-alignment: center;
+                    }
+                }
+                cp-t := TouchArea { mouse-cursor: pointer; clicked => { root.copy-info(); } }
+            }
+        }
+
+        if rows.length == 0 : Text {
+            text: "—";
+            font-size: 13px;
+            color: FluentTokens.text-secondary;
+            horizontal-alignment: center;
+        }
+
+        for row in rows : Rectangle {
+            height: 34px;
+            border-radius: FluentTokens.radius-md;
+            background: FluentTokens.surface-container;
+
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                spacing: 12px;
+                Text {
+                    text: row.label;
+                    font-size: 12px;
+                    font-weight: 600;
+                    color: FluentTokens.text-secondary;
+                    width: 150px;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: row.value != "" ? row.value : "—";
+                    font-size: 12px;
+                    color: FluentTokens.text-primary;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                    overflow: elide;
                 }
             }
         }

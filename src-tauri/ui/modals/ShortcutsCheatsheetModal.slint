@@ -1,0 +1,104 @@
+import { FluentTokens, ShortcutItemData } from "../tokens.slint";
+import { ModalFrame } from "../components/ModalFrame.slint";
+
+export component ShortcutsCheatsheetModal inherits Rectangle {
+    in property <[ShortcutItemData]> shortcuts;
+
+    callback customize-in-settings();
+    callback close();
+
+    ModalFrame {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        title: "Keyboard Shortcuts";
+        subtitle: "Press ? or Ctrl+/ anytime to open this cheatsheet";
+        max-w: 780px;
+        max-h: 580px;
+        close => { root.close(); }
+
+        HorizontalLayout {
+            alignment: space-between;
+            Text {
+                text: "All active bindings (" + root.shortcuts.length + ")";
+                font-size: 12px;
+                color: FluentTokens.text-secondary;
+                vertical-alignment: center;
+            }
+            Rectangle {
+                height: 30px;
+                border-radius: FluentTokens.radius-md;
+                background: FluentTokens.accent-container;
+                border-width: 1px;
+                border-color: FluentTokens.accent-border;
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    Text {
+                        text: "Customize in Settings";
+                        font-size: 11px;
+                        font-weight: 700;
+                        color: FluentTokens.accent;
+                        vertical-alignment: center;
+                    }
+                }
+                TouchArea { mouse-cursor: pointer; clicked => { root.customize-in-settings(); } }
+            }
+        }
+
+        for item in root.shortcuts : Rectangle {
+            height: 36px;
+            border-radius: FluentTokens.radius-md;
+            background: FluentTokens.surface-container;
+
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                spacing: 10px;
+                alignment: space-between;
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    horizontal-stretch: 1;
+                    Text {
+                        text: item.label;
+                        font-size: 12px;
+                        font-weight: 600;
+                        color: FluentTokens.text-primary;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    Text {
+                        text: item.category;
+                        font-size: 10px;
+                        color: FluentTokens.text-tertiary;
+                        vertical-alignment: center;
+                    }
+                }
+
+                Rectangle {
+                    height: 24px;
+                    min-width: 68px;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: 5px;
+                    background: FluentTokens.surface-container-highest;
+                    border-width: 1px;
+                    border-color: FluentTokens.border-subtle;
+                    HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        Text {
+                            text: item.combo != "" ? item.combo : "Unbound";
+                            font-size: 11px;
+                            font-weight: 600;
+                            color: item.combo != "" ? FluentTokens.accent : FluentTokens.text-tertiary;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

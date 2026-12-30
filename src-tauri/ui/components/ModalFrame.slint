@@ -1,0 +1,121 @@
+import { FluentTokens } from "../tokens.slint";
+import { AppIcon } from "Icons.slint";
+import { SmoothScrollView } from "SmoothScrollView.slint";
+
+export component ModalFrame inherits Rectangle {
+    in property <string> title: "";
+    in property <string> subtitle: "";
+    in property <length> max-w: 560px;
+    in property <length> max-h: 540px;
+    callback close();
+
+    background: #000000a6;
+
+    TouchArea {
+        clicked => { root.close(); }
+    }
+
+    FocusScope {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        key-pressed(ev) => {
+            if (ev.text == Key.Escape) {
+                root.close();
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    Rectangle {
+        width: Math.min(root.max-w, parent.width - 24px);
+        height: Math.min(root.max-h, parent.height - 24px);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: FluentTokens.radius-xl;
+        background: FluentTokens.bg-card;
+        border-width: 1px;
+        border-color: FluentTokens.border-card;
+        clip: true;
+
+        TouchArea {}
+
+        VerticalLayout {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+
+            // Pinned Header
+            Rectangle {
+                height: root.subtitle != "" ? 62px : 52px;
+                background: FluentTokens.surface-container;
+
+                Rectangle {
+                    y: parent.height - 1px;
+                    width: parent.width;
+                    height: 1px;
+                    background: FluentTokens.border-subtle;
+                }
+
+                HorizontalLayout {
+                    padding-left: 18px;
+                    padding-right: 14px;
+                    spacing: 10px;
+                    alignment: space-between;
+
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        spacing: 2px;
+                        Text {
+                            text: root.title;
+                            font-size: 15px;
+                            font-weight: 700;
+                            color: FluentTokens.text-primary;
+                            overflow: elide;
+                        }
+                        if root.subtitle != "" : Text {
+                            text: root.subtitle;
+                            font-size: 11px;
+                            color: FluentTokens.text-secondary;
+                            overflow: elide;
+                        }
+                    }
+
+                    Rectangle {
+                        width: 30px;
+                        height: 30px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: FluentTokens.radius-md;
+                        background: cl-t.has-hover ? FluentTokens.bg-subtle-hover : transparent;
+                        AppIcon {
+                            name: "close";
+                            size: 14px;
+                            icon-color: FluentTokens.text-secondary;
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
+                        }
+                        cl-t := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.close(); }
+                        }
+                    }
+                }
+            }
+
+            // Scrollable Inner Body
+            SmoothScrollView {
+                vertical-stretch: 1;
+                VerticalLayout {
+                    padding: 18px;
+                    spacing: 12px;
+                    alignment: start;
+                    @children
+                }
+            }
+        }
+    }
+}

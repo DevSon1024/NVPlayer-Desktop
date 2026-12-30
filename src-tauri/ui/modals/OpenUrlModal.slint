@@ -1,186 +1,220 @@
 import { FluentTokens } from "../tokens.slint";
-import { AppIcon } from "../components/Icons.slint";
+import { LineEdit } from "std-widgets.slint";
+import { ModalFrame } from "../components/ModalFrame.slint";
 
 export component OpenUrlModal inherits Rectangle {
     in-out property <string> url-text: "";
+    in-out property <string> title-text: "";
     in-out property <string> ytdl-format: "best";
+    in-out property <string> user-agent: "";
+    in-out property <string> referer: "";
+    in-out property <bool> show-advanced: false;
     in-out property <string> error-text: "";
+    in property <string> ytdlp-status: "yt-dlp ready";
+    in property <[string]> recent-streams;
 
     callback play-stream(string, string);
+    callback play-stream-with-headers(string, string, string, string, string);
+    callback paste-from-clipboard();
+    callback clear-recent-streams();
     callback close();
 
-    background: #00000088;
+    property <string> protocol-badge: root.url-text == "" ? ""
+        : (root.url-text.starts-with("rtsp://") ? "RTSP"
+        : (root.url-text.starts-with("rtmp://") ? "RTMP"
+        : (root.url-text.starts-with("udp://") || root.url-text.starts-with("mms://") ? "UDP / MMS"
+        : (root.url-text.starts-with("http://") || root.url-text.starts-with("https://") ? "HTTP / HLS / yt-dlp"
+        : "Invalid URL"))));
 
-    TouchArea {
-        clicked => { root.close(); }
-    }
+    ModalFrame {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        title: "Open Network Stream / URL";
+        subtitle: "Supports HTTP/HTTPS, HLS (.m3u8), DASH (.mpd), RTSP, and yt-dlp";
+        max-w: 560px;
+        max-h: 540px;
+        close => { root.close(); }
 
-    Rectangle {
-        width: Math.min(520px, parent.width - 32px);
-        height: 290px;
-        border-radius: FluentTokens.radius-xl;
-        background: FluentTokens.bg-card;
-        border-width: 1px;
-        border-color: FluentTokens.border-card;
-
-        // Absorb clicks inside modal
-        TouchArea {}
-
-        VerticalLayout {
-            padding: 20px;
-            spacing: 14px;
-
-            HorizontalLayout {
-                alignment: space-between;
-                Text {
-                    text: "Open Network Stream / URL";
-                    font-size: 16px;
-                    font-weight: 600;
-                    color: FluentTokens.text-primary;
-                    vertical-alignment: center;
-                }
-                Rectangle {
-                    width: 28px;
-                    height: 28px;
-                    border-radius: 6px;
-                    background: cl-t.has-hover ? FluentTokens.bg-subtle-hover : transparent;
-                    AppIcon {
-                        name: "close";
-                        size: 14px;
-                        icon-color: FluentTokens.text-secondary;
-                        x: (parent.width - self.width) / 2;
-                        y: (parent.height - self.height) / 2;
-                    }
-                    cl-t := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => { root.close(); }
-                    }
+        HorizontalLayout {
+            spacing: 8px;
+            LineEdit {
+                horizontal-stretch: 1;
+                placeholder-text: "https://... or rtsp://...";
+                text <=> root.url-text;
+                accepted => {
+                    root.play-stream-with-headers(root.url-text, root.title-text, root.ytdl-format, root.user-agent, root.referer);
+                    root.play-stream(root.url-text, root.ytdl-format);
                 }
             }
+            Rectangle {
+                width: 64px;
+                height: 34px;
+                border-radius: FluentTokens.radius-md;
+                background: pt-t.has-hover ? FluentTokens.bg-card-hover : FluentTokens.surface-container;
+                border-width: 1px;
+                border-color: FluentTokens.border-card;
+                Text { text: "Paste"; font-size: 12px; font-weight: 600; color: FluentTokens.text-primary; horizontal-alignment: center; vertical-alignment: center; }
+                pt-t := TouchArea { mouse-cursor: pointer; clicked => { root.paste-from-clipboard(); } }
+            }
+        }
 
-            Text {
-                text: "Supports HTTP/HTTPS, HLS (.m3u8), DASH (.mpd), RTSP, and yt-dlp sites";
-                font-size: 11px;
-                color: FluentTokens.text-secondary;
+        if root.protocol-badge != "" || root.ytdlp-status != "" : HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            if root.protocol-badge != "" : Rectangle {
+                height: 22px;
+                border-radius: 11px;
+                background: FluentTokens.accent-container;
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    Text { text: root.protocol-badge; font-size: 10px; font-weight: 700; color: FluentTokens.accent; vertical-alignment: center; }
+                }
+            }
+            if root.ytdlp-status != "" : Rectangle {
+                height: 22px;
+                border-radius: 11px;
+                background: FluentTokens.surface-container;
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    Text { text: root.ytdlp-status; font-size: 10px; color: FluentTokens.text-secondary; vertical-alignment: center; }
+                }
+            }
+        }
+
+        LineEdit {
+            placeholder-text: "Optional Display Title";
+            text <=> root.title-text;
+        }
+
+        // Quality Selector
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            Text { text: "Quality:"; font-size: 12px; color: FluentTokens.text-secondary; vertical-alignment: center; }
+            for opt in [
+                { label: "Best", fmt: "best" },
+                { label: "1080p", fmt: "bestvideo[height<=1080]+bestaudio/best" },
+                { label: "720p", fmt: "bestvideo[height<=720]+bestaudio/best" },
+                { label: "Audio Only", fmt: "bestaudio" },
+            ] : Rectangle {
+                height: 28px;
+                border-radius: FluentTokens.radius-md;
+                background: root.ytdl-format == opt.fmt
+                    ? FluentTokens.accent
+                    : (qt.has-hover ? FluentTokens.bg-card-hover : FluentTokens.surface-container);
+                border-width: 1px;
+                border-color: root.ytdl-format == opt.fmt ? FluentTokens.accent : FluentTokens.border-card;
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    Text {
+                        text: opt.label;
+                        font-size: 11px;
+                        font-weight: 600;
+                        color: root.ytdl-format == opt.fmt ? FluentTokens.text-on-accent : FluentTokens.text-primary;
+                        vertical-alignment: center;
+                    }
+                }
+                qt := TouchArea { mouse-cursor: pointer; clicked => { root.ytdl-format = opt.fmt; } }
+            }
+        }
+
+        // Collapsible Advanced Headers
+        Rectangle {
+            height: 26px;
+            background: transparent;
+            HorizontalLayout {
+                alignment: start;
+                Text {
+                    text: (root.show-advanced ? "▼ " : "▶ ") + "Advanced Headers (User-Agent / Referer)";
+                    font-size: 12px;
+                    font-weight: 600;
+                    color: FluentTokens.accent;
+                    vertical-alignment: center;
+                }
+            }
+            TouchArea { mouse-cursor: pointer; clicked => { root.show-advanced = !root.show-advanced; } }
+        }
+
+        if root.show-advanced : VerticalLayout {
+            spacing: 8px;
+            LineEdit { placeholder-text: "User-Agent (optional)"; text <=> root.user-agent; }
+            LineEdit { placeholder-text: "Referer (optional)"; text <=> root.referer; }
+        }
+
+        if root.error-text != "" : Rectangle {
+            border-radius: FluentTokens.radius-md;
+            background: #ef444422;
+            border-width: 1px;
+            border-color: #ef444480;
+            HorizontalLayout {
+                padding: 10px;
+                Text { text: root.error-text; font-size: 11px; color: #f87171; wrap: word-wrap; }
+            }
+        }
+
+        if root.recent-streams.length > 0 : VerticalLayout {
+            spacing: 6px;
+            HorizontalLayout {
+                alignment: space-between;
+                Text { text: "Recent Streams"; font-size: 11px; font-weight: 700; color: FluentTokens.text-secondary; vertical-alignment: center; }
+                Rectangle {
+                    height: 22px;
+                    background: transparent;
+                    HorizontalLayout {
+                        padding-left: 6px;
+                        padding-right: 6px;
+                        Text { text: "Clear All"; font-size: 11px; color: #f87171; vertical-alignment: center; }
+                    }
+                    TouchArea { mouse-cursor: pointer; clicked => { root.clear-recent-streams(); } }
+                }
+            }
+            for s in root.recent-streams : Rectangle {
+                height: 30px;
+                border-radius: FluentTokens.radius-sm;
+                background: rs-t.has-hover ? FluentTokens.bg-card-hover : FluentTokens.surface-container;
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    Text { text: s; font-size: 11px; color: FluentTokens.text-primary; vertical-alignment: center; overflow: elide; }
+                }
+                rs-t := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.url-text = s; }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            alignment: end;
+            spacing: 10px;
+
+            Rectangle {
+                width: 84px;
+                height: 34px;
+                border-radius: FluentTokens.radius-md;
+                background: can-t.has-hover ? FluentTokens.bg-card-hover : FluentTokens.surface-container;
+                border-width: 1px;
+                border-color: FluentTokens.border-card;
+                Text { text: "Cancel"; font-size: 12px; color: FluentTokens.text-primary; horizontal-alignment: center; vertical-alignment: center; }
+                can-t := TouchArea { mouse-cursor: pointer; clicked => { root.close(); } }
             }
 
             Rectangle {
-                height: 36px;
+                width: 124px;
+                height: 34px;
                 border-radius: FluentTokens.radius-md;
-                background: FluentTokens.bg-window;
-                border-width: 1px;
-                border-color: FluentTokens.border-card;
-
-                TextInput {
-                    x: 10px;
-                    width: parent.width - 20px;
-                    height: parent.height;
-                    text <=> root.url-text;
-                    font-size: 13px;
-                    color: FluentTokens.text-primary;
-                    vertical-alignment: center;
-                    accepted => { root.play-stream(root.url-text, root.ytdl-format); }
-                }
-
-                if root.url-text == "" : Text {
-                    x: 10px;
-                    text: "https://... or rtsp://...";
-                    font-size: 12px;
-                    color: FluentTokens.text-tertiary;
-                    vertical-alignment: center;
-                }
-            }
-
-            // Quality Selector
-            HorizontalLayout {
-                spacing: 8px;
-                Text {
-                    text: "Quality:";
-                    font-size: 12px;
-                    color: FluentTokens.text-secondary;
-                    vertical-alignment: center;
-                }
-
-                for opt in [
-                    { label: "Best", fmt: "best" },
-                    { label: "1080p", fmt: "bestvideo[height<=1080]+bestaudio/best" },
-                    { label: "720p", fmt: "bestvideo[height<=720]+bestaudio/best" },
-                    { label: "Audio", fmt: "bestaudio" },
-                ] : Rectangle {
-                    height: 26px;
-                    border-radius: FluentTokens.radius-sm;
-                    background: root.ytdl-format == opt.fmt
-                        ? FluentTokens.accent
-                        : (qt.has-hover ? FluentTokens.bg-card-hover : FluentTokens.bg-window);
-                    border-width: 1px;
-                    border-color: FluentTokens.border-card;
-                    HorizontalLayout {
-                        padding-left: 10px;
-                        padding-right: 10px;
-                        Text {
-                            text: opt.label;
-                            font-size: 11px;
-                            font-weight: 600;
-                            color: root.ytdl-format == opt.fmt ? FluentTokens.text-on-accent : FluentTokens.text-primary;
-                            vertical-alignment: center;
-                        }
-                    }
-                    qt := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => { root.ytdl-format = opt.fmt; }
-                    }
-                }
-            }
-
-            if error-text != "" : Text {
-                text: error-text;
-                font-size: 11px;
-                color: #ef4444;
-                overflow: elide;
-            }
-
-            Rectangle { vertical-stretch: 1; }
-
-            HorizontalLayout {
-                alignment: end;
-                spacing: 10px;
-
-                Rectangle {
-                    width: 84px;
-                    height: 32px;
-                    border-radius: FluentTokens.radius-md;
-                    background: can-t.has-hover ? FluentTokens.bg-card-hover : FluentTokens.bg-window;
-                    border-width: 1px;
-                    border-color: FluentTokens.border-card;
-                    Text {
-                        text: "Cancel";
-                        font-size: 12px;
-                        color: FluentTokens.text-primary;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                    }
-                    can-t := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => { root.close(); }
-                    }
-                }
-
-                Rectangle {
-                    width: 116px;
-                    height: 32px;
-                    border-radius: FluentTokens.radius-md;
-                    background: go-t.has-hover ? FluentTokens.accent.brighter(0.1) : FluentTokens.accent;
-                    Text {
-                        text: "▶ Play Stream";
-                        font-size: 12px;
-                        font-weight: 600;
-                        color: FluentTokens.text-on-accent;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                    }
-                    go-t := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => { root.play-stream(root.url-text, root.ytdl-format); }
+                background: go-t.has-hover ? FluentTokens.accent-hover : FluentTokens.accent;
+                Text { text: "Play Stream"; font-size: 12px; font-weight: 700; color: FluentTokens.text-on-accent; horizontal-alignment: center; vertical-alignment: center; }
+                go-t := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.play-stream-with-headers(root.url-text, root.title-text, root.ytdl-format, root.user-agent, root.referer);
+                        root.play-stream(root.url-text, root.ytdl-format);
                     }
                 }
             }

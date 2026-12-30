@@ -1,0 +1,115 @@
+import { FluentTokens } from "../tokens.slint";
+import { ModalFrame } from "../components/ModalFrame.slint";
+
+export component FrameCaptureModal inherits Rectangle {
+    in property <string> media-title: "";
+    in property <string> timestamp-text: "00:00";
+    in property <image> preview-image;
+    in property <bool> has-preview: false;
+    in-out property <string> format: "png";
+    in property <string> saved-path: "";
+    in property <string> status-text: "";
+
+    callback capture-frame(string);
+    callback reveal-saved(string);
+    callback close();
+
+    ModalFrame {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        title: "Frame Capture";
+        subtitle: root.media-title + " · " + root.timestamp-text;
+        max-w: 620px;
+        max-h: 520px;
+        close => { root.close(); }
+
+        Rectangle {
+            height: 240px;
+            border-radius: FluentTokens.radius-lg;
+            background: #000000;
+            border-width: 1px;
+            border-color: FluentTokens.border-card;
+            clip: true;
+
+            if root.has-preview : Image {
+                source: root.preview-image;
+                width: parent.width;
+                height: parent.height;
+                image-fit: contain;
+            }
+            if !root.has-preview : Text {
+                text: "Click Capture Frame to snapshot the current video frame";
+                font-size: 12px;
+                color: FluentTokens.text-secondary;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: space-between;
+
+            HorizontalLayout {
+                spacing: 6px;
+                Text { text: "Format:"; font-size: 12px; color: FluentTokens.text-secondary; vertical-alignment: center; }
+                for fmt in ["png", "jpg"] : Rectangle {
+                    height: 28px;
+                    border-radius: FluentTokens.radius-md;
+                    background: root.format == fmt ? FluentTokens.accent : FluentTokens.surface-container;
+                    border-width: 1px;
+                    border-color: root.format == fmt ? FluentTokens.accent : FluentTokens.border-card;
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        Text {
+                            text: fmt == "png" ? "PNG (Lossless)" : "JPG (Compact)";
+                            font-size: 11px;
+                            font-weight: 600;
+                            color: root.format == fmt ? FluentTokens.text-on-accent : FluentTokens.text-primary;
+                            vertical-alignment: center;
+                        }
+                    }
+                    TouchArea { mouse-cursor: pointer; clicked => { root.format = fmt; } }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                if root.saved-path != "" : Rectangle {
+                    height: 32px;
+                    border-radius: FluentTokens.radius-md;
+                    background: FluentTokens.surface-container;
+                    border-width: 1px;
+                    border-color: FluentTokens.border-card;
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        Text { text: "Reveal"; font-size: 12px; font-weight: 600; color: FluentTokens.text-primary; vertical-alignment: center; }
+                    }
+                    TouchArea { mouse-cursor: pointer; clicked => { root.reveal-saved(root.saved-path); } }
+                }
+                Rectangle {
+                    height: 32px;
+                    border-radius: FluentTokens.radius-md;
+                    background: FluentTokens.accent;
+                    HorizontalLayout {
+                        padding-left: 14px;
+                        padding-right: 14px;
+                        Text { text: "Capture Frame"; font-size: 12px; font-weight: 700; color: FluentTokens.text-on-accent; vertical-alignment: center; }
+                    }
+                    TouchArea { mouse-cursor: pointer; clicked => { root.capture-frame(root.format); } }
+                }
+            }
+        }
+
+        if root.status-text != "" : Text {
+            text: root.status-text;
+            font-size: 11px;
+            color: FluentTokens.accent;
+            wrap: word-wrap;
+        }
+    }
+}

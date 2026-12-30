@@ -356,6 +356,9 @@ fn sync_video_modal_occlusion(ui: &MainWindow, state: &AppState) {
         || ui.get_show_audio_sub()
         || ui.get_show_media_info()
         || ui.get_show_search()
+        || ui.get_show_playlist_modal()
+        || ui.get_show_frame_capture()
+        || ui.get_show_shortcuts_cheatsheet()
         || ui.get_show_context_menu()
         || ui.get_is_drawer_open();
     let should_show = ui.get_active_nav() == NavDestination::Player && !any_modal;
@@ -1588,6 +1591,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             || app.get_show_audio_sub()
             || app.get_show_media_info()
             || app.get_show_search()
+            || app.get_show_playlist_modal()
+            || app.get_show_frame_capture()
+            || app.get_show_shortcuts_cheatsheet()
             || app.get_show_context_menu()
             || app.get_active_nav() == NavDestination::Player;
         let can_player = app.get_has_active_media();
@@ -1796,6 +1802,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 "media-info" => {
                     app.invoke_open_media_info_modal();
+                }
+                "add-to-playlist" => {
+                    let fname = Path::new(target.as_str())
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or(target.as_str())
+                        .to_string();
+                    app.set_playlist_modal_mode("add_to_playlist".into());
+                    app.set_playlist_modal_file_path(target);
+                    app.set_playlist_modal_file_name(fname.into());
+                    app.set_show_playlist_modal(true);
+                    app.invoke_modal_visibility_changed();
                 }
                 _ => {}
             }
@@ -2845,6 +2863,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 || app.get_show_audio_sub()
                 || app.get_show_media_info()
                 || app.get_show_search()
+                || app.get_show_playlist_modal()
+                || app.get_show_frame_capture()
+                || app.get_show_shortcuts_cheatsheet()
                 || app.get_show_context_menu()
                 || app.get_is_drawer_open();
             if app.get_active_nav() != NavDestination::Player || any_modal {
@@ -2992,6 +3013,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 app.invoke_player_set_volume(next);
             }
             "audioTracks" | "subtitleTracks" => app.invoke_open_audio_sub_modal(),
+            "frameCapture" => {
+                app.set_frame_capture_status("".into());
+                app.set_show_frame_capture(true);
+                app.invoke_modal_visibility_changed();
+            }
+            "shortcutsCheatsheet" => {
+                app.set_show_shortcuts_cheatsheet(true);
+                app.invoke_modal_visibility_changed();
+            }
             "playerFullscreen" | "appFullscreen" => app.invoke_player_toggle_fullscreen(),
             "toggleSidebar" => {
                 if app.get_is_medium() {
@@ -3289,6 +3319,146 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     ui.on_copy_system_info(move || {
         if let Some(app) = ui_w_csi.upgrade() {
             app.set_status_banner("System info summary ready.".into());
+        }
+    });
+
+    // Step 7 Modals Callbacks
+    let ui_w_pnh = ui.as_weak();
+    let st_pnh = Arc::clone(&state);
+    ui.on_play_network_stream_with_headers(move |url, title, fmt, ua, referer| {
+        if let Some(app) = ui_w_pnh.upgrade() {
+            ensure_native_window_attached(&app, &st_pnh);
+            let title_opt = if title.is_empty() { None } else { Some(title.as_str()) };
+            let fmt_opt = if fmt.is_empty() { None } else { Some(fmt.as_str()) };
+            let ua_opt = if ua.is_empty() { None } else { Some(ua.as_str()) };
+            let ref_opt = if referer.is_empty() { None } else { Some(referer.as_str()) };
+            match st_pnh.player().load_network_stream(
+                url.as_str(),
+                title_opt,
+                fmt_opt,
+                ua_opt,
+                ref_opt,
+                None,
+            ) {
+                Ok(_) => {
+                    app.set_open_url_error("".into());
+                    app.set_show_open_url(false);
+                    app.set_media_title(if title.is_empty() { url.clone() } else { title });
+                    app.set_has_active_media(true);
+                    app.set_active_nav(NavDestination::Player);
+                    let _ = st_pnh.windows().show_video_surface();
+                    sync_video_modal_occlusion(&app, &st_pnh);
+
+                    let mut list: Vec<String> = Vec::new();
+                    let model = app.get_recent_streams();
+                    list.push(url.to_string());
+                    for i in 0..model.row_count() {
+                        if let Some(s) = model.row_data(i) {
+                            if s != url && list.len() < 15 {
+                                list.push(s.to_string());
+                            }
+                        }
+                    }
+                    let slint_list: Vec<slint::SharedString> =
+                        list.into_iter().map(Into::into).collect();
+                    app.set_recent_streams(ModelRc::new(VecModel::from(slint_list)));
+                }
+                Err(err) => {
+                    app.set_open_url_error(err.to_string().into());
+                }
+            }
+        }
+    });
+
+    let ui_w_crs = ui.as_weak();
+    ui.on_clear_recent_streams(move || {
+        if let Some(app) = ui_w_crs.upgrade() {
+            app.set_recent_streams(ModelRc::new(VecModel::default()));
+        }
+    });
+
+    let st_ad = Arc::clone(&state);
+    ui.on_set_audio_delay_ms(move |ms| {
+        let _ = st_ad
+            .player()
+            .set_property_string("audio-delay", &format!("{:.3}", ms as f64 / 1000.0));
+    });
+
+    let st_sd = Arc::clone(&state);
+    ui.on_set_sub_delay_ms(move |ms| {
+        let _ = st_sd
+            .player()
+            .set_property_string("sub-delay", &format!("{:.3}", ms as f64 / 1000.0));
+    });
+
+    let media_info_timer = Rc::new(Timer::default());
+    let ui_w_milr = ui.as_weak();
+    let timer_milr = Rc::clone(&media_info_timer);
+    ui.on_toggle_media_info_live_refresh(move |on| {
+        if !on {
+            timer_milr.stop();
+            return;
+        }
+        let uw = ui_w_milr.clone();
+        timer_milr.start(TimerMode::Repeated, Duration::from_secs(1), move || {
+            if let Some(app) = uw.upgrade() {
+                if app.get_show_media_info() {
+                    app.invoke_open_media_info_modal();
+                }
+            }
+        });
+    });
+
+    let ui_w_cmi = ui.as_weak();
+    ui.on_copy_media_info(move || {
+        if let Some(app) = ui_w_cmi.upgrade() {
+            app.set_media_info_copied(true);
+        }
+    });
+
+    let ui_w_rpl = ui.as_weak();
+    let st_rpl = Arc::clone(&state);
+    ui.on_rename_playlist(move |pid, name| {
+        let _ = st_rpl.database().rename_playlist(pid.as_str(), name.as_str());
+        if let Some(app) = ui_w_rpl.upgrade() {
+            refresh_playlists_ui(&app, &st_rpl);
+        }
+    });
+
+    let ui_w_apl = ui.as_weak();
+    let st_apl = Arc::clone(&state);
+    ui.on_add_to_playlist_file(move |pid, path| {
+        let _ = st_apl
+            .database()
+            .add_files_to_playlist(pid.as_str(), &[path.to_string()]);
+        if let Some(app) = ui_w_apl.upgrade() {
+            refresh_playlists_ui(&app, &st_apl);
+        }
+    });
+
+    let ui_w_fc = ui.as_weak();
+    let st_fc = Arc::clone(&state);
+    ui.on_capture_frame(move |_fmt| {
+        let res = st_fc.player().capture_frame(None);
+        if let Some(app) = ui_w_fc.upgrade() {
+            if res.success {
+                if let Some(ref path) = res.file_path {
+                    app.set_frame_capture_saved_path(path.clone().into());
+                    if let Ok(img) = slint::Image::load_from_path(Path::new(path)) {
+                        app.set_frame_capture_preview(img);
+                        app.set_frame_capture_has_preview(true);
+                    }
+                    app.set_frame_capture_status(format!("Saved frame to {path}").into());
+                } else {
+                    app.set_frame_capture_status("Frame captured.".into());
+                }
+            } else {
+                app.set_frame_capture_status(
+                    res.error
+                        .unwrap_or_else(|| "Frame capture failed.".to_string())
+                        .into(),
+                );
+            }
         }
     });
 

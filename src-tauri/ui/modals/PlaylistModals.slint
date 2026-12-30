@@ -1,0 +1,144 @@
+import { FluentTokens, PlaylistData } from "../tokens.slint";
+import { LineEdit } from "std-widgets.slint";
+import { ModalFrame } from "../components/ModalFrame.slint";
+
+export component PlaylistModals inherits Rectangle {
+    // mode: "create" | "rename" | "delete" | "add_to_playlist"
+    in-out property <string> mode: "create";
+    in-out property <string> playlist-id: "";
+    in-out property <string> input-name: "";
+    in-out property <string> target-file-path: "";
+    in-out property <string> target-file-name: "";
+    in property <[PlaylistData]> playlists;
+
+    callback create-confirmed(string);
+    callback rename-confirmed(string, string);
+    callback delete-confirmed(string);
+    callback add-to-playlist-confirmed(string, string);
+    callback close();
+
+    ModalFrame {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        title: root.mode == "create" ? "Create Playlist"
+            : (root.mode == "rename" ? "Rename Playlist"
+            : (root.mode == "delete" ? "Delete Playlist" : "Add to Playlist"));
+        subtitle: root.mode == "add_to_playlist" ? root.target-file-name : "";
+        max-w: 440px;
+        max-h: 420px;
+        close => { root.close(); }
+
+        if root.mode == "create" || root.mode == "rename" : VerticalLayout {
+            spacing: 12px;
+            LineEdit {
+                placeholder-text: "Playlist name...";
+                text <=> root.input-name;
+                accepted => {
+                    if (root.input-name != "") {
+                        if (root.mode == "create") {
+                            root.create-confirmed(root.input-name);
+                        } else {
+                            root.rename-confirmed(root.playlist-id, root.input-name);
+                        }
+                    }
+                }
+            }
+            HorizontalLayout {
+                alignment: end;
+                spacing: 8px;
+                Rectangle {
+                    width: 84px;
+                    height: 32px;
+                    border-radius: FluentTokens.radius-md;
+                    background: FluentTokens.surface-container;
+                    border-width: 1px;
+                    border-color: FluentTokens.border-card;
+                    Text { text: "Cancel"; font-size: 12px; color: FluentTokens.text-primary; horizontal-alignment: center; vertical-alignment: center; }
+                    TouchArea { mouse-cursor: pointer; clicked => { root.close(); } }
+                }
+                Rectangle {
+                    width: 100px;
+                    height: 32px;
+                    border-radius: FluentTokens.radius-md;
+                    background: root.input-name != "" ? FluentTokens.accent : FluentTokens.surface-container-highest;
+                    Text { text: root.mode == "create" ? "Create" : "Save"; font-size: 12px; font-weight: 700; color: FluentTokens.text-on-accent; horizontal-alignment: center; vertical-alignment: center; }
+                    TouchArea {
+                        enabled: root.input-name != "";
+                        mouse-cursor: pointer;
+                        clicked => {
+                            if (root.mode == "create") {
+                                root.create-confirmed(root.input-name);
+                            } else {
+                                root.rename-confirmed(root.playlist-id, root.input-name);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if root.mode == "delete" : VerticalLayout {
+            spacing: 12px;
+            Text {
+                text: "Delete playlist \"" + root.input-name + "\"? Video files on disk will not be deleted.";
+                font-size: 12px;
+                color: FluentTokens.text-secondary;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                alignment: end;
+                spacing: 8px;
+                Rectangle {
+                    width: 84px;
+                    height: 32px;
+                    border-radius: FluentTokens.radius-md;
+                    background: FluentTokens.surface-container;
+                    border-width: 1px;
+                    border-color: FluentTokens.border-card;
+                    Text { text: "Cancel"; font-size: 12px; color: FluentTokens.text-primary; horizontal-alignment: center; vertical-alignment: center; }
+                    TouchArea { mouse-cursor: pointer; clicked => { root.close(); } }
+                }
+                Rectangle {
+                    width: 120px;
+                    height: 32px;
+                    border-radius: FluentTokens.radius-md;
+                    background: #ef4444;
+                    Text { text: "Delete Playlist"; font-size: 12px; font-weight: 700; color: #ffffff; horizontal-alignment: center; vertical-alignment: center; }
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.delete-confirmed(root.playlist-id); }
+                    }
+                }
+            }
+        }
+
+        if root.mode == "add_to_playlist" : VerticalLayout {
+            spacing: 8px;
+            if root.playlists.length == 0 : Text {
+                text: "No playlists created yet.";
+                font-size: 12px;
+                color: FluentTokens.text-secondary;
+            }
+            for pl in root.playlists : Rectangle {
+                height: 40px;
+                border-radius: FluentTokens.radius-md;
+                background: pt.has-hover ? FluentTokens.bg-card-hover : FluentTokens.surface-container;
+                border-width: 1px;
+                border-color: FluentTokens.border-card;
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    alignment: space-between;
+                    Text { text: pl.name; font-size: 12px; font-weight: 600; color: FluentTokens.text-primary; vertical-alignment: center; }
+                    Text { text: pl.count-text; font-size: 11px; color: FluentTokens.text-secondary; vertical-alignment: center; }
+                }
+                pt := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.add-to-playlist-confirmed(pl.id, root.target-file-path); }
+                }
+            }
+        }
+    }
+}

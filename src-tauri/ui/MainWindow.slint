@@ -29,6 +29,9 @@ import { OpenUrlModal } from "modals/OpenUrlModal.slint";
 import { AudioSubtitleModal } from "modals/AudioSubtitleModal.slint";
 import { MediaInfoModal } from "modals/MediaInfoModal.slint";
 import { GlobalSearchOverlay } from "modals/GlobalSearchOverlay.slint";
+import { PlaylistModals } from "modals/PlaylistModals.slint";
+import { FrameCaptureModal } from "modals/FrameCaptureModal.slint";
+import { ShortcutsCheatsheetModal } from "modals/ShortcutsCheatsheetModal.slint";
 import { FullscreenOverlay } from "FullscreenOverlay.slint";
 
 export {
@@ -174,7 +177,22 @@ export component MainWindow inherits Window {
     in-out property <bool> show-media-info: false;
     in-out property <[InfoRowData]> media-info-rows;
     in-out property <bool> show-search: false;
+    in-out property <string> search-category-filter: "ALL";
     in-out property <[SearchResultData]> search-results;
+    in-out property <bool> media-info-copied: false;
+    in-out property <[string]> recent-streams;
+    in-out property <bool> show-playlist-modal: false;
+    in-out property <string> playlist-modal-mode: "create";
+    in-out property <string> playlist-modal-id: "";
+    in-out property <string> playlist-modal-name: "";
+    in-out property <string> playlist-modal-file-path: "";
+    in-out property <string> playlist-modal-file-name: "";
+    in-out property <bool> show-frame-capture: false;
+    in-out property <image> frame-capture-preview;
+    in-out property <bool> frame-capture-has-preview: false;
+    in-out property <string> frame-capture-saved-path: "";
+    in-out property <string> frame-capture-status: "";
+    in-out property <bool> show-shortcuts-cheatsheet: false;
 
     // Player properties
     in-out property <string> media-title: "No media loaded";
@@ -237,11 +255,20 @@ export component MainWindow inherits Window {
 
     // Modal callbacks
     callback play-network-stream(string, string);
+    callback play-network-stream-with-headers(string, string, string, string, string);
+    callback clear-recent-streams();
     callback open-audio-sub-modal();
     callback select-audio-track(string);
     callback select-subtitle-track(string);
     callback load-subtitle-file();
+    callback set-audio-delay-ms(int);
+    callback set-sub-delay-ms(int);
     callback open-media-info-modal();
+    callback toggle-media-info-live-refresh(bool);
+    callback copy-media-info();
+    callback rename-playlist(string, string);
+    callback add-to-playlist-file(string, string);
+    callback capture-frame(string);
     callback search-query-changed(string);
     callback select-search-result(SearchResultData);
     callback modal-visibility-changed();
@@ -316,11 +343,14 @@ export component MainWindow inherits Window {
                     root.modal-visibility-changed();
                     return accept;
                 }
-                if (root.show-search || root.show-open-url || root.show-audio-sub || root.show-media-info) {
+                if (root.show-search || root.show-open-url || root.show-audio-sub || root.show-media-info || root.show-playlist-modal || root.show-frame-capture || root.show-shortcuts-cheatsheet) {
                     root.show-search = false;
                     root.show-open-url = false;
                     root.show-audio-sub = false;
                     root.show-media-info = false;
+                    root.show-playlist-modal = false;
+                    root.show-frame-capture = false;
+                    root.show-shortcuts-cheatsheet = false;
                     root.modal-visibility-changed();
                     return accept;
                 }
@@ -329,7 +359,7 @@ export component MainWindow inherits Window {
                     return accept;
                 }
             }
-            if (!root.is-recording-shortcut && !root.show-search && !root.show-open-url && !root.show-audio-sub && !root.show-media-info) {
+            if (!root.is-recording-shortcut && !root.show-search && !root.show-open-url && !root.show-audio-sub && !root.show-media-info && !root.show-playlist-modal && !root.show-frame-capture && !root.show-shortcuts-cheatsheet) {
                 let key-part = event.text == " " ? "Space"
                     : event.text == Key.LeftArrow ? "ArrowLeft"
                     : event.text == Key.RightArrow ? "ArrowRight"
@@ -1012,7 +1042,13 @@ export component MainWindow inherits Window {
         width: root.width;
         height: root.height;
         error-text: root.open-url-error;
+        ytdlp-status: root.settings-ytdlp-status;
+        recent-streams: root.recent-streams;
         play-stream(url, fmt) => { root.play-network-stream(url, fmt); }
+        play-stream-with-headers(url, title, fmt, ua, ref) => {
+            root.play-network-stream-with-headers(url, title, fmt, ua, ref);
+        }
+        clear-recent-streams => { root.clear-recent-streams(); }
         close => {
             root.show-open-url = false;
             root.modal-visibility-changed();
@@ -1026,9 +1062,21 @@ export component MainWindow inherits Window {
         height: root.height;
         audio-tracks: root.audio-tracks;
         subtitle-tracks: root.subtitle-tracks;
+        sub-font-size: root.settings-sub-font-size;
+        sub-color: root.settings-sub-color;
         select-audio(id) => { root.select-audio-track(id); }
         select-subtitle(id) => { root.select-subtitle-track(id); }
         load-subtitle-file => { root.load-subtitle-file(); }
+        set-audio-delay(ms) => { root.set-audio-delay-ms(ms); }
+        set-sub-delay(ms) => { root.set-sub-delay-ms(ms); }
+        set-sub-font-size(sz) => {
+            root.settings-sub-font-size = sz;
+            root.settings-int-changed("subtitleFontSize", sz);
+        }
+        set-sub-color(hex) => {
+            root.settings-sub-color = hex;
+            root.settings-string-changed("subtitleColor", hex);
+        }
         close => {
             root.show-audio-sub = false;
             root.modal-visibility-changed();
@@ -1042,8 +1090,12 @@ export component MainWindow inherits Window {
         height: root.height;
         media-title: root.media-title;
         rows: root.media-info-rows;
+        copied-feedback: root.media-info-copied;
+        toggle-live-refresh(on) => { root.toggle-media-info-live-refresh(on); }
+        copy-info => { root.copy-media-info(); }
         close => {
             root.show-media-info = false;
+            root.toggle-media-info-live-refresh(false);
             root.modal-visibility-changed();
         }
     }
@@ -1053,6 +1105,7 @@ export component MainWindow inherits Window {
         y: 0;
         width: root.width;
         height: root.height;
+        category-filter <=> root.search-category-filter;
         results: root.search-results;
         query-changed(q) => { root.search-query-changed(q); }
         select-result(item) => {
@@ -1062,6 +1115,81 @@ export component MainWindow inherits Window {
         }
         close => {
             root.show-search = false;
+            root.modal-visibility-changed();
+        }
+    }
+
+    if root.show-playlist-modal : PlaylistModals {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        mode: root.playlist-modal-mode;
+        playlist-id: root.playlist-modal-id;
+        input-name: root.playlist-modal-name;
+        target-file-path: root.playlist-modal-file-path;
+        target-file-name: root.playlist-modal-file-name;
+        playlists: root.playlists-list;
+        create-confirmed(name) => {
+            root.create-playlist(name);
+            root.show-playlist-modal = false;
+            root.modal-visibility-changed();
+        }
+        rename-confirmed(id, name) => {
+            root.rename-playlist(id, name);
+            root.show-playlist-modal = false;
+            root.modal-visibility-changed();
+        }
+        delete-confirmed(id) => {
+            root.delete-playlist(id);
+            root.show-playlist-modal = false;
+            root.modal-visibility-changed();
+        }
+        add-to-playlist-confirmed(pid, path) => {
+            root.add-to-playlist-file(pid, path);
+            root.show-playlist-modal = false;
+            root.modal-visibility-changed();
+        }
+        close => {
+            root.show-playlist-modal = false;
+            root.modal-visibility-changed();
+        }
+    }
+
+    if root.show-frame-capture : FrameCaptureModal {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        media-title: root.media-title;
+        timestamp-text: root.elapsed-text;
+        preview-image: root.frame-capture-preview;
+        has-preview: root.frame-capture-has-preview;
+        saved-path: root.frame-capture-saved-path;
+        status-text: root.frame-capture-status;
+        capture-frame(fmt) => { root.capture-frame(fmt); }
+        reveal-saved(p) => { root.reveal-in-explorer(p); }
+        close => {
+            root.show-frame-capture = false;
+            root.modal-visibility-changed();
+        }
+    }
+
+    if root.show-shortcuts-cheatsheet : ShortcutsCheatsheetModal {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        shortcuts: root.settings-shortcuts;
+        customize-in-settings => {
+            root.show-shortcuts-cheatsheet = false;
+            root.modal-visibility-changed();
+            root.settings-active-tab = 3;
+            root.active-nav = NavDestination.settings;
+            root.navigate(NavDestination.settings);
+        }
+        close => {
+            root.show-shortcuts-cheatsheet = false;
             root.modal-visibility-changed();
         }
     }

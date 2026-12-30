@@ -1,191 +1,294 @@
 import { FluentTokens, TrackItemData } from "../tokens.slint";
-import { AppIcon } from "../components/Icons.slint";
+import { ModalFrame } from "../components/ModalFrame.slint";
 
 export component AudioSubtitleModal inherits Rectangle {
     in property <[TrackItemData]> audio-tracks;
     in property <[TrackItemData]> subtitle-tracks;
+    in-out property <int> active-tab: 0;
+    in-out property <int> audio-delay-ms: 0;
+    in-out property <int> sub-delay-ms: 0;
+    in-out property <int> sub-font-size: 42;
+    in-out property <string> sub-color: "#FFFFFF";
 
     callback select-audio(string);
     callback select-subtitle(string);
     callback load-subtitle-file();
+    callback set-audio-delay(int);
+    callback set-sub-delay(int);
+    callback set-sub-font-size(int);
+    callback set-sub-color(string);
     callback close();
 
-    background: #00000088;
+    ModalFrame {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        title: "Audio & Subtitles";
+        subtitle: "Switch tracks, adjust sync delay, and customize subtitle style";
+        max-w: 560px;
+        max-h: 560px;
+        close => { root.close(); }
 
-    TouchArea {
-        clicked => { root.close(); }
-    }
+        // 3 Tabs: Audio / Subtitles / Style
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            for t in [
+                { id: 0, label: "Audio" },
+                { id: 1, label: "Subtitles" },
+                { id: 2, label: "Style" },
+            ] : Rectangle {
+                height: 30px;
+                border-radius: FluentTokens.radius-md;
+                background: root.active-tab == t.id ? FluentTokens.accent : FluentTokens.surface-container;
+                border-width: 1px;
+                border-color: root.active-tab == t.id ? FluentTokens.accent : FluentTokens.border-card;
+                HorizontalLayout {
+                    padding-left: 14px;
+                    padding-right: 14px;
+                    Text {
+                        text: t.label;
+                        font-size: 12px;
+                        font-weight: 600;
+                        color: root.active-tab == t.id ? FluentTokens.text-on-accent : FluentTokens.text-primary;
+                        vertical-alignment: center;
+                    }
+                }
+                TouchArea { mouse-cursor: pointer; clicked => { root.active-tab = t.id; } }
+            }
+        }
 
-    Rectangle {
-        width: Math.min(540px, parent.width - 32px);
-        height: Math.min(460px, parent.height - 48px);
-        border-radius: FluentTokens.radius-xl;
-        background: FluentTokens.bg-card;
-        border-width: 1px;
-        border-color: FluentTokens.border-card;
-
-        TouchArea {}
-
-        VerticalLayout {
-            padding: 20px;
-            spacing: 14px;
+        // TAB 0: Audio
+        if root.active-tab == 0 : VerticalLayout {
+            spacing: 10px;
 
             HorizontalLayout {
+                spacing: 8px;
                 alignment: space-between;
-                Text {
-                    text: "Audio & Subtitles";
-                    font-size: 16px;
-                    font-weight: 600;
-                    color: FluentTokens.text-primary;
-                    vertical-alignment: center;
-                }
-                Rectangle {
-                    width: 28px;
-                    height: 28px;
-                    border-radius: 6px;
-                    background: cl-t.has-hover ? FluentTokens.bg-subtle-hover : transparent;
-                    AppIcon {
-                        name: "close";
-                        size: 14px;
-                        icon-color: FluentTokens.text-secondary;
-                        x: (parent.width - self.width) / 2;
-                        y: (parent.height - self.height) / 2;
+                Text { text: "Audio Delay: " + root.audio-delay-ms + " ms"; font-size: 12px; font-weight: 600; color: FluentTokens.text-primary; vertical-alignment: center; }
+                HorizontalLayout {
+                    spacing: 6px;
+                    for d in [
+                        { label: "-0.1s", delta: -100 },
+                        { label: "+0.1s", delta: 100 },
+                    ] : Rectangle {
+                        height: 26px;
+                        border-radius: 6px;
+                        background: FluentTokens.surface-container;
+                        border-width: 1px;
+                        border-color: FluentTokens.border-card;
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 10px;
+                            Text { text: d.label; font-size: 11px; font-weight: 600; color: FluentTokens.text-primary; vertical-alignment: center; }
+                        }
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.audio-delay-ms += d.delta;
+                                root.set-audio-delay(root.audio-delay-ms);
+                            }
+                        }
                     }
-                    cl-t := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => { root.close(); }
+                    Rectangle {
+                        height: 26px;
+                        border-radius: 6px;
+                        background: FluentTokens.surface-container;
+                        border-width: 1px;
+                        border-color: FluentTokens.border-card;
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 10px;
+                            Text { text: "Reset"; font-size: 11px; font-weight: 600; color: FluentTokens.accent; vertical-alignment: center; }
+                        }
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.audio-delay-ms = 0;
+                                root.set-audio-delay(0);
+                            }
+                        }
                     }
                 }
             }
 
-            Flickable {
-                vertical-stretch: 1;
-                content-width: self.width;
+            for tr in audio-tracks : Rectangle {
+                height: 38px;
+                border-radius: FluentTokens.radius-md;
+                background: tr.selected ? FluentTokens.accent-container : (at.has-hover ? FluentTokens.bg-subtle-hover : FluentTokens.surface-container);
+                border-width: 1px;
+                border-color: tr.selected ? FluentTokens.accent : FluentTokens.border-card;
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    alignment: space-between;
+                    Text { text: tr.label; font-size: 12px; font-weight: tr.selected ? 700 : 400; color: FluentTokens.text-primary; vertical-alignment: center; overflow: elide; }
+                    Text { text: tr.detail; font-size: 11px; color: FluentTokens.text-secondary; vertical-alignment: center; }
+                }
+                at := TouchArea { mouse-cursor: pointer; clicked => { root.select-audio(tr.id); } }
+            }
+        }
 
-                VerticalLayout {
-                    spacing: 14px;
-                    alignment: start;
+        // TAB 1: Subtitles
+        if root.active-tab == 1 : VerticalLayout {
+            spacing: 10px;
 
-                    Text {
-                        text: "AUDIO TRACKS";
-                        font-size: 11px;
-                        font-weight: 700;
-                        color: FluentTokens.accent;
-                    }
-
-                    for tr in audio-tracks : Rectangle {
-                        height: 38px;
-                        border-radius: FluentTokens.radius-md;
-                        background: tr.selected ? FluentTokens.bg-subtle-active : (at.has-hover ? FluentTokens.bg-subtle-hover : FluentTokens.bg-window);
-                        border-width: 1px;
-                        border-color: tr.selected ? FluentTokens.accent : FluentTokens.border-card;
-
-                        HorizontalLayout {
-                            padding-left: 12px;
-                            padding-right: 12px;
-                            alignment: space-between;
-                            Text {
-                                text: tr.label;
-                                font-size: 12px;
-                                font-weight: tr.selected ? 600 : 400;
-                                color: FluentTokens.text-primary;
-                                vertical-alignment: center;
-                                overflow: elide;
-                            }
-                            Text {
-                                text: tr.detail;
-                                font-size: 11px;
-                                color: FluentTokens.text-secondary;
-                                vertical-alignment: center;
-                            }
-                        }
-
-                        at := TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { root.select-audio(tr.id); }
-                        }
-                    }
-
-                    HorizontalLayout {
-                        alignment: space-between;
-                        Text {
-                            text: "SUBTITLE TRACKS";
-                            font-size: 11px;
-                            font-weight: 700;
-                            color: FluentTokens.accent;
-                            vertical-alignment: center;
-                        }
-
-                        Rectangle {
-                            width: 130px;
-                            height: 26px;
-                            border-radius: FluentTokens.radius-sm;
-                            background: lf-t.has-hover ? FluentTokens.bg-card-hover : FluentTokens.bg-window;
-                            border-width: 1px;
-                            border-color: FluentTokens.border-card;
-                            Text {
-                                text: "+ Load Subtitle";
-                                font-size: 11px;
-                                color: FluentTokens.text-primary;
-                                horizontal-alignment: center;
-                                vertical-alignment: center;
-                            }
-                            lf-t := TouchArea {
-                                mouse-cursor: pointer;
-                                clicked => { root.load-subtitle-file(); }
-                            }
-                        }
-                    }
-
-                    Rectangle {
-                        height: 36px;
-                        border-radius: FluentTokens.radius-md;
-                        background: off-t.has-hover ? FluentTokens.bg-subtle-hover : FluentTokens.bg-window;
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: space-between;
+                Text { text: "Subtitle Delay: " + root.sub-delay-ms + " ms"; font-size: 12px; font-weight: 600; color: FluentTokens.text-primary; vertical-alignment: center; }
+                HorizontalLayout {
+                    spacing: 6px;
+                    for d in [
+                        { label: "-0.1s", delta: -100 },
+                        { label: "+0.1s", delta: 100 },
+                    ] : Rectangle {
+                        height: 26px;
+                        border-radius: 6px;
+                        background: FluentTokens.surface-container;
                         border-width: 1px;
                         border-color: FluentTokens.border-card;
-                        Text {
-                            x: 12px;
-                            text: "Off (Disable Subtitles)";
-                            font-size: 12px;
-                            color: FluentTokens.text-secondary;
-                            vertical-alignment: center;
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 10px;
+                            Text { text: d.label; font-size: 11px; font-weight: 600; color: FluentTokens.text-primary; vertical-alignment: center; }
                         }
-                        off-t := TouchArea {
+                        TouchArea {
                             mouse-cursor: pointer;
-                            clicked => { root.select-subtitle("no"); }
+                            clicked => {
+                                root.sub-delay-ms += d.delta;
+                                root.set-sub-delay(root.sub-delay-ms);
+                            }
                         }
                     }
-
-                    for tr in subtitle-tracks : Rectangle {
-                        height: 38px;
-                        border-radius: FluentTokens.radius-md;
-                        background: tr.selected ? FluentTokens.bg-subtle-active : (st.has-hover ? FluentTokens.bg-subtle-hover : FluentTokens.bg-window);
+                    Rectangle {
+                        height: 26px;
+                        border-radius: 6px;
+                        background: FluentTokens.surface-container;
                         border-width: 1px;
-                        border-color: tr.selected ? FluentTokens.accent : FluentTokens.border-card;
-
+                        border-color: FluentTokens.border-card;
                         HorizontalLayout {
-                            padding-left: 12px;
-                            padding-right: 12px;
-                            alignment: space-between;
-                            Text {
-                                text: tr.label;
-                                font-size: 12px;
-                                font-weight: tr.selected ? 600 : 400;
-                                color: FluentTokens.text-primary;
-                                vertical-alignment: center;
-                                overflow: elide;
-                            }
-                            Text {
-                                text: tr.detail;
-                                font-size: 11px;
-                                color: FluentTokens.text-secondary;
-                                vertical-alignment: center;
+                            padding-left: 10px;
+                            padding-right: 10px;
+                            Text { text: "Reset"; font-size: 11px; font-weight: 600; color: FluentTokens.accent; vertical-alignment: center; }
+                        }
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.sub-delay-ms = 0;
+                                root.set-sub-delay(0);
                             }
                         }
+                    }
+                }
+            }
 
-                        st := TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { root.select-subtitle(tr.id); }
+            HorizontalLayout {
+                alignment: space-between;
+                Rectangle {
+                    height: 30px;
+                    border-radius: FluentTokens.radius-md;
+                    background: FluentTokens.accent-container;
+                    border-width: 1px;
+                    border-color: FluentTokens.accent-border;
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        Text { text: "+ Load External Subtitle (.srt/.ass/.vtt)"; font-size: 11px; font-weight: 600; color: FluentTokens.accent; vertical-alignment: center; }
+                    }
+                    TouchArea { mouse-cursor: pointer; clicked => { root.load-subtitle-file(); } }
+                }
+            }
+
+            Rectangle {
+                height: 36px;
+                border-radius: FluentTokens.radius-md;
+                background: off-t.has-hover ? FluentTokens.bg-subtle-hover : FluentTokens.surface-container;
+                border-width: 1px;
+                border-color: FluentTokens.border-card;
+                Text { x: 12px; text: "Off (Disable Subtitles)"; font-size: 12px; color: FluentTokens.text-secondary; vertical-alignment: center; }
+                off-t := TouchArea { mouse-cursor: pointer; clicked => { root.select-subtitle("no"); } }
+            }
+
+            for tr in subtitle-tracks : Rectangle {
+                height: 38px;
+                border-radius: FluentTokens.radius-md;
+                background: tr.selected ? FluentTokens.accent-container : (st.has-hover ? FluentTokens.bg-subtle-hover : FluentTokens.surface-container);
+                border-width: 1px;
+                border-color: tr.selected ? FluentTokens.accent : FluentTokens.border-card;
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    alignment: space-between;
+                    Text { text: tr.label; font-size: 12px; font-weight: tr.selected ? 700 : 400; color: FluentTokens.text-primary; vertical-alignment: center; overflow: elide; }
+                    Text { text: tr.detail; font-size: 11px; color: FluentTokens.text-secondary; vertical-alignment: center; }
+                }
+                st := TouchArea { mouse-cursor: pointer; clicked => { root.select-subtitle(tr.id); } }
+            }
+        }
+
+        // TAB 2: Style
+        if root.active-tab == 2 : VerticalLayout {
+            spacing: 12px;
+
+            Text { text: "Font Size"; font-size: 13px; font-weight: 600; color: FluentTokens.text-primary; }
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                for sz in [
+                    { label: "Small (32)", v: 32 },
+                    { label: "Default (42)", v: 42 },
+                    { label: "Large (52)", v: 52 },
+                    { label: "Cinematic (60)", v: 60 },
+                ] : Rectangle {
+                    height: 30px;
+                    border-radius: FluentTokens.radius-md;
+                    background: root.sub-font-size == sz.v ? FluentTokens.accent : FluentTokens.surface-container;
+                    border-width: 1px;
+                    border-color: root.sub-font-size == sz.v ? FluentTokens.accent : FluentTokens.border-card;
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        Text { text: sz.label; font-size: 11px; font-weight: 600; color: root.sub-font-size == sz.v ? FluentTokens.text-on-accent : FluentTokens.text-primary; vertical-alignment: center; }
+                    }
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.sub-font-size = sz.v;
+                            root.set-sub-font-size(sz.v);
+                        }
+                    }
+                }
+            }
+
+            Text { text: "Text Color"; font-size: 13px; font-weight: 600; color: FluentTokens.text-primary; }
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                for sw in [
+                    { hex: "#FFFFFF", label: "White" },
+                    { hex: "#FFF275", label: "Yellow" },
+                    { hex: "#70EEFF", label: "Cyan" },
+                    { hex: "#98FB98", label: "Mint" },
+                    { hex: "#FF99C8", label: "Coral" },
+                    { hex: "#FFD166", label: "Gold" },
+                ] : Rectangle {
+                    height: 30px;
+                    border-radius: FluentTokens.radius-md;
+                    background: root.sub-color == sw.hex ? FluentTokens.accent : FluentTokens.surface-container;
+                    border-width: 1px;
+                    border-color: root.sub-color == sw.hex ? FluentTokens.accent : FluentTokens.border-card;
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        Text { text: sw.label; font-size: 11px; font-weight: 600; color: root.sub-color == sw.hex ? FluentTokens.text-on-accent : FluentTokens.text-primary; vertical-alignment: center; }
+                    }
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.sub-color = sw.hex;
+                            root.set-sub-color(sw.hex);
                         }
                     }
                 }

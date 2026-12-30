@@ -2,22 +2,52 @@ import { FluentTokens, SearchResultData } from "../tokens.slint";
 
 export component GlobalSearchOverlay inherits Rectangle {
     in-out property <string> query: "";
+    in-out property <string> category-filter: "ALL";
+    in-out property <int> active-index: 0;
     in property <[SearchResultData]> results;
 
     callback query-changed(string);
     callback select-result(SearchResultData);
     callback close();
 
-    background: #00000088;
+    background: #000000a6;
 
     TouchArea {
         clicked => { root.close(); }
     }
 
+    FocusScope {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        key-pressed(ev) => {
+            if (ev.text == Key.Escape) {
+                root.close();
+                return accept;
+            }
+            if (ev.text == Key.DownArrow && root.results.length > 0) {
+                root.active-index = Math.min(root.results.length - 1, root.active-index + 1);
+                return accept;
+            }
+            if (ev.text == Key.UpArrow && root.results.length > 0) {
+                root.active-index = Math.max(0, root.active-index - 1);
+                return accept;
+            }
+            if (ev.text == Key.Return && root.results.length > 0) {
+                let idx = Math.clamp(root.active-index, 0, root.results.length - 1);
+                root.select-result(root.results[idx]);
+                return accept;
+            }
+            return reject;
+        }
+    }
+
     Rectangle {
-        y: 64px;
-        width: Math.min(600px, parent.width - 32px);
-        height: Math.min(440px, parent.height - 96px);
+        y: 48px;
+        x: (parent.width - self.width) / 2;
+        width: Math.min(640px, parent.width - 20px);
+        height: Math.min(540px, parent.height - 72px);
         border-radius: FluentTokens.radius-xl;
         background: FluentTokens.bg-card;
         border-width: 1px;
@@ -27,7 +57,7 @@ export component GlobalSearchOverlay inherits Rectangle {
 
         VerticalLayout {
             padding: 16px;
-            spacing: 12px;
+            spacing: 10px;
 
             HorizontalLayout {
                 spacing: 8px;
@@ -47,17 +77,21 @@ export component GlobalSearchOverlay inherits Rectangle {
                         font-size: 13px;
                         color: FluentTokens.text-primary;
                         vertical-alignment: center;
-                        edited => { root.query-changed(root.query); }
+                        edited => {
+                            root.active-index = 0;
+                            root.query-changed(root.query);
+                        }
                         accepted => {
                             if (root.results.length > 0) {
-                                root.select-result(root.results[0]);
+                                let idx = Math.clamp(root.active-index, 0, root.results.length - 1);
+                                root.select-result(root.results[idx]);
                             }
                         }
                     }
 
                     if root.query == "" : Text {
                         x: 12px;
-                        text: "Search videos, folders, playlists...";
+                        text: "Search videos, folders, playlists, recent...";
                         font-size: 12px;
                         color: FluentTokens.text-tertiary;
                         vertical-alignment: center;
@@ -65,22 +99,51 @@ export component GlobalSearchOverlay inherits Rectangle {
                 }
 
                 Rectangle {
-                    width: 38px;
+                    width: 42px;
                     height: 38px;
                     border-radius: FluentTokens.radius-md;
                     background: cl-t.has-hover ? FluentTokens.bg-subtle-hover : FluentTokens.bg-window;
                     border-width: 1px;
                     border-color: FluentTokens.border-card;
-                    Text {
-                        text: "Esc";
-                        font-size: 11px;
-                        color: FluentTokens.text-secondary;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
+                    Text { text: "Esc"; font-size: 11px; color: FluentTokens.text-secondary; horizontal-alignment: center; vertical-alignment: center; }
+                    cl-t := TouchArea { mouse-cursor: pointer; clicked => { root.close(); } }
+                }
+            }
+
+            // Category Filter Chips
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+                for chip in [
+                    { id: "ALL", label: "All" },
+                    { id: "VIDEO", label: "Videos" },
+                    { id: "FOLDER", label: "Folders" },
+                    { id: "PLAYLIST", label: "Playlists" },
+                    { id: "RECENT", label: "Recent" },
+                ] : Rectangle {
+                    height: 26px;
+                    border-radius: 13px;
+                    background: root.category-filter == chip.id
+                        ? FluentTokens.accent
+                        : (ct.has-hover ? FluentTokens.bg-card-hover : FluentTokens.surface-container);
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        Text {
+                            text: chip.label;
+                            font-size: 11px;
+                            font-weight: 600;
+                            color: root.category-filter == chip.id ? FluentTokens.text-on-accent : FluentTokens.text-primary;
+                            vertical-alignment: center;
+                        }
                     }
-                    cl-t := TouchArea {
+                    ct := TouchArea {
                         mouse-cursor: pointer;
-                        clicked => { root.close(); }
+                        clicked => {
+                            root.category-filter = chip.id;
+                            root.active-index = 0;
+                            root.query-changed(root.query);
+                        }
                     }
                 }
             }
@@ -93,12 +156,14 @@ export component GlobalSearchOverlay inherits Rectangle {
                     spacing: 6px;
                     alignment: start;
 
-                    for item in results : Rectangle {
-                        height: 48px;
+                    for item[idx] in results : Rectangle {
+                        height: 50px;
                         border-radius: FluentTokens.radius-md;
-                        background: rt.has-hover ? FluentTokens.bg-card-hover : FluentTokens.bg-window;
+                        background: idx == root.active-index
+                            ? FluentTokens.accent-container
+                            : (rt.has-hover ? FluentTokens.bg-card-hover : FluentTokens.surface-container);
                         border-width: 1px;
-                        border-color: FluentTokens.border-subtle;
+                        border-color: idx == root.active-index ? FluentTokens.accent : FluentTokens.border-subtle;
 
                         HorizontalLayout {
                             padding-left: 12px;
@@ -106,8 +171,8 @@ export component GlobalSearchOverlay inherits Rectangle {
                             spacing: 10px;
 
                             Rectangle {
-                                width: 64px;
-                                height: 20px;
+                                width: 66px;
+                                height: 22px;
                                 y: (parent.height - self.height) / 2;
                                 border-radius: 4px;
                                 background: FluentTokens.bg-subtle-active;
@@ -125,19 +190,16 @@ export component GlobalSearchOverlay inherits Rectangle {
                                 horizontal-stretch: 1;
                                 alignment: center;
                                 spacing: 2px;
-                                Text {
-                                    text: item.title;
-                                    font-size: 13px;
-                                    font-weight: 600;
-                                    color: FluentTokens.text-primary;
-                                    overflow: elide;
-                                }
-                                Text {
-                                    text: item.subtitle;
-                                    font-size: 11px;
-                                    color: FluentTokens.text-secondary;
-                                    overflow: elide;
-                                }
+                                Text { text: item.title; font-size: 13px; font-weight: 600; color: FluentTokens.text-primary; overflow: elide; }
+                                Text { text: item.subtitle; font-size: 11px; color: FluentTokens.text-secondary; overflow: elide; }
+                            }
+
+                            if idx == root.active-index : Text {
+                                text: "Enter";
+                                font-size: 10px;
+                                font-weight: 700;
+                                color: FluentTokens.accent;
+                                vertical-alignment: center;
                             }
                         }
 
