@@ -75,6 +75,7 @@ export component MainWindow inherits Window {
     // Settings properties
     in-out property <string> settings-theme-mode: "dark";
     in-out property <bool> settings-amoled-mode: false;
+    in-out property <string> settings-accent-preset: "default";
     in-out property <[FolderItemData]> settings-root-folders;
     in-out property <string> settings-cache-status: "";
     in-out property <string> settings-default-player-status: "Checking...";
@@ -144,6 +145,7 @@ export component MainWindow inherits Window {
 
     // Settings callbacks
     callback settings-theme-changed(string, bool);
+    callback settings-accent-changed(string);
     callback settings-remove-folder(string);
     callback settings-prune-cache();
     callback settings-clear-thumbnails();
@@ -392,10 +394,12 @@ export component MainWindow inherits Window {
                     height: parent.height;
                     theme-mode <=> root.settings-theme-mode;
                     amoled-mode <=> root.settings-amoled-mode;
+                    accent-preset <=> root.settings-accent-preset;
                     root-folders: root.settings-root-folders;
                     cache-status: root.settings-cache-status;
                     default-player-status: root.settings-default-player-status;
                     theme-changed(m, a) => { root.settings-theme-changed(m, a); }
+                    accent-changed(p) => { root.settings-accent-changed(p); }
                     select-folder => { root.select-folder-clicked(); }
                     remove-folder(p) => { root.settings-remove-folder(p); }
                     prune-cache => { root.settings-prune-cache(); }

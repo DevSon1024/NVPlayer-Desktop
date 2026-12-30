@@ -35,12 +35,14 @@ export component SettingsView inherits VerticalLayout {
     in-out property <int> active-tab: 0;
     in-out property <string> theme-mode: "dark";
     in-out property <bool> amoled-mode: false;
+    in-out property <string> accent-preset: "default";
     in property <[FolderItemData]> root-folders;
     in property <string> cache-status: "";
     in property <string> default-player-status: "Checking...";
     in property <string> app-version: "0.1.2";
 
     callback theme-changed(string, bool);
+    callback accent-changed(string);
     callback select-folder();
     callback remove-folder(string);
     callback prune-cache();
@@ -165,6 +167,60 @@ export component SettingsView inherits VerticalLayout {
                                 clicked => {
                                     root.amoled-mode = !root.amoled-mode;
                                     root.theme-changed(root.theme-mode, root.amoled-mode);
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            height: 1px;
+                            background: FluentTokens.border-subtle;
+                        }
+
+                        Text {
+                            text: "Accent Color Preset";
+                            font-size: 13px;
+                            font-weight: 600;
+                            color: FluentTokens.text-primary;
+                        }
+
+                        HorizontalLayout {
+                            spacing: 6px;
+                            alignment: start;
+
+                            for pal in [
+                                { id: "default", label: "Fluent" },
+                                { id: "seal", label: "Seal" },
+                                { id: "amoled", label: "AMOLED" },
+                                { id: "nord", label: "Nord" },
+                                { id: "catppuccin", label: "Mocha" },
+                                { id: "sunset", label: "Sunset" },
+                            ] : CategoryPill {
+                                label: pal.label;
+                                active: root.accent-preset == pal.id;
+                                clicked => {
+                                    root.accent-preset = pal.id;
+                                    root.accent-changed(pal.id);
+                                }
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 6px;
+                            alignment: start;
+
+                            for pal in [
+                                { id: "ocean", label: "Ocean" },
+                                { id: "cinematic", label: "Cinematic" },
+                                { id: "blue", label: "Blue" },
+                                { id: "emerald", label: "Emerald" },
+                                { id: "rose", label: "Rose" },
+                                { id: "midnight", label: "Midnight" },
+                            ] : CategoryPill {
+                                label: pal.label;
+                                active: root.accent-preset == pal.id;
+                                clicked => {
+                                    root.accent-preset = pal.id;
+                                    root.accent-changed(pal.id);
                                 }
                             }
                         }

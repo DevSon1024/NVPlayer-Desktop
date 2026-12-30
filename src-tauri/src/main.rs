@@ -16,7 +16,7 @@ use nosved_player_desktop_lib::metadata::{
     compute_media_thumbnail_key, resolve_thumbnail_path, ThumbnailStrategy,
 };
 use nosved_player_desktop_lib::player::state::MediaPlaybackState;
-use nosved_player_desktop_lib::windows::{TitleBarThemeMode, WindowSurfaceBounds};
+use nosved_player_desktop_lib::windows::WindowSurfaceBounds;
 use slint::{
     ComponentHandle, Model, ModelRc, PhysicalPosition, Rgba8Pixel, SharedPixelBuffer, Timer,
     TimerMode, VecModel,
@@ -590,36 +590,21 @@ fn trigger_library_scan(
 
 fn apply_saved_theme(ui: &MainWindow, state: &AppState) {
     let settings = state.database().get_all_settings().unwrap_or_default();
-    let mode_str = settings.get("theme").map(|v| v.as_str()).unwrap_or("dark");
-    let is_amoled = settings
-        .get("amoledMode")
-        .map(|v| v == "true")
-        .unwrap_or(false);
+    let resolved = nosved_player_desktop_lib::ui_bridge::theme::resolve_theme_state(&settings);
+    nosved_player_desktop_lib::ui_bridge::theme::sync_dwm_title_bar(state, &resolved);
 
-    let theme_mode = TitleBarThemeMode::parse(mode_str).unwrap_or(TitleBarThemeMode::Dark);
-    let _ = state.windows().set_title_bar_theme(theme_mode, is_amoled);
-    ui.set_settings_theme_mode(mode_str.into());
-    ui.set_settings_amoled_mode(is_amoled);
-
-    let resolved_dark = match theme_mode {
-        TitleBarThemeMode::Light => false,
-        TitleBarThemeMode::Dark => true,
-        TitleBarThemeMode::System => {
-            #[cfg(windows)]
-            {
-                nosved_player_desktop_lib::windows::title_bar::query_system_is_dark_mode()
-            }
-            #[cfg(not(windows))]
-            {
-                true
-            }
-        }
-    };
+    ui.set_settings_theme_mode(resolved.mode_str.clone().into());
+    ui.set_settings_amoled_mode(resolved.is_amoled);
+    ui.set_settings_accent_preset(resolved.accent_preset.clone().into());
 
     let tokens = ui.global::<FluentTokens>();
-    if !resolved_dark {
+    tokens.set_theme_mode(resolved.mode_str.into());
+    tokens.set_accent_preset(resolved.accent_preset.into());
+    tokens.set_high_contrast(resolved.high_contrast);
+    tokens.set_compact_ui(resolved.compact_ui);
+    if !resolved.is_effective_dark {
         tokens.set_theme(ThemeKind::Light);
-    } else if is_amoled {
+    } else if resolved.is_amoled {
         tokens.set_theme(ThemeKind::Amoled);
     } else {
         tokens.set_theme(ThemeKind::Dark);
@@ -1689,6 +1674,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .set_setting("amoledMode", if amoled { "true" } else { "false" });
         if let Some(app) = ui_w_th.upgrade() {
             apply_saved_theme(&app, &st_th);
+        }
+    });
+
+    let ui_w_acc = ui.as_weak();
+    let st_acc = Arc::clone(&state);
+    ui.on_settings_accent_changed(move |preset| {
+        let normalized = nosved_player_desktop_lib::ui_bridge::theme::normalize_accent_preset(
+            Some(preset.as_str()),
+        );
+        let _ = st_acc.database().set_setting("accentPalette", &normalized);
+        if let Some(app) = ui_w_acc.upgrade() {
+            apply_saved_theme(&app, &st_acc);
         }
     });
 

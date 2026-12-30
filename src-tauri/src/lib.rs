@@ -5,6 +5,7 @@ pub mod library;
 pub mod metadata;
 pub mod player;
 pub mod services;
+pub mod ui_bridge;
 pub mod windows;
 
 #[cfg(test)]

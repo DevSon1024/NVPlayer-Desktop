@@ -73,30 +73,185 @@ export struct SearchResultData {
 }
 
 export global FluentTokens {
+    // Reactive Theme & Palette Controls
     in-out property <ThemeKind> theme: ThemeKind.dark;
-    in-out property <color> accent: #60cdff;
+    in-out property <string> theme-mode: "system";
+    in-out property <string> accent-preset: "default";
+    in-out property <bool> high-contrast: false;
+    in-out property <bool> compact-ui: false;
 
-    // Surface colors
-    out property <color> bg-sidebar: theme == ThemeKind.light ? #f3f3f3 : theme == ThemeKind.amoled ? #000000 : #202020;
-    out property <color> bg-window: theme == ThemeKind.light ? #f9f9f9 : theme == ThemeKind.amoled ? #000000 : #272727;
-    out property <color> bg-card: theme == ThemeKind.light ? #ffffff : theme == ThemeKind.amoled ? #0c0c0c : #2c2c2c;
-    out property <color> bg-card-hover: theme == ThemeKind.light ? #f5f5f5 : theme == ThemeKind.amoled ? #161616 : #353535;
-    out property <color> bg-subtle-hover: theme == ThemeKind.light ? #0000000f : #ffffff0f;
-    out property <color> bg-subtle-active: theme == ThemeKind.light ? #00000014 : #ffffff17;
+    out property <bool> is-light: theme == ThemeKind.light;
+    out property <bool> is-amoled: theme == ThemeKind.amoled;
 
-    // Text colors
-    out property <color> text-primary: theme == ThemeKind.light ? #1a1a1a : #ffffff;
-    out property <color> text-secondary: theme == ThemeKind.light ? #5c6370 : #b4bcc8;
-    out property <color> text-tertiary: theme == ThemeKind.light ? #6e7781 : #9ca3af;
-    out property <color> text-on-accent: theme == ThemeKind.light ? #ffffff : #000000;
+    // Resolved Accent Palette (12 Presets across Dark/AMOLED & Light)
+    out property <color> accent:
+        accent-preset == "seal" ? (is-light ? #059669 : #34d399)
+        : accent-preset == "amoled" ? #60a5fa
+        : accent-preset == "nord" ? (is-light ? #0284c7 : #88c0d0)
+        : accent-preset == "catppuccin" ? (is-light ? #8839ef : #cba6f7)
+        : accent-preset == "sunset" ? (is-light ? #ea580c : #fb923c)
+        : accent-preset == "ocean" ? (is-light ? #0284c7 : #38bdf8)
+        : accent-preset == "cinematic" ? (is-light ? #00bcd4 : #80eeff)
+        : accent-preset == "blue" ? (is-light ? #1a73e8 : #aec6ff)
+        : accent-preset == "emerald" ? (is-light ? #00897b : #80cbc4)
+        : accent-preset == "rose" ? (is-light ? #d81b60 : #f48fb1)
+        : accent-preset == "midnight" ? (is-light ? #37474f : #b0bec5)
+        : (is-light ? #0067c0 : #60cdff);
 
-    // Borders & dividers
-    out property <color> border-subtle: theme == ThemeKind.light ? #00000012 : #ffffff12;
-    out property <color> border-card: theme == ThemeKind.light ? #00000016 : #ffffff17;
+    out property <color> accent-hover: accent.brighter(0.12);
+    out property <color> accent-active: accent.darker(0.08);
+    out property <color> accent-border: accent.with-alpha(0.30);
 
-    // Radii
+    out property <color> text-on-accent:
+        accent-preset == "seal" ? (is-light ? #ffffff : #022c22)
+        : accent-preset == "amoled" ? #082f49
+        : accent-preset == "nord" ? (is-light ? #ffffff : #2e3440)
+        : accent-preset == "catppuccin" ? (is-light ? #ffffff : #11111b)
+        : accent-preset == "sunset" ? (is-light ? #ffffff : #431407)
+        : accent-preset == "ocean" ? (is-light ? #ffffff : #082f49)
+        : accent-preset == "cinematic" ? (is-light ? #ffffff : #00363d)
+        : accent-preset == "blue" ? (is-light ? #ffffff : #002e6a)
+        : accent-preset == "emerald" ? (is-light ? #ffffff : #003731)
+        : accent-preset == "rose" ? (is-light ? #ffffff : #560027)
+        : accent-preset == "midnight" ? (is-light ? #ffffff : #1c313a)
+        : (is-light ? #ffffff : #000000);
+
+    out property <color> accent-container:
+        accent-preset == "seal" ? (is-light ? #d1fae5 : #065f46)
+        : accent-preset == "amoled" ? #1e3a8a
+        : accent-preset == "nord" ? (is-light ? #e0f2fe : #4c566a)
+        : accent-preset == "catppuccin" ? (is-light ? #f2e9e4 : #6c47aa)
+        : accent-preset == "sunset" ? (is-light ? #ffedd5 : #9a3412)
+        : accent-preset == "ocean" ? (is-light ? #e0f2fe : #0369a1)
+        : accent-preset == "cinematic" ? (is-light ? #b2ebf2 : #004f58)
+        : accent-preset == "blue" ? (is-light ? #d8e2ff : #1a4f9b)
+        : accent-preset == "emerald" ? (is-light ? #b2dfdb : #004d44)
+        : accent-preset == "rose" ? (is-light ? #fce4ec : #880e4f)
+        : accent-preset == "midnight" ? (is-light ? #cfd8dc : #37474f)
+        : (is-light ? #0067c01f : #60cdff29);
+
+    out property <color> on-accent-container:
+        accent-preset == "seal" ? (is-light ? #065f46 : #d1fae5)
+        : accent-preset == "amoled" ? #dbeafe
+        : accent-preset == "nord" ? (is-light ? #0369a1 : #eceff4)
+        : accent-preset == "catppuccin" ? (is-light ? #7287fd : #f5e0dc)
+        : accent-preset == "sunset" ? (is-light ? #9a3412 : #ffedd5)
+        : accent-preset == "ocean" ? (is-light ? #0369a1 : #e0f2fe)
+        : accent-preset == "cinematic" ? (is-light ? #006978 : #b2ebf2)
+        : accent-preset == "blue" ? (is-light ? #001a43 : #d8e2ff)
+        : accent-preset == "emerald" ? (is-light ? #004d40 : #b2dfdb)
+        : accent-preset == "rose" ? (is-light ? #880e4f : #fce4ec)
+        : accent-preset == "midnight" ? (is-light ? #263238 : #eceff1)
+        : (is-light ? #004e92 : #9fe2ff);
+
+    // Surface Hierarchy & Elevation
+    out property <color> bg-window:
+        is-light ? #f9f9f9
+        : is-amoled ? #000000
+        : accent-preset == "nord" ? #242933
+        : accent-preset == "catppuccin" ? #1e1e2e
+        : accent-preset == "ocean" ? #090d16
+        : #272727;
+
+    out property <color> bg-sidebar:
+        is-light ? #f3f3f3
+        : is-amoled ? #000000
+        : accent-preset == "nord" ? #1d212a
+        : accent-preset == "catppuccin" ? #181825
+        : accent-preset == "ocean" ? #070910
+        : #202020;
+
+    out property <color> bg-mica: bg-sidebar;
+    out property <color> bg-acrylic: is-light ? #f3f3f3d9 : (is-amoled ? #000000e0 : #202020d9);
+
+    out property <color> bg-card:
+        is-light ? #ffffff
+        : is-amoled ? #040404
+        : accent-preset == "nord" ? #2e3440
+        : accent-preset == "catppuccin" ? #181825
+        : accent-preset == "ocean" ? #0e1320
+        : #2c2c2c;
+
+    out property <color> bg-card-hover:
+        is-light ? #f5f5f5
+        : is-amoled ? #141416
+        : accent-preset == "nord" ? #3b4252
+        : accent-preset == "catppuccin" ? #313244
+        : accent-preset == "ocean" ? #1c2740
+        : #353535;
+
+    out property <color> bg-flyout: is-light ? #ffffff : (is-amoled ? #0a0a0a : bg-card);
+    out property <color> surface-dim: is-light ? #eaeaea : (is-amoled ? #000000 : #191919);
+    out property <color> surface-container-lowest: is-light ? #ffffff : (is-amoled ? #000000 : #161616);
+    out property <color> surface-container-low: is-light ? #f5f5f5 : (is-amoled ? #050505 : #232323);
+    out property <color> surface-container: is-light ? #efefef : (is-amoled ? #0a0a0a : #2a2a2a);
+    out property <color> surface-container-highest: is-light ? #e5e5e5 : (is-amoled ? #1a1a1a : #3d3d3d);
+
+    out property <color> bg-subtle-hover: is-light ? #0000000a : #ffffff0f;
+    out property <color> bg-subtle-active: is-light ? #00000014 : #ffffff17;
+    out property <color> scrim: #000000a6;
+    out property <color> scrim-light: #00000080;
+
+    // Text Colors
+    out property <color> text-primary:
+        high-contrast ? (is-light ? #000000 : #ffffff)
+        : (is-light ? #1b1b1b : #ffffff);
+    out property <color> text-secondary:
+        high-contrast ? (is-light ? #1e293b : #e2e8f0)
+        : (is-light ? #5c5c5c : #b4bcc8);
+    out property <color> text-tertiary: is-light ? #8a8a8a : #9ca3af;
+    out property <color> text-disabled: is-light ? #b0b0b0 : #6b7280;
+
+    // Semantic Status Colors
+    out property <color> destructive: #ef4444;
+    out property <color> destructive-container: #ef444426;
+    out property <color> success: #22c55e;
+    out property <color> success-container: #22c55e26;
+    out property <color> warning: #f59e0b;
+    out property <color> warning-container: #f59e0b26;
+
+    // Borders & Dividers
+    out property <color> border-subtle: is-light ? #0000000f : #ffffff12;
+    out property <color> border-card:
+        high-contrast ? (is-light ? #000000 : #ffffff)
+        : (is-light ? #00000014 : (is-amoled ? #16161a : #ffffff17));
+    out property <color> border-divider: is-light ? #00000012 : #ffffff14;
+    out property <color> outline:
+        high-contrast ? (is-light ? #000000 : #ffffff)
+        : (is-light ? #0000002e : (is-amoled ? #2a2a30 : #ffffff29));
+    out property <color> focus-border: accent;
+
+    // Typography Scale & Families
+    out property <string> font-family: "Segoe UI Variable Text";
+    out property <string> font-mono: "Cascadia Code";
+    out property <length> font-xs: compact-ui ? 9px : 10px;
+    out property <length> font-sm: compact-ui ? 10px : 11px;
+    out property <length> font-base: compact-ui ? 11px : 12px;
+    out property <length> font-md: compact-ui ? 12px : 13px;
+    out property <length> font-lg: compact-ui ? 14px : 15px;
+    out property <length> font-xl: compact-ui ? 16px : 18px;
+    out property <length> font-2xl: compact-ui ? 20px : 22px;
+
+    // Spacing & Radii
+    out property <length> space-xs: 4px;
+    out property <length> space-sm: 8px;
+    out property <length> space-md: 12px;
+    out property <length> space-lg: 16px;
+    out property <length> space-xl: 20px;
+    out property <length> space-2xl: 28px;
+
+    out property <length> radius-xs: 3px;
     out property <length> radius-sm: 4px;
     out property <length> radius-md: 6px;
     out property <length> radius-lg: 8px;
     out property <length> radius-xl: 12px;
+    out property <length> radius-2xl: 16px;
+    out property <length> radius-3xl: 24px;
+    out property <length> radius-pill: 9999px;
+
+    // Responsive Layout Breakpoints & Metrics
+    out property <length> breakpoint-compact: 640px;
+    out property <length> breakpoint-medium: 1024px;
+    out property <length> breakpoint-short: 560px;
+    out property <float> card-aspect: 1.7777778;
 }
