@@ -3,11 +3,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 pub mod cursor_tracker;
+pub mod dialogs;
 pub mod file_association;
 pub mod media_keys;
-pub mod overlay_window;
 pub mod title_bar;
-pub mod video_context_menu;
 pub mod video_surface;
 
 use crate::errors::{AppError, AppResult};

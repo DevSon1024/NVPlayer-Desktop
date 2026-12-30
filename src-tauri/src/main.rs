@@ -1,6 +1,1585 @@
-// Prevents additional console window on Windows in release, DO NOT REMOVE!!
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-fn main() {
-    nosved_player_desktop_lib::run();
+use std::cell::RefCell;
+use std::path::Path;
+use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use nosved_player_desktop_lib::app::state::AppState;
+use nosved_player_desktop_lib::windows::dialogs::{pick_files_with_hwnd, pick_folder_with_hwnd};
+use nosved_player_desktop_lib::db::MediaRecord;
+use nosved_player_desktop_lib::library::scanner::{list_explorer_directory, scan_library_roots};
+use nosved_player_desktop_lib::library::{LibrarySnapshot, LiveVideoEntry};
+use nosved_player_desktop_lib::metadata::{
+    compute_media_thumbnail_key, resolve_thumbnail_path, ThumbnailStrategy,
+};
+use nosved_player_desktop_lib::player::state::MediaPlaybackState;
+use nosved_player_desktop_lib::windows::{TitleBarThemeMode, WindowSurfaceBounds};
+use slint::{ComponentHandle, ModelRc, PhysicalPosition, Timer, TimerMode, VecModel};
+
+slint::include_modules!();
+
+const SPEED_STEPS: [f64; 8] = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
+
+#[cfg(windows)]
+fn extract_win32_hwnd(window: &slint::Window) -> Option<isize> {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    let handle = window.window_handle();
+    if let Ok(win_handle) = handle.window_handle() {
+        if let RawWindowHandle::Win32(h) = win_handle.as_raw() {
+            return Some(h.hwnd.get());
+        }
+    }
+    None
+}
+
+fn format_time(seconds: f64) -> String {
+    if !seconds.is_finite() || seconds < 0.0 {
+        return "00:00".to_string();
+    }
+    let total = seconds.floor() as u64;
+    let hrs = total / 3600;
+    let mins = (total % 3600) / 60;
+    let secs = total % 60;
+    if hrs > 0 {
+        format!("{hrs}:{mins:02}:{secs:02}")
+    } else {
+        format!("{mins:02}:{secs:02}")
+    }
+}
+
+fn format_bytes(bytes: u64) -> String {
+    const KB: f64 = 1024.0;
+    const MB: f64 = KB * 1024.0;
+    const GB: f64 = MB * 1024.0;
+    let b = bytes as f64;
+    if b >= GB {
+        format!("{:.1} GB", b / GB)
+    } else if b >= MB {
+        format!("{:.1} MB", b / MB)
+    } else if b >= KB {
+        format!("{:.0} KB", b / KB)
+    } else {
+        format!("{bytes} B")
+    }
+}
+
+fn video_entry_to_slint(v: &LiveVideoEntry) -> VideoItemData {
+    let dur_text = v.duration.filter(|&d| d > 0.0).map(format_time).unwrap_or_default();
+    let res_text = match (v.width, v.height) {
+        (Some(w), Some(h)) if w > 0 && h > 0 => format!("{h}p"),
+        _ => String::new(),
+    };
+    let codec_text = v.video_codec.clone().unwrap_or_default();
+    let mut parts = Vec::new();
+    let parent_name = Path::new(&v.parent_dir)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or(&v.parent_dir);
+    parts.push(parent_name.to_string());
+    parts.push(format_bytes(v.file_size));
+    if !res_text.is_empty() {
+        parts.push(res_text.clone());
+    }
+    if !codec_text.is_empty() {
+        parts.push(codec_text);
+    }
+
+    let progress = match (v.position, v.duration) {
+        (Some(pos), Some(dur)) if dur > 0.0 && pos > 0.5 => (pos / dur).clamp(0.0, 1.0) as f32,
+        _ => 0.0,
+    };
+
+    let badge = if v.is_watched {
+        "WATCHED"
+    } else if v.position.unwrap_or(0.0) > 1.0 {
+        "IN PROGRESS"
+    } else {
+        "NEW"
+    };
+
+    let (thumbnail, has_thumbnail) = match v.thumbnail_path.as_deref() {
+        Some(tp) if Path::new(tp).is_file() => match slint::Image::load_from_path(Path::new(tp)) {
+            Ok(img) => (img, true),
+            Err(_) => (slint::Image::default(), false),
+        },
+        _ => (slint::Image::default(), false),
+    };
+
+    VideoItemData {
+        path: v.path.clone().into(),
+        title: v.name.clone().into(),
+        subtitle: parts.join(" · ").into(),
+        duration_text: dur_text.into(),
+        resolution_text: res_text.into(),
+        size_text: format_bytes(v.file_size).into(),
+        badge_text: badge.into(),
+        progress,
+        resume_pos: v.position.unwrap_or(0.0) as f32,
+        thumbnail,
+        has_thumbnail,
+    }
+}
+
+fn media_record_to_slint(m: &MediaRecord) -> VideoItemData {
+    let dur_text = m.duration.filter(|&d| d > 0.0).map(format_time).unwrap_or_default();
+    let res_text = match (m.video_width, m.video_height) {
+        (Some(w), Some(h)) if w > 0 && h > 0 => format!("{h}p"),
+        _ => String::new(),
+    };
+    let mut parts = Vec::new();
+    if let Some(sz) = m.file_size {
+        if sz > 0 {
+            parts.push(format_bytes(sz as u64));
+        }
+    }
+    if !res_text.is_empty() {
+        parts.push(res_text.clone());
+    }
+    if let Some(ref c) = m.video_codec {
+        if !c.is_empty() {
+            parts.push(c.clone());
+        }
+    }
+
+    let progress = match (m.last_position, m.duration) {
+        (Some(pos), Some(dur)) if dur > 0.0 && pos > 0.5 => (pos / dur).clamp(0.0, 1.0) as f32,
+        _ => 0.0,
+    };
+
+    let mut thumbnail = slint::Image::default();
+    let mut has_thumbnail = false;
+    let key = compute_media_thumbnail_key(
+        &m.file_path,
+        m.file_size.map(|s| s.max(0) as u64),
+        m.last_modified,
+        &ThumbnailStrategy::default(),
+    );
+    if let Ok(Some(thumb_file)) = resolve_thumbnail_path(&key) {
+        if let Ok(img) = slint::Image::load_from_path(&thumb_file) {
+            thumbnail = img;
+            has_thumbnail = true;
+        }
+    }
+
+    VideoItemData {
+        path: m.file_path.clone().into(),
+        title: m.file_name.clone().into(),
+        subtitle: parts.join(" · ").into(),
+        duration_text: dur_text.into(),
+        resolution_text: res_text.into(),
+        size_text: m
+            .file_size
+            .map(|s| format_bytes(s.max(0) as u64))
+            .unwrap_or_default()
+            .into(),
+        badge_text: "".into(),
+        progress,
+        resume_pos: m.last_position.unwrap_or(0.0) as f32,
+        thumbnail,
+        has_thumbnail,
+    }
+}
+
+fn refresh_playlists_ui(ui: &MainWindow, state: &AppState) {
+    if let Ok(lists) = state.database().get_playlists() {
+        ui.set_playlist_count(lists.len() as i32);
+        let mapped: Vec<PlaylistData> = lists
+            .iter()
+            .map(|p| PlaylistData {
+                id: p.id.clone().into(),
+                name: p.name.clone().into(),
+                count_text: format!("{} item(s)", p.item_count).into(),
+                item_count: p.item_count as i32,
+            })
+            .collect();
+        ui.set_playlists_list(ModelRc::new(VecModel::from(mapped)));
+    }
+    let sel_id = ui.get_selected_playlist_id().to_string();
+    if !sel_id.is_empty() {
+        if let Ok(Some(details)) = state.database().get_playlist_with_items(&sel_id) {
+            ui.set_selected_playlist_name(details.playlist.name.into());
+            let items: Vec<VideoItemData> = details
+                .items
+                .iter()
+                .map(|it| media_record_to_slint(&it.media))
+                .collect();
+            ui.set_selected_playlist_items(ModelRc::new(VecModel::from(items)));
+        }
+    }
+}
+
+fn refresh_tracks_ui(ui: &MainWindow, state: &AppState) {
+    if let Ok(tracks) = state.player().get_tracks() {
+        let audio: Vec<TrackItemData> = tracks
+            .audio_tracks
+            .iter()
+            .map(|t| {
+                let id_str = t.id.to_string();
+                TrackItemData {
+                    id: id_str.clone().into(),
+                    label: t
+                        .title
+                        .clone()
+                        .or_else(|| t.lang.clone())
+                        .unwrap_or_else(|| format!("Audio #{id_str}"))
+                        .into(),
+                    detail: t.lang.clone().unwrap_or_default().into(),
+                    selected: t.selected,
+                }
+            })
+            .collect();
+        let subs: Vec<TrackItemData> = tracks
+            .subtitle_tracks
+            .iter()
+            .map(|t| {
+                let id_str = t.id.to_string();
+                TrackItemData {
+                    id: id_str.clone().into(),
+                    label: t
+                        .title
+                        .clone()
+                        .or_else(|| t.lang.clone())
+                        .unwrap_or_else(|| format!("Subtitle #{id_str}"))
+                        .into(),
+                    detail: t.lang.clone().unwrap_or_default().into(),
+                    selected: t.selected,
+                }
+            })
+            .collect();
+        ui.set_audio_tracks(ModelRc::new(VecModel::from(audio)));
+        ui.set_subtitle_tracks(ModelRc::new(VecModel::from(subs)));
+    }
+}
+
+fn sync_video_modal_occlusion(ui: &MainWindow, state: &AppState) {
+    let any_modal = ui.get_show_open_url()
+        || ui.get_show_audio_sub()
+        || ui.get_show_media_info()
+        || ui.get_show_search();
+    let should_show = ui.get_active_nav() == NavDestination::Player && !any_modal;
+    let _ = state.windows().set_video_visible(should_show);
+}
+
+fn refresh_recent_ui(ui: &MainWindow, state: &AppState) {
+    if let Ok(records) = state.database().get_recent_media(50) {
+        let items: Vec<VideoItemData> = records
+            .iter()
+            .filter(|m| {
+                nosved_player_desktop_lib::app::paths::is_network_url(&m.file_path)
+                    || Path::new(&m.file_path).is_file()
+            })
+            .map(media_record_to_slint)
+            .collect();
+        ui.set_recent_videos(ModelRc::new(VecModel::from(items)));
+    }
+}
+
+fn apply_snapshot_to_ui(
+    ui: &MainWindow,
+    snap: &LibrarySnapshot,
+    explorer_dir: Option<&str>,
+    state: &AppState,
+) {
+    ui.set_video_count(snap.videos.len() as i32);
+    ui.set_root_folder_count(snap.roots.len() as i32);
+    ui.set_library_scanning(false);
+
+    let mode = ui.get_library_view_mode();
+    match mode {
+        LibraryViewMode::AllVideos => {
+            let items: Vec<VideoItemData> = snap.videos.iter().map(video_entry_to_slint).collect();
+            ui.set_library_videos(ModelRc::new(VecModel::from(items)));
+            ui.set_library_folders(ModelRc::new(VecModel::default()));
+            ui.set_library_breadcrumbs(ModelRc::new(VecModel::default()));
+        }
+        LibraryViewMode::AllFolders => {
+            let folders: Vec<FolderItemData> = snap
+                .all_folders
+                .iter()
+                .map(|f| FolderItemData {
+                    path: f.path.clone().into(),
+                    name: f.name.clone().into(),
+                    count_text: format!("{} video(s)", f.video_count).into(),
+                    size_text: format_bytes(f.total_size).into(),
+                })
+                .collect();
+            ui.set_library_folders(ModelRc::new(VecModel::from(folders)));
+            ui.set_library_videos(ModelRc::new(VecModel::default()));
+            ui.set_library_breadcrumbs(ModelRc::new(VecModel::default()));
+        }
+        LibraryViewMode::Explorer => {
+            let target_dir = explorer_dir.map(|s| s.to_string()).or_else(|| {
+                if snap.roots.len() == 1 {
+                    Some(snap.roots[0].path.clone())
+                } else {
+                    None
+                }
+            });
+
+            if let Some(dir) = target_dir {
+                if let (Ok(db_roots), Ok(cache), Ok(watch)) = (
+                    state.database().get_library_folders(),
+                    state.database().get_video_cache_map(),
+                    state.database().get_watch_history_map(),
+                ) {
+                    if let Ok(listing) =
+                        list_explorer_directory(Some(&dir), &db_roots, &cache, &watch)
+                    {
+                        let folders: Vec<FolderItemData> = listing
+                            .subfolders
+                            .iter()
+                            .map(|sf| FolderItemData {
+                                path: sf.path.clone().into(),
+                                name: sf.name.clone().into(),
+                                count_text: format!(
+                                    "{} video(s) · {} folder(s)",
+                                    sf.video_count, sf.subfolder_count
+                                )
+                                .into(),
+                                size_text: format_bytes(sf.total_size).into(),
+                            })
+                            .collect();
+                        let vids: Vec<VideoItemData> = listing
+                            .direct_videos
+                            .iter()
+                            .map(video_entry_to_slint)
+                            .collect();
+                        let mut crumbs = Vec::new();
+                        for bc in listing.breadcrumbs {
+                            crumbs.push(BreadcrumbItem {
+                                label: bc.label.into(),
+                                path: bc.path.unwrap_or_default().into(),
+                            });
+                        }
+                        ui.set_library_folders(ModelRc::new(VecModel::from(folders)));
+                        ui.set_library_videos(ModelRc::new(VecModel::from(vids)));
+                        ui.set_library_breadcrumbs(ModelRc::new(VecModel::from(crumbs)));
+                    }
+                }
+            } else {
+                let folders: Vec<FolderItemData> = snap
+                    .roots
+                    .iter()
+                    .map(|r| FolderItemData {
+                        path: r.path.clone().into(),
+                        name: r.label.clone().into(),
+                        count_text: format!("{} video(s)", r.video_count).into(),
+                        size_text: format_bytes(r.total_size).into(),
+                    })
+                    .collect();
+                ui.set_library_folders(ModelRc::new(VecModel::from(folders)));
+                ui.set_library_videos(ModelRc::new(VecModel::default()));
+                ui.set_library_breadcrumbs(ModelRc::new(VecModel::default()));
+            }
+        }
+    }
+
+    // Populate Home Continue Watching + Recent shelf
+    let mut recent: Vec<&LiveVideoEntry> = snap
+        .videos
+        .iter()
+        .filter(|v| v.last_played_at.is_some())
+        .collect();
+    recent.sort_by(|a, b| b.last_played_at.cmp(&a.last_played_at));
+
+    if let Some(first_in_progress) = recent
+        .iter()
+        .copied()
+        .find(|v| !v.is_watched && v.position.unwrap_or(0.0) > 1.0)
+        .or_else(|| recent.first().copied())
+    {
+        ui.set_has_continue(true);
+        ui.set_continue_item(video_entry_to_slint(first_in_progress));
+    } else {
+        ui.set_has_continue(false);
+    }
+
+    let root_items: Vec<FolderItemData> = snap
+        .roots
+        .iter()
+        .map(|r| FolderItemData {
+            path: r.path.clone().into(),
+            name: r.label.clone().into(),
+            count_text: format!("{} video(s)", r.video_count).into(),
+            size_text: format_bytes(r.total_size).into(),
+        })
+        .collect();
+    ui.set_settings_root_folders(ModelRc::new(VecModel::from(root_items)));
+
+    let recent_items: Vec<VideoItemData> = recent
+        .into_iter()
+        .take(8)
+        .map(video_entry_to_slint)
+        .collect();
+    ui.set_recent_videos(ModelRc::new(VecModel::from(recent_items)));
+}
+
+fn trigger_library_scan(
+    ui_weak: slint::Weak<MainWindow>,
+    state: Arc<AppState>,
+    cached_snapshot: Arc<Mutex<Option<LibrarySnapshot>>>,
+    explorer_dir: Arc<Mutex<Option<String>>>,
+) {
+    if let Some(app) = ui_weak.upgrade() {
+        app.set_library_scanning(true);
+    }
+    let state_bg = Arc::clone(&state);
+    std::thread::spawn(move || {
+        let db = state_bg.database();
+        if let (Ok(db_roots), Ok(cache), Ok(watch)) = (
+            db.get_library_folders(),
+            db.get_video_cache_map(),
+            db.get_watch_history_map(),
+        ) {
+            let _ = state_bg.library_watcher().sync_roots(&db_roots);
+            let snap = scan_library_roots(&db_roots, &cache, &watch);
+            let unhydrated: Vec<String> = snap
+                .videos
+                .iter()
+                .filter(|v| !v.metadata_ready || v.thumbnail_path.is_none())
+                .take(40)
+                .map(|v| v.path.clone())
+                .collect();
+            if !unhydrated.is_empty() {
+                state_bg.library_hydrator().enqueue_batch(unhydrated);
+            }
+
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(app) = ui_weak.upgrade() {
+                    let exp = explorer_dir.lock().ok().and_then(|g| g.clone());
+                    apply_snapshot_to_ui(&app, &snap, exp.as_deref(), &state_bg);
+                    if let Ok(mut guard) = cached_snapshot.lock() {
+                        *guard = Some(snap);
+                    }
+                }
+            });
+        } else {
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(app) = ui_weak.upgrade() {
+                    app.set_library_scanning(false);
+                }
+            });
+        }
+    });
+}
+
+fn apply_saved_theme(ui: &MainWindow, state: &AppState) {
+    let settings = state.database().get_all_settings().unwrap_or_default();
+    let mode_str = settings.get("theme").map(|v| v.as_str()).unwrap_or("dark");
+    let is_amoled = settings
+        .get("amoledMode")
+        .map(|v| v == "true")
+        .unwrap_or(false);
+
+    let theme_mode = TitleBarThemeMode::parse(mode_str).unwrap_or(TitleBarThemeMode::Dark);
+    let _ = state.windows().set_title_bar_theme(theme_mode, is_amoled);
+    ui.set_settings_theme_mode(mode_str.into());
+    ui.set_settings_amoled_mode(is_amoled);
+
+    let resolved_dark = match theme_mode {
+        TitleBarThemeMode::Light => false,
+        TitleBarThemeMode::Dark => true,
+        TitleBarThemeMode::System => {
+            #[cfg(windows)]
+            {
+                nosved_player_desktop_lib::windows::title_bar::query_system_is_dark_mode()
+            }
+            #[cfg(not(windows))]
+            {
+                true
+            }
+        }
+    };
+
+    let tokens = ui.global::<FluentTokens>();
+    if !resolved_dark {
+        tokens.set_theme(ThemeKind::Light);
+    } else if is_amoled {
+        tokens.set_theme(ThemeKind::Amoled);
+    } else {
+        tokens.set_theme(ThemeKind::Dark);
+    }
+}
+
+fn load_and_play_file(ui: &MainWindow, state: &AppState, path: &str, start_pos: Option<f64>) {
+    if state.player().load_media(path).is_ok() {
+        if let Some(pos) = start_pos {
+            if pos > 1.0 {
+                let _ = state.player().seek(pos);
+            }
+        }
+        let title = Path::new(path)
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or(path)
+            .to_string();
+        ui.set_media_title(title.into());
+        ui.set_active_nav(NavDestination::Player);
+        let _ = state.windows().set_video_visible(true);
+    }
+}
+
+#[cfg(windows)]
+struct SingleInstanceGuard(windows_sys::Win32::Foundation::HANDLE);
+
+#[cfg(windows)]
+impl Drop for SingleInstanceGuard {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            // SAFETY: Closes the named mutex handle created by CreateMutexW.
+            unsafe {
+                windows_sys::Win32::Foundation::CloseHandle(self.0);
+            }
+        }
+    }
+}
+
+#[cfg(windows)]
+fn acquire_single_instance_or_focus() -> Option<SingleInstanceGuard> {
+    use windows_sys::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
+    use windows_sys::Win32::System::Threading::CreateMutexW;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        FindWindowW, IsIconic, SetForegroundWindow, ShowWindow, SW_RESTORE,
+    };
+
+    let mutex_name: Vec<u16> = "Local\\NosvedPlayerDesktop_SingleInstance\0"
+        .encode_utf16()
+        .collect();
+    // SAFETY: Creates or opens a per-session named mutex to prevent duplicate instances.
+    let handle = unsafe { CreateMutexW(std::ptr::null(), 0, mutex_name.as_ptr()) };
+    if handle.is_null() {
+        return Some(SingleInstanceGuard(std::ptr::null_mut()));
+    }
+    // SAFETY: Reads thread-local Win32 error immediately after CreateMutexW.
+    if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
+        let title: Vec<u16> = "Nosved Player Desktop\0".encode_utf16().collect();
+        // SAFETY: Finds and restores the existing main application window.
+        unsafe {
+            windows_sys::Win32::Foundation::CloseHandle(handle);
+            let existing_hwnd = FindWindowW(std::ptr::null(), title.as_ptr());
+            if !existing_hwnd.is_null() {
+                if IsIconic(existing_hwnd) != 0 {
+                    let _ = ShowWindow(existing_hwnd, SW_RESTORE);
+                }
+                let _ = SetForegroundWindow(existing_hwnd);
+            }
+        }
+        return None;
+    }
+    Some(SingleInstanceGuard(handle))
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    #[cfg(windows)]
+    let _instance_guard = match acquire_single_instance_or_focus() {
+        Some(guard) => guard,
+        None => return Ok(()),
+    };
+
+    let state = Arc::new(AppState::new());
+    state.initialize()?;
+
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(exe_dir) = exe.parent() {
+            state.player().set_resource_dir(exe_dir.to_path_buf());
+        }
+    }
+
+    #[cfg(windows)]
+    {
+        let _ = nosved_player_desktop_lib::windows::file_association::register_default_player();
+    }
+
+    let ui = MainWindow::new()?;
+    let overlay = FullscreenOverlay::new()?;
+    let main_hwnd = {
+        #[cfg(windows)]
+        {
+            extract_win32_hwnd(ui.window()).unwrap_or(0)
+        }
+        #[cfg(not(windows))]
+        {
+            0isize
+        }
+    };
+
+    if main_hwnd != 0 {
+        let _ = state.windows().set_parent_hwnd(main_hwnd);
+        if let Ok(child_hwnd) = state.windows().create_video_surface(main_hwnd) {
+            state.player().set_video_window_hwnd(Some(child_hwnd));
+        }
+        let state_mk = Arc::clone(&state);
+        nosved_player_desktop_lib::windows::media_keys::install(
+            main_hwnd,
+            Arc::new(move |action: &str| match action {
+                "play-pause" => {
+                    let _ = state_mk.player().toggle_pause();
+                }
+                "stop" => {
+                    let _ = state_mk.player().pause();
+                }
+                _ => {}
+            }),
+            true,
+        );
+    }
+
+    let _ = state.player().initialize();
+    apply_saved_theme(&ui, &state);
+    {
+        let dp_status =
+            nosved_player_desktop_lib::windows::file_association::get_default_player_status();
+        let label = if dp_status.is_default {
+            "Registered as default video player on Windows".to_string()
+        } else if dp_status.registered {
+            "Registered in Windows Default Apps (select Nosved in Default Apps)".to_string()
+        } else {
+            "Not yet registered as default video player".to_string()
+        };
+        ui.set_settings_default_player_status(label.into());
+    }
+
+    refresh_playlists_ui(&ui, &state);
+    refresh_recent_ui(&ui, &state);
+
+    let prev_nav = Rc::new(RefCell::new(NavDestination::Home));
+    let last_bounds = Rc::new(RefCell::new(None::<WindowSurfaceBounds>));
+    let last_activity = Rc::new(RefCell::new(Instant::now()));
+    let overlay_interacting = Arc::new(AtomicBool::new(false));
+    let overlay_visible = Rc::new(RefCell::new(false));
+    let cached_snapshot: Arc<Mutex<Option<LibrarySnapshot>>> = Arc::new(Mutex::new(None));
+    let explorer_dir: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
+    let active_queue: Arc<Mutex<(Vec<String>, usize)>> = Arc::new(Mutex::new((Vec::new(), 0)));
+    let eof_handled = Arc::new(AtomicBool::new(false));
+
+    // Initial live library scan
+    {
+        let ui_weak_init = ui.as_weak();
+        let state_init = Arc::clone(&state);
+        let snap_ref = Arc::clone(&cached_snapshot);
+        let exp_ref = Arc::clone(&explorer_dir);
+        let _ = slint::invoke_from_event_loop(move || {
+            trigger_library_scan(ui_weak_init, state_init, snap_ref, exp_ref);
+        });
+    }
+
+    // Playback status emitter -> Slint UI thread
+    let ui_weak_status = ui.as_weak();
+    let overlay_weak_status = overlay.as_weak();
+    let state_for_db = Arc::clone(&state);
+    let last_saved_pos_ms = Arc::new(AtomicI64::new(0));
+    let queue_for_eof = Arc::clone(&active_queue);
+    let eof_flag = Arc::clone(&eof_handled);
+    state.player().set_emitters(
+        Some(Arc::new(move |status| {
+            let status_clone = status.clone();
+            let is_ended = matches!(status.media_state, MediaPlaybackState::Ended);
+            if !is_ended {
+                eof_flag.store(false, Ordering::Relaxed);
+            } else if !eof_flag.swap(true, Ordering::Relaxed) {
+                if let Ok(mut q) = queue_for_eof.lock() {
+                    if !q.0.is_empty() && q.1 + 1 < q.0.len() {
+                        q.1 += 1;
+                        let next_path = q.0[q.1].clone();
+                        let ui_w_next = ui_weak_status.clone();
+                        let st_next = Arc::clone(&state_for_db);
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(app) = ui_w_next.upgrade() {
+                                load_and_play_file(&app, &st_next, &next_path, None);
+                            }
+                        });
+                    }
+                }
+            }
+            if let Some(ref current_file) = status.current_file {
+                if !nosved_player_desktop_lib::app::paths::is_network_url(current_file) {
+                    if let Some(pos) = status.position {
+                        if pos > 1.0 {
+                            let now_ms = nosved_player_desktop_lib::db::current_epoch_millis();
+                            let prev_ms = last_saved_pos_ms.load(Ordering::Relaxed);
+                            let ended = matches!(status.media_state, MediaPlaybackState::Ended);
+                            if now_ms - prev_ms > 4000 || status.paused || ended {
+                                last_saved_pos_ms.store(now_ms, Ordering::Relaxed);
+                                let db = Arc::clone(&state_for_db);
+                                let file = current_file.clone();
+                                let dur = status.duration;
+                                std::thread::spawn(move || {
+                                    let _ = db.database().update_playback_position(&file, pos, dur);
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+
+            let ui_w = ui_weak_status.clone();
+            let ov_w = overlay_weak_status.clone();
+            let _ = slint::invoke_from_event_loop(move || {
+                let pos = status_clone.position.unwrap_or(0.0) as f32;
+                let dur = status_clone.duration.unwrap_or(0.0) as f32;
+                let elapsed = format_time(status_clone.position.unwrap_or(0.0));
+                let dur_str = format_time(status_clone.duration.unwrap_or(0.0));
+                let res = match (status_clone.video_width, status_clone.video_height) {
+                    (Some(w), Some(h)) if w > 0 && h > 0 => format!("{w}x{h}"),
+                    _ => String::new(),
+                };
+                let hwdec = status_clone
+                    .hwdec
+                    .clone()
+                    .unwrap_or_default()
+                    .to_uppercase();
+
+                if let Some(app) = ui_w.upgrade() {
+                    app.set_playback_position(pos);
+                    app.set_playback_duration(dur);
+                    app.set_elapsed_text(elapsed.clone().into());
+                    app.set_duration_text(dur_str.clone().into());
+                    app.set_playback_paused(status_clone.paused);
+                    app.set_playback_volume(status_clone.volume);
+                    app.set_playback_muted(status_clone.muted);
+                    app.set_playback_speed(status_clone.speed.unwrap_or(1.0) as f32);
+                    if !res.is_empty() {
+                        app.set_resolution_badge(res.clone().into());
+                    }
+                    app.set_hwdec_badge(hwdec.clone().into());
+                }
+                if let Some(ov) = ov_w.upgrade() {
+                    ov.set_position(pos);
+                    ov.set_duration(dur);
+                    ov.set_elapsed_text(elapsed.into());
+                    ov.set_duration_text(dur_str.into());
+                    ov.set_paused(status_clone.paused);
+                    ov.set_muted(status_clone.muted);
+                    ov.set_speed(status_clone.speed.unwrap_or(1.0) as f32);
+                    ov.set_hwdec_badge(hwdec.into());
+                }
+            });
+        })),
+        Some(Arc::new({
+            let ui_w = ui.as_weak();
+            move || {
+                let ui_w = ui_w.clone();
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(app) = ui_w.upgrade() {
+                        app.invoke_player_toggle_fullscreen();
+                    }
+                });
+            }
+        })),
+    );
+
+    // Fullscreen user activity callback
+    let ov_weak_act = overlay.as_weak();
+    let ui_weak_act = ui.as_weak();
+    state.windows().set_user_active_emitter(Some(Arc::new(move || {
+        let ov_w = ov_weak_act.clone();
+        let ui_w = ui_weak_act.clone();
+        let _ = slint::invoke_from_event_loop(move || {
+            if let (Some(app), Some(ov)) = (ui_w.upgrade(), ov_w.upgrade()) {
+                if app.get_is_fullscreen() {
+                    let scale = app.window().scale_factor();
+                    let w = (app.window().size().width as f32 / scale) as i32;
+                    let h = (app.window().size().height as f32 / scale) as i32;
+                    let ov_w_px = ((560.0 * scale) as i32).max(1);
+                    let ov_h_px = ((112.0 * scale) as i32).max(1);
+                    let x = ((w as f32 * scale) as i32 - ov_w_px) / 2;
+                    let y = (h as f32 * scale) as i32 - ov_h_px - (24.0 * scale) as i32;
+                    ov.window().set_position(PhysicalPosition::new(x, y));
+                    let _ = ov.show();
+                }
+            }
+        });
+    })));
+
+    // Navigation & Video Surface Visibility
+    let state_nav = Arc::clone(&state);
+    let prev_nav_cb = Rc::clone(&prev_nav);
+    let ui_w_nav_refresh = ui.as_weak();
+    ui.on_navigate(move |dest| {
+        if dest != NavDestination::Player {
+            *prev_nav_cb.borrow_mut() = dest;
+            let _ = state_nav.windows().set_video_visible(false);
+            if let Some(app) = ui_w_nav_refresh.upgrade() {
+                if dest == NavDestination::Recent {
+                    refresh_recent_ui(&app, &state_nav);
+                } else if dest == NavDestination::Playlists {
+                    refresh_playlists_ui(&app, &state_nav);
+                }
+            }
+        } else {
+            let _ = state_nav.windows().set_video_visible(true);
+        }
+    });
+
+    // Playlists & Recent callbacks
+    let ui_w_cp = ui.as_weak();
+    let st_cp = Arc::clone(&state);
+    ui.on_create_playlist(move |name| {
+        if let Ok(created) = st_cp.database().create_playlist(name.as_str()) {
+            if let Some(app) = ui_w_cp.upgrade() {
+                app.set_selected_playlist_id(created.id.into());
+                refresh_playlists_ui(&app, &st_cp);
+            }
+        }
+    });
+
+    let ui_w_sp = ui.as_weak();
+    let st_sp = Arc::clone(&state);
+    ui.on_select_playlist(move |id| {
+        if let Some(app) = ui_w_sp.upgrade() {
+            app.set_selected_playlist_id(id);
+            refresh_playlists_ui(&app, &st_sp);
+        }
+    });
+
+    let ui_w_dp = ui.as_weak();
+    let st_dp = Arc::clone(&state);
+    ui.on_delete_playlist(move |id| {
+        if st_dp.database().delete_playlist(id.as_str()).unwrap_or(false) {
+            if let Some(app) = ui_w_dp.upgrade() {
+                if app.get_selected_playlist_id() == id {
+                    app.set_selected_playlist_id("".into());
+                    app.set_selected_playlist_items(ModelRc::new(VecModel::default()));
+                }
+                refresh_playlists_ui(&app, &st_dp);
+            }
+        }
+    });
+
+    let ui_w_ap = ui.as_weak();
+    let st_ap = Arc::clone(&state);
+    ui.on_add_files_to_playlist(move |pid| {
+        let exts = vec![
+            "mp4".into(),
+            "mkv".into(),
+            "webm".into(),
+            "avi".into(),
+            "mov".into(),
+            "m4v".into(),
+        ];
+        if let Ok(files) = pick_files_with_hwnd(
+            main_hwnd,
+            Some("Add Videos to Playlist".into()),
+            Some("Video Files".into()),
+            Some(exts),
+            Some(true),
+        ) {
+            if !files.is_empty() && st_ap.database().add_files_to_playlist(pid.as_str(), &files).is_ok() {
+                if let Some(app) = ui_w_ap.upgrade() {
+                    refresh_playlists_ui(&app, &st_ap);
+                }
+            }
+        }
+    });
+
+    let ui_w_rp = ui.as_weak();
+    let st_rp = Arc::clone(&state);
+    ui.on_remove_playlist_item(move |pid, file_path| {
+        if let Ok(Some(details)) = st_rp.database().get_playlist_with_items(pid.as_str()) {
+            if let Some(item) = details.items.iter().find(|it| it.media.file_path == file_path.as_str()) {
+                let _ = st_rp.database().remove_item_from_playlist(pid.as_str(), &item.media_id);
+                if let Some(app) = ui_w_rp.upgrade() {
+                    refresh_playlists_ui(&app, &st_rp);
+                }
+            }
+        }
+    });
+
+    let ui_w_pp = ui.as_weak();
+    let st_pp = Arc::clone(&state);
+    let q_pp = Arc::clone(&active_queue);
+    ui.on_play_playlist_item(move |path, pos, idx| {
+        if let Some(app) = ui_w_pp.upgrade() {
+            let pid = app.get_selected_playlist_id().to_string();
+            if let Ok(Some(details)) = st_pp.database().get_playlist_with_items(&pid) {
+                let paths: Vec<String> = details.items.into_iter().map(|it| it.media.file_path).collect();
+                if let Ok(mut q) = q_pp.lock() {
+                    *q = (paths, (idx.max(0)) as usize);
+                }
+            }
+            let start = if pos > 1.0 { Some(pos as f64) } else { None };
+            load_and_play_file(&app, &st_pp, path.as_str(), start);
+        }
+    });
+
+    let ui_w_rr = ui.as_weak();
+    let st_rr = Arc::clone(&state);
+    ui.on_refresh_recent_clicked(move || {
+        if let Some(app) = ui_w_rr.upgrade() {
+            refresh_recent_ui(&app, &st_rr);
+        }
+    });
+
+    // Queue Prev / Next
+    let ui_w_prev = ui.as_weak();
+    let st_prev = Arc::clone(&state);
+    let q_prev = Arc::clone(&active_queue);
+    ui.on_player_prev(move || {
+        if let Ok(mut q) = q_prev.lock() {
+            if !q.0.is_empty() && q.1 > 0 {
+                q.1 -= 1;
+                let path = q.0[q.1].clone();
+                if let Some(app) = ui_w_prev.upgrade() {
+                    load_and_play_file(&app, &st_prev, &path, None);
+                }
+            }
+        }
+    });
+
+    let ui_w_next = ui.as_weak();
+    let st_next = Arc::clone(&state);
+    let q_next = Arc::clone(&active_queue);
+    ui.on_player_next(move || {
+        if let Ok(mut q) = q_next.lock() {
+            if !q.0.is_empty() && q.1 + 1 < q.0.len() {
+                q.1 += 1;
+                let path = q.0[q.1].clone();
+                if let Some(app) = ui_w_next.upgrade() {
+                    load_and_play_file(&app, &st_next, &path, None);
+                }
+            }
+        }
+    });
+
+    // Modal visibility coordination with Win32 child HWND
+    let ui_w_mv = ui.as_weak();
+    let st_mv = Arc::clone(&state);
+    ui.on_modal_visibility_changed(move || {
+        if let Some(app) = ui_w_mv.upgrade() {
+            sync_video_modal_occlusion(&app, &st_mv);
+        }
+    });
+
+    // Open Network Stream / URL
+    let ui_w_url = ui.as_weak();
+    let st_url = Arc::clone(&state);
+    ui.on_play_network_stream(move |url, fmt| {
+        if let Some(app) = ui_w_url.upgrade() {
+            let fmt_opt = if fmt.is_empty() {
+                None
+            } else {
+                Some(fmt.as_str())
+            };
+            match st_url
+                .player()
+                .load_network_stream(url.as_str(), None, fmt_opt, None, None, None)
+            {
+                Ok(_) => {
+                    app.set_open_url_error("".into());
+                    app.set_show_open_url(false);
+                    app.set_media_title(url);
+                    app.set_active_nav(NavDestination::Player);
+                    sync_video_modal_occlusion(&app, &st_url);
+                }
+                Err(err) => {
+                    app.set_open_url_error(err.to_string().into());
+                }
+            }
+        }
+    });
+
+    // Audio & Subtitles modal
+    let ui_w_as = ui.as_weak();
+    let st_as = Arc::clone(&state);
+    ui.on_open_audio_sub_modal(move || {
+        if let Some(app) = ui_w_as.upgrade() {
+            refresh_tracks_ui(&app, &st_as);
+            app.set_show_audio_sub(true);
+            sync_video_modal_occlusion(&app, &st_as);
+        }
+    });
+
+    let ui_w_sa = ui.as_weak();
+    let st_sa = Arc::clone(&state);
+    ui.on_select_audio_track(move |id| {
+        if st_sa.player().set_audio_track(id.as_str()).is_ok() {
+            if let Some(app) = ui_w_sa.upgrade() {
+                refresh_tracks_ui(&app, &st_sa);
+            }
+        }
+    });
+
+    let ui_w_ss = ui.as_weak();
+    let st_ss = Arc::clone(&state);
+    ui.on_select_subtitle_track(move |id| {
+        let _ = st_ss.player().set_subtitle_track(id.as_str());
+        if let Some(app) = ui_w_ss.upgrade() {
+            refresh_tracks_ui(&app, &st_ss);
+        }
+    });
+
+    let ui_w_ls = ui.as_weak();
+    let st_ls = Arc::clone(&state);
+    ui.on_load_subtitle_file(move || {
+        let exts = vec!["srt".into(), "ass".into(), "ssa".into(), "vtt".into(), "sub".into()];
+        if let Ok(files) = pick_files_with_hwnd(
+            main_hwnd,
+            Some("Select Subtitle File".into()),
+            Some("Subtitle Files".into()),
+            Some(exts),
+            Some(false),
+        ) {
+            if let Some(first) = files.first() {
+                if st_ls.player().add_subtitle_file(first).is_ok() {
+                    if let Some(app) = ui_w_ls.upgrade() {
+                        refresh_tracks_ui(&app, &st_ls);
+                    }
+                }
+            }
+        }
+    });
+
+    // Media Info modal
+    let ui_w_mi = ui.as_weak();
+    let st_mi = Arc::clone(&state);
+    ui.on_open_media_info_modal(move || {
+        if let Some(app) = ui_w_mi.upgrade() {
+            if let Ok(info) = st_mi.player().get_media_info() {
+                let mut rows = Vec::new();
+                let mut push_row = |label: &str, val: Option<String>| {
+                    if let Some(v) = val {
+                        if !v.is_empty() {
+                            rows.push(InfoRowData {
+                                label: label.into(),
+                                value: v.into(),
+                            });
+                        }
+                    }
+                };
+                push_row("File Name", info.general.filename);
+                push_row("Container", info.general.file_format);
+                push_row("Duration", info.general.duration.map(format_time));
+                push_row(
+                    "File Size",
+                    info.general
+                        .file_size
+                        .map(|s| format_bytes(s.max(0) as u64)),
+                );
+                push_row("Video Codec", info.video.codec);
+                push_row(
+                    "Resolution",
+                    match (info.video.width, info.video.height) {
+                        (Some(w), Some(h)) => Some(format!("{w}x{h}")),
+                        _ => None,
+                    },
+                );
+                push_row(
+                    "FPS",
+                    info.video
+                        .container_fps
+                        .or(info.video.estimated_fps)
+                        .map(|f| format!("{f:.2} fps")),
+                );
+                push_row("HW Decoder", info.video.hwdec_current);
+                push_row("HDR / Color", info.color.hdr_format);
+                push_row("Pixel Format", info.color.pixel_format);
+                push_row("Audio Codec", info.audio.codec);
+                push_row(
+                    "Sample Rate",
+                    info.audio.sample_rate.map(|sr| format!("{sr} Hz")),
+                );
+                push_row("Channels", info.audio.channels);
+                app.set_media_info_rows(ModelRc::new(VecModel::from(rows)));
+            }
+            app.set_show_media_info(true);
+            sync_video_modal_occlusion(&app, &st_mi);
+        }
+    });
+
+    // Global Search (Ctrl+F)
+    let ui_w_sq = ui.as_weak();
+    let st_sq = Arc::clone(&state);
+    let snap_sq = Arc::clone(&cached_snapshot);
+    ui.on_search_query_changed(move |q| {
+        if let Some(app) = ui_w_sq.upgrade() {
+            let needle = q.to_lowercase();
+            let mut out = Vec::new();
+            if let Ok(guard) = snap_sq.lock() {
+                if let Some(snap) = guard.as_ref() {
+                    for v in &snap.videos {
+                        if needle.is_empty()
+                            || v.name.to_lowercase().contains(&needle)
+                            || v.parent_dir.to_lowercase().contains(&needle)
+                        {
+                            out.push(SearchResultData {
+                                kind: "VIDEO".into(),
+                                title: v.name.clone().into(),
+                                subtitle: v.parent_dir.clone().into(),
+                                target_id: v.path.clone().into(),
+                                resume_pos: v.position.unwrap_or(0.0) as f32,
+                            });
+                            if out.len() >= 25 {
+                                break;
+                            }
+                        }
+                    }
+                    for f in &snap.all_folders {
+                        if out.len() >= 40 {
+                            break;
+                        }
+                        if needle.is_empty() || f.name.to_lowercase().contains(&needle) {
+                            out.push(SearchResultData {
+                                kind: "FOLDER".into(),
+                                title: f.name.clone().into(),
+                                subtitle: format!("{} video(s)", f.video_count).into(),
+                                target_id: f.path.clone().into(),
+                                resume_pos: 0.0,
+                            });
+                        }
+                    }
+                }
+            }
+            if let Ok(pls) = st_sq.database().get_playlists() {
+                for p in pls {
+                    if out.len() >= 50 {
+                        break;
+                    }
+                    if needle.is_empty() || p.name.to_lowercase().contains(&needle) {
+                        out.push(SearchResultData {
+                            kind: "PLAYLIST".into(),
+                            title: p.name.clone().into(),
+                            subtitle: format!("{} item(s)", p.item_count).into(),
+                            target_id: p.id.clone().into(),
+                            resume_pos: 0.0,
+                        });
+                    }
+                }
+            }
+            app.set_search_results(ModelRc::new(VecModel::from(out)));
+        }
+    });
+
+    let ui_w_sr = ui.as_weak();
+    let st_sr = Arc::clone(&state);
+    let snap_sr = Arc::clone(&cached_snapshot);
+    let exp_sr = Arc::clone(&explorer_dir);
+    ui.on_select_search_result(move |res| {
+        if let Some(app) = ui_w_sr.upgrade() {
+            match res.kind.as_str() {
+                "VIDEO" => {
+                    let start = if res.resume_pos > 1.0 {
+                        Some(res.resume_pos as f64)
+                    } else {
+                        None
+                    };
+                    load_and_play_file(&app, &st_sr, res.target_id.as_str(), start);
+                }
+                "FOLDER" => {
+                    let target = res.target_id.to_string();
+                    if let Ok(mut g) = exp_sr.lock() {
+                        *g = Some(target.clone());
+                    }
+                    app.set_library_view_mode(LibraryViewMode::Explorer);
+                    app.set_active_nav(NavDestination::Library);
+                    sync_video_modal_occlusion(&app, &st_sr);
+                    if let Ok(guard) = snap_sr.lock() {
+                        if let Some(snap) = guard.as_ref() {
+                            apply_snapshot_to_ui(&app, snap, Some(&target), &st_sr);
+                        }
+                    }
+                }
+                "PLAYLIST" => {
+                    app.set_selected_playlist_id(res.target_id);
+                    app.set_active_nav(NavDestination::Playlists);
+                    sync_video_modal_occlusion(&app, &st_sr);
+                    refresh_playlists_ui(&app, &st_sr);
+                }
+                _ => {}
+            }
+        }
+    });
+
+    // Play video from Home or Library
+    let ui_w_play = ui.as_weak();
+    let st_play = Arc::clone(&state);
+    ui.on_play_video_at(move |path, pos| {
+        if let Some(app) = ui_w_play.upgrade() {
+            let start = if pos > 1.0 { Some(pos as f64) } else { None };
+            load_and_play_file(&app, &st_play, path.as_str(), start);
+        }
+    });
+
+    // Library: Select Folder
+    let ui_w_sf = ui.as_weak();
+    let st_sf = Arc::clone(&state);
+    let snap_sf = Arc::clone(&cached_snapshot);
+    let exp_sf = Arc::clone(&explorer_dir);
+    ui.on_select_folder_clicked(move || {
+        if let Ok(Some(folder)) = pick_folder_with_hwnd(main_hwnd, Some("Select Video Folder".into())) {
+            if st_sf.database().add_library_folder(&folder, None).is_ok() {
+                trigger_library_scan(
+                    ui_w_sf.clone(),
+                    Arc::clone(&st_sf),
+                    Arc::clone(&snap_sf),
+                    Arc::clone(&exp_sf),
+                );
+            }
+        }
+    });
+
+    // Library: Refresh
+    let ui_w_ref = ui.as_weak();
+    let st_ref = Arc::clone(&state);
+    let snap_ref = Arc::clone(&cached_snapshot);
+    let exp_ref = Arc::clone(&explorer_dir);
+    ui.on_refresh_library_clicked(move || {
+        trigger_library_scan(
+            ui_w_ref.clone(),
+            Arc::clone(&st_ref),
+            Arc::clone(&snap_ref),
+            Arc::clone(&exp_ref),
+        );
+    });
+
+    // Library: Mode Changed
+    let ui_w_mode = ui.as_weak();
+    let st_mode = Arc::clone(&state);
+    let snap_mode = Arc::clone(&cached_snapshot);
+    let exp_mode = Arc::clone(&explorer_dir);
+    ui.on_library_mode_changed(move |_m| {
+        if let (Some(app), Ok(guard)) = (ui_w_mode.upgrade(), snap_mode.lock()) {
+            if let Some(snap) = guard.as_ref() {
+                let exp = exp_mode.lock().ok().and_then(|g| g.clone());
+                apply_snapshot_to_ui(&app, snap, exp.as_deref(), &st_mode);
+            }
+        }
+    });
+
+    // Library: Open Folder (Explorer / All Folders)
+    let ui_w_dir = ui.as_weak();
+    let st_dir = Arc::clone(&state);
+    let snap_dir = Arc::clone(&cached_snapshot);
+    let exp_dir = Arc::clone(&explorer_dir);
+    ui.on_library_open_folder(move |path| {
+        let next = if path.is_empty() {
+            None
+        } else {
+            Some(path.to_string())
+        };
+        if let Ok(mut g) = exp_dir.lock() {
+            *g = next.clone();
+        }
+        if let (Some(app), Ok(guard)) = (ui_w_dir.upgrade(), snap_dir.lock()) {
+            if let Some(snap) = guard.as_ref() {
+                app.set_library_view_mode(LibraryViewMode::Explorer);
+                apply_snapshot_to_ui(&app, snap, next.as_deref(), &st_dir);
+            }
+        }
+    });
+
+    // Open File Dialog
+    let state_open = Arc::clone(&state);
+    let ui_weak_open = ui.as_weak();
+    ui.on_open_file_clicked(move || {
+        let exts = vec![
+            "mp4".into(),
+            "mkv".into(),
+            "webm".into(),
+            "avi".into(),
+            "mov".into(),
+            "m4v".into(),
+            "ts".into(),
+            "flv".into(),
+        ];
+        if let Ok(files) = pick_files_with_hwnd(
+            main_hwnd,
+            Some("Open Video File".to_string()),
+            Some("Video Files".to_string()),
+            Some(exts),
+            Some(false),
+        ) {
+            if let Some(first) = files.first() {
+                if let Some(app) = ui_weak_open.upgrade() {
+                    load_and_play_file(&app, &state_open, first, None);
+                }
+            }
+        }
+    });
+
+    // Player Back
+    let ui_weak_back = ui.as_weak();
+    let state_back = Arc::clone(&state);
+    let prev_nav_back = Rc::clone(&prev_nav);
+    ui.on_player_back(move || {
+        let _ = state_back.windows().set_video_visible(false);
+        if let Some(app) = ui_weak_back.upgrade() {
+            app.set_active_nav(*prev_nav_back.borrow());
+        }
+    });
+
+    // Transport callbacks
+    let st = Arc::clone(&state);
+    ui.on_player_toggle_pause(move || {
+        let _ = st.player().toggle_pause();
+    });
+    let st = Arc::clone(&state);
+    overlay.on_toggle_pause(move || {
+        let _ = st.player().toggle_pause();
+    });
+
+    let st = Arc::clone(&state);
+    ui.on_player_seek_to(move |pos| {
+        let _ = st.player().seek(pos as f64);
+    });
+    let st = Arc::clone(&state);
+    overlay.on_seek_to(move |pos| {
+        let _ = st.player().seek(pos as f64);
+    });
+
+    let st = Arc::clone(&state);
+    let ui_w_rel = ui.as_weak();
+    ui.on_player_seek_relative(move |delta| {
+        if let Some(app) = ui_w_rel.upgrade() {
+            let target = (app.get_playback_position() + delta).max(0.0) as f64;
+            let _ = st.player().seek(target);
+        }
+    });
+
+    let st = Arc::clone(&state);
+    ui.on_player_toggle_mute(move || {
+        let _ = st.player().toggle_mute();
+    });
+    let st = Arc::clone(&state);
+    overlay.on_toggle_mute(move || {
+        let _ = st.player().toggle_mute();
+    });
+
+    let st = Arc::clone(&state);
+    ui.on_player_set_volume(move |vol| {
+        let _ = st.player().set_volume(f64::from(vol));
+    });
+
+    let st = Arc::clone(&state);
+    let ui_w_spd = ui.as_weak();
+    ui.on_player_cycle_speed(move || {
+        if let Some(app) = ui_w_spd.upgrade() {
+            let cur = app.get_playback_speed() as f64;
+            let next_idx = SPEED_STEPS
+                .iter()
+                .position(|&s| (s - cur).abs() < 0.05)
+                .map(|i| (i + 1) % SPEED_STEPS.len())
+                .unwrap_or(3);
+            let _ = st.player().set_speed(SPEED_STEPS[next_idx]);
+        }
+    });
+    let st = Arc::clone(&state);
+    let ui_w_spd2 = ui.as_weak();
+    overlay.on_cycle_speed(move || {
+        if let Some(app) = ui_w_spd2.upgrade() {
+            let cur = app.get_playback_speed() as f64;
+            let next_idx = SPEED_STEPS
+                .iter()
+                .position(|&s| (s - cur).abs() < 0.05)
+                .map(|i| (i + 1) % SPEED_STEPS.len())
+                .unwrap_or(3);
+            let _ = st.player().set_speed(SPEED_STEPS[next_idx]);
+        }
+    });
+
+    let ui_w_loop = ui.as_weak();
+    let st = Arc::clone(&state);
+    ui.on_player_toggle_loop(move || {
+        if let Some(app) = ui_w_loop.upgrade() {
+            let next = !app.get_playback_looping();
+            app.set_playback_looping(next);
+            let _ = st
+                .player()
+                .set_property_string("loop-file", if next { "inf" } else { "no" });
+        }
+    });
+
+    // Fullscreen toggle / exit
+    let ui_w_fs = ui.as_weak();
+    let ov_w_fs = overlay.as_weak();
+    let st_fs = Arc::clone(&state);
+    let last_act_fs = Rc::clone(&last_activity);
+    let ov_vis_fs = Rc::clone(&overlay_visible);
+    ui.on_player_toggle_fullscreen(move || {
+        if let Some(app) = ui_w_fs.upgrade() {
+            let next = !app.get_is_fullscreen();
+            app.set_is_fullscreen(next);
+            app.window().set_fullscreen(next);
+            let _ = st_fs.windows().set_fullscreen(next);
+            *last_act_fs.borrow_mut() = Instant::now();
+            if !next {
+                if let Some(ov) = ov_w_fs.upgrade() {
+                    let _ = ov.hide();
+                }
+                *ov_vis_fs.borrow_mut() = false;
+            }
+        }
+    });
+
+    let ui_w_ex = ui.as_weak();
+    let ov_w_ex = overlay.as_weak();
+    let st_ex = Arc::clone(&state);
+    let ov_vis_ex = Rc::clone(&overlay_visible);
+    ui.on_player_exit_fullscreen(move || {
+        if let Some(app) = ui_w_ex.upgrade() {
+            app.set_is_fullscreen(false);
+            app.window().set_fullscreen(false);
+            let _ = st_ex.windows().set_fullscreen(false);
+            if let Some(ov) = ov_w_ex.upgrade() {
+                let _ = ov.hide();
+            }
+            *ov_vis_ex.borrow_mut() = false;
+        }
+    });
+
+    let ui_w_ov_ex = ui.as_weak();
+    overlay.on_exit_fullscreen(move || {
+        if let Some(app) = ui_w_ov_ex.upgrade() {
+            app.invoke_player_exit_fullscreen();
+        }
+    });
+
+    let ov_int = Arc::clone(&overlay_interacting);
+    let last_act_ov = Rc::clone(&last_activity);
+    overlay.on_user_interacting(move |active| {
+        ov_int.store(active, Ordering::Relaxed);
+        *last_act_ov.borrow_mut() = Instant::now();
+    });
+
+    // Periodic 60ms timer to sync Win32 child video bounds when PlayerView is active
+    let sync_timer = Timer::default();
+    let ui_w_sync = ui.as_weak();
+    let st_sync = Arc::clone(&state);
+    let last_bounds_sync = Rc::clone(&last_bounds);
+    sync_timer.start(TimerMode::Repeated, Duration::from_millis(60), move || {
+        if let Some(app) = ui_w_sync.upgrade() {
+            if app.get_active_nav() != NavDestination::Player {
+                return;
+            }
+            let scale = app.window().scale_factor().max(1.0);
+            let bounds = if app.get_is_fullscreen() {
+                let sz = app.window().size();
+                WindowSurfaceBounds {
+                    x: 0,
+                    y: 0,
+                    width: sz.width.max(1),
+                    height: sz.height.max(1),
+                    visible: true,
+                }
+            } else {
+                WindowSurfaceBounds {
+                    x: (app.get_player_stage_x() * scale).round() as i32,
+                    y: (app.get_player_stage_y() * scale).round() as i32,
+                    width: (app.get_player_stage_w() * scale).round().max(1.0) as u32,
+                    height: (app.get_player_stage_h() * scale).round().max(1.0) as u32,
+                    visible: true,
+                }
+            };
+            let mut prev = last_bounds_sync.borrow_mut();
+            if prev.as_ref() != Some(&bounds) {
+                if st_sync.windows().set_video_bounds(bounds).is_ok() {
+                    *prev = Some(bounds);
+                }
+            }
+        }
+    });
+
+    // Settings callbacks
+    let ui_w_th = ui.as_weak();
+    let st_th = Arc::clone(&state);
+    ui.on_settings_theme_changed(move |mode, amoled| {
+        let _ = st_th.database().set_setting("theme", mode.as_str());
+        let _ = st_th
+            .database()
+            .set_setting("amoledMode", if amoled { "true" } else { "false" });
+        if let Some(app) = ui_w_th.upgrade() {
+            apply_saved_theme(&app, &st_th);
+        }
+    });
+
+    let ui_w_rf = ui.as_weak();
+    let st_rf = Arc::clone(&state);
+    let snap_rf = Arc::clone(&cached_snapshot);
+    let exp_rf = Arc::clone(&explorer_dir);
+    ui.on_settings_remove_folder(move |path| {
+        if st_rf
+            .database()
+            .remove_library_folder(path.as_str())
+            .unwrap_or(false)
+        {
+            trigger_library_scan(
+                ui_w_rf.clone(),
+                Arc::clone(&st_rf),
+                Arc::clone(&snap_rf),
+                Arc::clone(&exp_rf),
+            );
+        }
+    });
+
+    let ui_w_pc = ui.as_weak();
+    let st_pc = Arc::clone(&state);
+    ui.on_settings_prune_cache(move || {
+        if let Ok(thumb_dir) = nosved_player_desktop_lib::metadata::resolve_thumbnail_dir() {
+            if let Ok(rep) = st_pc.database().prune_missing_files(None, &thumb_dir) {
+                if let Some(app) = ui_w_pc.upgrade() {
+                    app.set_settings_cache_status(
+                        format!(
+                            "Pruned {} cache row(s), {} thumbnail(s), {} history row(s).",
+                            rep.pruned_cache, rep.pruned_thumbnails, rep.pruned_history
+                        )
+                        .into(),
+                    );
+                }
+            }
+        }
+    });
+
+    let ui_w_ct = ui.as_weak();
+    let st_ct = Arc::clone(&state);
+    ui.on_settings_clear_thumbnails(move || {
+        if let Ok(removed) = st_ct.metadata().clear_all_thumbnails() {
+            let _ = st_ct.database().clear_all_thumbnail_keys();
+            if let Some(app) = ui_w_ct.upgrade() {
+                app.set_settings_cache_status(
+                    format!("Cleared {removed} cached thumbnail(s).").into(),
+                );
+            }
+        }
+    });
+
+    let ui_w_dp = ui.as_weak();
+    ui.on_settings_register_default_player(move || {
+        let _ = nosved_player_desktop_lib::windows::file_association::register_default_player();
+        if let Ok(st) =
+            nosved_player_desktop_lib::windows::file_association::open_windows_default_apps_settings(
+            )
+        {
+            if let Some(app) = ui_w_dp.upgrade() {
+                let msg = if st.is_default {
+                    "Registered as default video player on Windows"
+                } else {
+                    "Registered — select Nosved Player Desktop in Windows Default Apps"
+                };
+                app.set_settings_default_player_status(msg.into());
+            }
+        }
+    });
+
+    // Open CLI file if passed at launch
+    for arg in std::env::args().skip(1) {
+        if arg.starts_with('-') {
+            continue;
+        }
+        if let Ok(valid) =
+            nosved_player_desktop_lib::app::paths::validate_local_path_syntax(&arg, "cliFile")
+        {
+            if valid.is_file() {
+                load_and_play_file(&ui, &state, &valid.to_string_lossy(), None);
+                break;
+            }
+        }
+    }
+
+    ui.run()?;
+    nosved_player_desktop_lib::windows::media_keys::uninstall();
+    let _ = overlay.hide();
+    let _ = state.shutdown();
+    Ok(())
 }

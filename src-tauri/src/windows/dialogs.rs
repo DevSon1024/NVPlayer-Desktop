@@ -1,20 +1,6 @@
 #![allow(clippy::manual_c_str_literals)]
 
-use serde::Serialize;
-use tauri::{AppHandle, Manager};
-
-use crate::errors::{AppError, AppResult};
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct FileDialogSelection {
-    pub canceled: boolean_status::CanceledStatus,
-    pub file_paths: Vec<String>,
-}
-
-mod boolean_status {
-    pub type CanceledStatus = bool;
-}
+use crate::errors::AppResult;
 
 #[cfg(windows)]
 #[repr(C)]
@@ -64,22 +50,6 @@ fn build_filter_buffer(name: &str, exts: &[String]) -> Vec<u16> {
 
     let filter_str = format!("{name}\0{patterns}\0All Files (*.*)\0*.*\0\0");
     filter_str.encode_utf16().collect()
-}
-
-#[tauri::command]
-pub fn dialog_pick_files(
-    app: AppHandle,
-    title: Option<String>,
-    filter_name: Option<String>,
-    extensions: Option<Vec<String>>,
-    allow_multiple: Option<bool>,
-) -> AppResult<Vec<String>> {
-    let hwnd_owner = app
-        .get_webview_window("main")
-        .and_then(|w| w.hwnd().ok())
-        .map(|h| h.0 as isize)
-        .unwrap_or(0);
-    pick_files_with_hwnd(hwnd_owner, title, filter_name, extensions, allow_multiple)
 }
 
 pub fn pick_files_with_hwnd(
@@ -154,7 +124,6 @@ pub fn pick_files_with_hwnd(
             return Ok(Vec::new());
         }
 
-        // Parse null-separated string tokens from buffer
         let mut tokens: Vec<String> = Vec::new();
         let mut start = 0;
         for i in 0..file_buf.len() {
@@ -173,7 +142,6 @@ pub fn pick_files_with_hwnd(
         if tokens.is_empty() {
             return Ok(Vec::new());
         }
-
         if tokens.len() == 1 {
             return Ok(tokens);
         }
@@ -188,240 +156,9 @@ pub fn pick_files_with_hwnd(
 
     #[cfg(not(windows))]
     {
-        let _ = (app, title, filter_name, extensions, allow_multiple);
+        let _ = (hwnd_owner, title, filter_name, extensions, allow_multiple);
         Ok(Vec::new())
     }
-}
-
-#[tauri::command]
-pub fn dialog_save_file(
-    app: AppHandle,
-    title: Option<String>,
-    default_name: Option<String>,
-    filter_name: Option<String>,
-    extension: Option<String>,
-) -> AppResult<Option<String>> {
-    #[cfg(windows)]
-    {
-        use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
-
-        let hwnd_owner = app
-            .get_webview_window("main")
-            .and_then(|w| w.hwnd().ok())
-            .map(|h| h.0 as isize)
-            .unwrap_or(0);
-
-        let filter_label = filter_name.unwrap_or_else(|| "File".to_string());
-        let exts = extension.into_iter().collect::<Vec<_>>();
-        let filter_u16 = build_filter_buffer(&filter_label, &exts);
-
-        let title_str = title.unwrap_or_else(|| "Save File".to_string());
-        let title_u16: Vec<u16> = format!("{title_str}\0").encode_utf16().collect();
-
-        let mut file_buf = vec![0u16; 4096];
-        if let Some(def) = default_name {
-            let def_u16: Vec<u16> = def.encode_utf16().collect();
-            let copy_len = def_u16.len().min(file_buf.len() - 1);
-            file_buf[..copy_len].copy_from_slice(&def_u16[..copy_len]);
-        }
-
-        let flags = 0x00080000 | 0x00000800 | 0x00000002 | 0x00000008;
-
-        let mut ofn = OPENFILENAMEW {
-            lStructSize: std::mem::size_of::<OPENFILENAMEW>() as u32,
-            hwndOwner: hwnd_owner,
-            hInstance: 0,
-            lpstrFilter: filter_u16.as_ptr(),
-            lpstrCustomFilter: std::ptr::null_mut(),
-            nMaxCustFilter: 0,
-            nFilterIndex: 1,
-            lpstrFile: file_buf.as_mut_ptr(),
-            nMaxFile: file_buf.len() as u32,
-            lpstrFileTitle: std::ptr::null_mut(),
-            nMaxFileTitle: 0,
-            lpstrInitialDir: std::ptr::null(),
-            lpstrTitle: title_u16.as_ptr(),
-            Flags: flags,
-            nFileOffset: 0,
-            nFileExtension: 0,
-            lpstrDefExt: std::ptr::null(),
-            lCustData: 0,
-            lpfnHook: std::ptr::null(),
-            lpTemplateName: std::ptr::null(),
-            pvReserved: std::ptr::null_mut(),
-            dwReserved: 0,
-            FlagsEx: 0,
-        };
-
-        let dll_name: Vec<u16> = "comdlg32.dll\0".encode_utf16().collect();
-        let success = unsafe {
-            let h_module = LoadLibraryW(dll_name.as_ptr());
-            if h_module.is_null() {
-                return Ok(None);
-            }
-            let proc_addr = GetProcAddress(h_module, b"GetSaveFileNameW\0".as_ptr());
-            if proc_addr.is_none() {
-                return Ok(None);
-            }
-            let get_save_file_name: DialogFn = std::mem::transmute(proc_addr.unwrap());
-            get_save_file_name(&mut ofn) != 0
-        };
-
-        if !success {
-            return Ok(None);
-        }
-
-        let null_pos = file_buf
-            .iter()
-            .position(|&c| c == 0)
-            .unwrap_or(file_buf.len());
-        let res = String::from_utf16_lossy(&file_buf[..null_pos]);
-        if res.trim().is_empty() {
-            Ok(None)
-        } else {
-            Ok(Some(res))
-        }
-    }
-
-    #[cfg(not(windows))]
-    {
-        let _ = (app, title, default_name, filter_name, extension);
-        Ok(None)
-    }
-}
-
-#[tauri::command]
-pub fn shell_show_item_in_folder(file_path: String) -> AppResult<bool> {
-    let path = std::path::Path::new(&file_path);
-    if !path.exists() {
-        return Err(AppError::InvalidInput(format!(
-            "Target file does not exist: {file_path}"
-        )));
-    }
-
-    #[cfg(windows)]
-    {
-        let arg = format!("/select,\"{}\"", path.display());
-        std::process::Command::new("explorer.exe")
-            .arg(arg)
-            .spawn()
-            .map_err(|err| AppError::Internal(format!("Failed to open folder: {err}")))?;
-    }
-
-    Ok(true)
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SettingsFileResult {
-    pub canceled: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub file_path: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub data: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
-}
-
-#[tauri::command]
-pub fn dialog_export_settings_file(
-    app: AppHandle,
-    settings_json: String,
-) -> AppResult<SettingsFileResult> {
-    let now_str = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-    let default_name = format!("nosved_settings_{now_str}.json");
-    let chosen = dialog_save_file(
-        app,
-        Some("Export Nosved Player Settings".to_string()),
-        Some(default_name),
-        Some("JSON Settings File".to_string()),
-        Some("json".to_string()),
-    )?;
-    let path = match chosen {
-        Some(p) => p,
-        None => {
-            return Ok(SettingsFileResult {
-                canceled: true,
-                file_path: None,
-                data: None,
-                error: None,
-            })
-        }
-    };
-
-    match std::fs::write(&path, settings_json) {
-        Ok(_) => Ok(SettingsFileResult {
-            canceled: false,
-            file_path: Some(path),
-            data: None,
-            error: None,
-        }),
-        Err(err) => Ok(SettingsFileResult {
-            canceled: false,
-            file_path: None,
-            data: None,
-            error: Some(format!("Failed to write file: {err}")),
-        }),
-    }
-}
-
-#[tauri::command]
-pub fn dialog_import_settings_file(app: AppHandle) -> AppResult<SettingsFileResult> {
-    let chosen = dialog_pick_files(
-        app,
-        Some("Import Nosved Player Settings".to_string()),
-        Some("JSON Settings File".to_string()),
-        Some(vec!["json".to_string()]),
-        Some(false),
-    )?;
-
-    if chosen.is_empty() {
-        return Ok(SettingsFileResult {
-            canceled: true,
-            file_path: None,
-            data: None,
-            error: None,
-        });
-    }
-
-    let path = &chosen[0];
-    match std::fs::read_to_string(path) {
-        Ok(content) => {
-            if serde_json::from_str::<serde_json::Value>(&content).is_err() {
-                return Ok(SettingsFileResult {
-                    canceled: false,
-                    file_path: Some(path.clone()),
-                    data: None,
-                    error: Some("Invalid JSON file".to_string()),
-                });
-            }
-            Ok(SettingsFileResult {
-                canceled: false,
-                file_path: Some(path.clone()),
-                data: Some(content),
-                error: None,
-            })
-        }
-        Err(err) => Ok(SettingsFileResult {
-            canceled: false,
-            file_path: Some(path.clone()),
-            data: None,
-            error: Some(format!("Failed to read file: {err}")),
-        }),
-    }
-}
-
-#[tauri::command]
-pub fn dialog_pick_folder(app: AppHandle, title: Option<String>) -> AppResult<Option<String>> {
-    let hwnd_owner = app
-        .get_webview_window("main")
-        .and_then(|w| w.hwnd().ok())
-        .map(|h| h.0 as isize)
-        .unwrap_or(0);
-    pick_folder_with_hwnd(hwnd_owner, title)
 }
 
 pub fn pick_folder_with_hwnd(hwnd_owner: isize, title: Option<String>) -> AppResult<Option<String>> {
@@ -460,8 +197,13 @@ pub fn pick_folder_with_hwnd(hwnd_owner: isize, title: Option<String>) -> AppRes
 
         type CoInitExFn = unsafe extern "system" fn(*mut c_void, u32) -> i32;
         type CoUninitFn = unsafe extern "system" fn();
-        type CoCreateInstFn =
-            unsafe extern "system" fn(*const Guid, *mut c_void, u32, *const Guid, *mut *mut c_void) -> i32;
+        type CoCreateInstFn = unsafe extern "system" fn(
+            *const Guid,
+            *mut c_void,
+            u32,
+            *const Guid,
+            *mut *mut c_void,
+        ) -> i32;
         type CoTaskMemFreeFn = unsafe extern "system" fn(*mut c_void);
 
         let ole32_name: Vec<u16> = "ole32.dll\0".encode_utf16().collect();
@@ -508,10 +250,7 @@ pub fn pick_folder_with_hwnd(hwnd_owner: isize, title: Option<String>) -> AppRes
                 return Ok(None);
             }
 
-            // COM vtable helpers: IUnknown::Release is index 2;
-            // IModalWindow::Show is 3; IFileDialog::SetOptions is 9, GetOptions is 10, SetTitle is 17, GetResult is 20
             let vtbl = *(dialog as *const *const *const c_void);
-
             let get_options: unsafe extern "system" fn(*mut c_void, *mut u32) -> i32 =
                 std::mem::transmute(*vtbl.add(10));
             let set_options: unsafe extern "system" fn(*mut c_void, u32) -> i32 =
@@ -527,7 +266,10 @@ pub fn pick_folder_with_hwnd(hwnd_owner: isize, title: Option<String>) -> AppRes
 
             let mut opts: u32 = 0;
             if get_options(dialog, &mut opts) >= 0 {
-                let _ = set_options(dialog, opts | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST);
+                let _ = set_options(
+                    dialog,
+                    opts | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST,
+                );
             }
 
             if let Some(ref t) = title {
@@ -540,14 +282,18 @@ pub fn pick_folder_with_hwnd(hwnd_owner: isize, title: Option<String>) -> AppRes
                 let mut item: *mut c_void = std::ptr::null_mut();
                 if get_result(dialog, &mut item) >= 0 && !item.is_null() {
                     let item_vtbl = *(item as *const *const *const c_void);
-                    // IShellItem::GetDisplayName is index 5, IUnknown::Release is 2
-                    let get_display_name: unsafe extern "system" fn(*mut c_void, u32, *mut *mut u16) -> i32 =
-                        std::mem::transmute(*item_vtbl.add(5));
+                    let get_display_name: unsafe extern "system" fn(
+                        *mut c_void,
+                        u32,
+                        *mut *mut u16,
+                    ) -> i32 = std::mem::transmute(*item_vtbl.add(5));
                     let item_release: unsafe extern "system" fn(*mut c_void) -> u32 =
                         std::mem::transmute(*item_vtbl.add(2));
 
                     let mut psz_path: *mut u16 = std::ptr::null_mut();
-                    if get_display_name(item, SIGDN_FILESYSPATH, &mut psz_path) >= 0 && !psz_path.is_null() {
+                    if get_display_name(item, SIGDN_FILESYSPATH, &mut psz_path) >= 0
+                        && !psz_path.is_null()
+                    {
                         let mut len = 0usize;
                         while *psz_path.add(len) != 0 {
                             len += 1;
@@ -572,7 +318,7 @@ pub fn pick_folder_with_hwnd(hwnd_owner: isize, title: Option<String>) -> AppRes
 
     #[cfg(not(windows))]
     {
-        let _ = (app, title);
+        let _ = (hwnd_owner, title);
         Ok(None)
     }
 }
