@@ -1,0 +1,190 @@
+import { FluentTokens, NavDestination, ThemeKind } from "tokens.slint";
+import { Sidebar } from "components/Sidebar.slint";
+
+export { FluentTokens, NavDestination, ThemeKind }
+
+export component MainWindow inherits Window {
+    title: "Nosved Player Desktop";
+    preferred-width: 1200px;
+    preferred-height: 800px;
+    min-width: 360px;
+    min-height: 420px;
+    background: FluentTokens.bg-window;
+
+    in-out property <NavDestination> active-nav: NavDestination.home;
+    in-out property <bool> sidebar-collapsed: false;
+    in property <int> video-count: 0;
+    in property <int> playlist-count: 0;
+    in property <string> status-banner: "Native Slint UI ready";
+
+    callback navigate(NavDestination);
+    callback open-file-clicked();
+    callback open-url-clicked();
+    callback search-clicked();
+    callback toggle-sidebar();
+
+    property <bool> is-compact: root.width < 640px;
+
+    VerticalLayout {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        HorizontalLayout {
+            vertical-stretch: 1;
+
+            if !is-compact : Sidebar {
+                active-nav <=> root.active-nav;
+                collapsed <=> root.sidebar-collapsed;
+                video-count: root.video-count;
+                playlist-count: root.playlist-count;
+                navigate(dest) => {
+                    root.active-nav = dest;
+                    root.navigate(dest);
+                }
+                open-url-clicked => { root.open-url-clicked(); }
+                search-clicked => { root.search-clicked(); }
+                toggle-collapse => {
+                    root.sidebar-collapsed = !root.sidebar-collapsed;
+                    root.toggle-sidebar();
+                }
+            }
+
+            // Primary Workspace Area
+            Rectangle {
+                horizontal-stretch: 1;
+                background: FluentTokens.bg-window;
+
+                VerticalLayout {
+                    padding: is-compact ? 16px : 28px;
+                    spacing: 16px;
+
+                    HorizontalLayout {
+                        alignment: space-between;
+                        height: 36px;
+
+                        Text {
+                            text: active-nav == NavDestination.home ? "Home"
+                                : active-nav == NavDestination.library ? "Media Library"
+                                : active-nav == NavDestination.playlists ? "Playlists"
+                                : active-nav == NavDestination.recent ? "Recently Played"
+                                : active-nav == NavDestination.settings ? "Settings"
+                                : "Player";
+                            font-size: 22px;
+                            font-weight: 600;
+                            color: FluentTokens.text-primary;
+                            vertical-alignment: center;
+                        }
+
+                        Rectangle {
+                            width: 120px;
+                            height: 32px;
+                            border-radius: FluentTokens.radius-md;
+                            background: open-touch.has-hover ? FluentTokens.accent : FluentTokens.bg-card;
+                            border-width: 1px;
+                            border-color: FluentTokens.border-card;
+
+                            Text {
+                                text: "Open File";
+                                font-size: 12px;
+                                font-weight: 600;
+                                color: open-touch.has-hover ? FluentTokens.text-on-accent : FluentTokens.text-primary;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+
+                            open-touch := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.open-file-clicked(); }
+                            }
+                        }
+                    }
+
+                    // Active Shell Card
+                    Rectangle {
+                        vertical-stretch: 1;
+                        border-radius: FluentTokens.radius-xl;
+                        background: FluentTokens.bg-card;
+                        border-width: 1px;
+                        border-color: FluentTokens.border-card;
+
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 10px;
+                            padding: 24px;
+
+                            Text {
+                                text: "Nosved Player Desktop · Native Slint Shell";
+                                font-size: 18px;
+                                font-weight: 600;
+                                color: FluentTokens.text-primary;
+                                horizontal-alignment: center;
+                            }
+
+                            Text {
+                                text: root.status-banner;
+                                font-size: 13px;
+                                color: FluentTokens.text-secondary;
+                                horizontal-alignment: center;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Compact Bottom Navigation Bar (< 640px)
+        if is-compact : Rectangle {
+            height: 56px;
+            background: FluentTokens.bg-sidebar;
+
+            Rectangle {
+                y: 0;
+                width: parent.width;
+                height: 1px;
+                background: FluentTokens.border-subtle;
+            }
+
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+
+                for item in [
+                    { dest: NavDestination.home, label: "Home", glyph: "⌂" },
+                    { dest: NavDestination.library, label: "Library", glyph: "▤" },
+                    { dest: NavDestination.playlists, label: "Playlists", glyph: "≡" },
+                    { dest: NavDestination.recent, label: "Recent", glyph: "◷" },
+                    { dest: NavDestination.settings, label: "Settings", glyph: "⚙" },
+                ] : Rectangle {
+                    horizontal-stretch: 1;
+                    background: transparent;
+
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 2px;
+                        Text {
+                            text: item.glyph;
+                            font-size: 16px;
+                            color: root.active-nav == item.dest ? FluentTokens.accent : FluentTokens.text-secondary;
+                            horizontal-alignment: center;
+                        }
+                        Text {
+                            text: item.label;
+                            font-size: 10px;
+                            color: root.active-nav == item.dest ? FluentTokens.accent : FluentTokens.text-secondary;
+                            horizontal-alignment: center;
+                        }
+                    }
+
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.active-nav = item.dest;
+                            root.navigate(item.dest);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,300 @@
+import { FluentTokens, NavDestination } from "../tokens.slint";
+
+component NavItem inherits Rectangle {
+    in property <string> label;
+    in property <string> glyph;
+    in property <bool> active: false;
+    in property <bool> collapsed: false;
+    callback clicked();
+
+    height: 38px;
+    border-radius: FluentTokens.radius-md;
+    background: active
+        ? FluentTokens.bg-subtle-active
+        : touch.has-hover ? FluentTokens.bg-subtle-hover : transparent;
+
+    animate background { duration: 120ms; easing: ease-out; }
+
+    // Left Fluent active pill indicator
+    Rectangle {
+        visible: active;
+        x: 2px;
+        y: (parent.height - 16px) / 2;
+        width: 3px;
+        height: 16px;
+        border-radius: 2px;
+        background: FluentTokens.accent;
+    }
+
+    HorizontalLayout {
+        padding-left: collapsed ? 0px : 12px;
+        padding-right: collapsed ? 0px : 12px;
+        spacing: 10px;
+        alignment: collapsed ? center : start;
+
+        Text {
+            text: glyph;
+            font-size: 15px;
+            color: active ? FluentTokens.accent : FluentTokens.text-secondary;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+            width: 20px;
+        }
+
+        if !collapsed : Text {
+            text: label;
+            font-size: 13px;
+            font-weight: active ? 600 : 400;
+            color: active ? FluentTokens.text-primary : FluentTokens.text-secondary;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component Sidebar inherits Rectangle {
+    in-out property <NavDestination> active-nav: NavDestination.home;
+    in-out property <bool> collapsed: false;
+    in property <int> video-count: 0;
+    in property <int> playlist-count: 0;
+
+    callback navigate(NavDestination);
+    callback open-url-clicked();
+    callback search-clicked();
+    callback toggle-collapse();
+
+    width: collapsed ? 68px : 228px;
+    background: FluentTokens.bg-sidebar;
+
+    animate width { duration: 180ms; easing: cubic-bezier(0.2, 0, 0, 1); }
+
+    // Right hairline border
+    Rectangle {
+        x: parent.width - 1px;
+        y: 0;
+        width: 1px;
+        height: parent.height;
+        background: FluentTokens.border-subtle;
+    }
+
+    VerticalLayout {
+        padding: 10px;
+        spacing: 6px;
+
+        // Brand Header + Collapse Toggle
+        HorizontalLayout {
+            height: 40px;
+            padding-left: collapsed ? 4px : 6px;
+            padding-right: 4px;
+            spacing: 8px;
+            alignment: collapsed ? center : space-between;
+
+            if !collapsed : HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+
+                Rectangle {
+                    width: 28px;
+                    height: 28px;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: FluentTokens.radius-md;
+                    background: FluentTokens.accent;
+
+                    Text {
+                        text: "N";
+                        font-size: 15px;
+                        font-weight: 700;
+                        color: FluentTokens.text-on-accent;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 1px;
+                    Text {
+                        text: "Nosved Player";
+                        font-size: 13px;
+                        font-weight: 600;
+                        color: FluentTokens.text-primary;
+                    }
+                    Text {
+                        text: "NATIVE RUST";
+                        font-size: 9px;
+                        font-weight: 600;
+                        letter-spacing: 0.8px;
+                        color: FluentTokens.accent;
+                    }
+                }
+            }
+
+            Rectangle {
+                width: 28px;
+                height: 28px;
+                y: (parent.height - self.height) / 2;
+                border-radius: FluentTokens.radius-md;
+                background: collapse-touch.has-hover ? FluentTokens.bg-subtle-hover : transparent;
+
+                Text {
+                    text: collapsed ? "»" : "«";
+                    font-size: 14px;
+                    color: FluentTokens.text-secondary;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+
+                collapse-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.toggle-collapse(); }
+                }
+            }
+        }
+
+        // Quick Search Pill
+        Rectangle {
+            height: 34px;
+            border-radius: FluentTokens.radius-md;
+            background: search-touch.has-hover ? FluentTokens.bg-card-hover : FluentTokens.bg-card;
+            border-width: 1px;
+            border-color: FluentTokens.border-card;
+
+            HorizontalLayout {
+                padding-left: collapsed ? 0px : 10px;
+                padding-right: collapsed ? 0px : 10px;
+                alignment: collapsed ? center : space-between;
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: "⌕";
+                        font-size: 14px;
+                        color: FluentTokens.text-tertiary;
+                        vertical-alignment: center;
+                    }
+                    if !collapsed : Text {
+                        text: "Search...";
+                        font-size: 12px;
+                        color: FluentTokens.text-tertiary;
+                        vertical-alignment: center;
+                    }
+                }
+
+                if !collapsed : Text {
+                    text: "Ctrl+F";
+                    font-size: 10px;
+                    color: FluentTokens.text-tertiary;
+                    vertical-alignment: center;
+                }
+            }
+
+            search-touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.search-clicked(); }
+            }
+        }
+
+        if !collapsed : Text {
+            text: "MEDIA WORKSPACES";
+            font-size: 10px;
+            font-weight: 600;
+            letter-spacing: 0.6px;
+            color: FluentTokens.text-tertiary;
+            height: 22px;
+            vertical-alignment: bottom;
+        }
+
+        NavItem {
+            label: "Home";
+            glyph: "⌂";
+            active: active-nav == NavDestination.home;
+            collapsed: collapsed;
+            clicked => { root.navigate(NavDestination.home); }
+        }
+        NavItem {
+            label: video-count > 0 ? "Library (" + video-count + ")" : "Library";
+            glyph: "▤";
+            active: active-nav == NavDestination.library;
+            collapsed: collapsed;
+            clicked => { root.navigate(NavDestination.library); }
+        }
+        NavItem {
+            label: playlist-count > 0 ? "Playlists (" + playlist-count + ")" : "Playlists";
+            glyph: "≡";
+            active: active-nav == NavDestination.playlists;
+            collapsed: collapsed;
+            clicked => { root.navigate(NavDestination.playlists); }
+        }
+        NavItem {
+            label: "Recent";
+            glyph: "◷";
+            active: active-nav == NavDestination.recent;
+            collapsed: collapsed;
+            clicked => { root.navigate(NavDestination.recent); }
+        }
+
+        if !collapsed : Text {
+            text: "SYSTEM";
+            font-size: 10px;
+            font-weight: 600;
+            letter-spacing: 0.6px;
+            color: FluentTokens.text-tertiary;
+            height: 22px;
+            vertical-alignment: bottom;
+        }
+
+        NavItem {
+            label: "Open URL";
+            glyph: "⊕";
+            active: false;
+            collapsed: collapsed;
+            clicked => { root.open-url-clicked(); }
+        }
+        NavItem {
+            label: "Settings";
+            glyph: "⚙";
+            active: active-nav == NavDestination.settings;
+            collapsed: collapsed;
+            clicked => { root.navigate(NavDestination.settings); }
+        }
+
+        // Spacer
+        Rectangle { vertical-stretch: 1; }
+
+        // Native Runtime Status Pill
+        Rectangle {
+            height: 36px;
+            border-radius: FluentTokens.radius-md;
+            background: FluentTokens.bg-card;
+            border-width: 1px;
+            border-color: FluentTokens.border-card;
+
+            HorizontalLayout {
+                padding-left: collapsed ? 0px : 10px;
+                padding-right: collapsed ? 0px : 10px;
+                spacing: 8px;
+                alignment: collapsed ? center : start;
+
+                Rectangle {
+                    width: 8px;
+                    height: 8px;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: 4px;
+                    background: #22c55e;
+                }
+
+                if !collapsed : Text {
+                    text: "Pure Rust · Zero WebView";
+                    font-size: 11px;
+                    color: FluentTokens.text-secondary;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+}

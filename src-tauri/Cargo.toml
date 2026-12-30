@@ -10,11 +10,27 @@ rust-version = "1.77.2"
 name = "nosved_player_desktop_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+[[bin]]
+name = "nosved-player-desktop"
+path = "src/main.rs"
+
+[[bin]]
+name = "nosved-slint"
+path = "src/bin/nosved_slint.rs"
+required-features = ["slint-ui"]
+
+[features]
+default = []
+slint-ui = ["dep:slint", "dep:slint-build", "dep:raw-window-handle"]
+
 [build-dependencies]
 tauri-build = { version = "2.7.4", features = [] }
+slint-build = { version = "1", optional = true }
 
 [dependencies]
 tauri = { version = "2.12.5", features = [] }
+slint = { version = "1", optional = true, features = ["raw-window-handle-06"] }
+raw-window-handle = { version = "0.6", optional = true }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 thiserror = "2.0.21"
