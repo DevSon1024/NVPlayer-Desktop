@@ -1,0 +1,37 @@
+import { FluentTokens } from "../tokens.slint";
+
+export component M3Switch inherits Rectangle {
+    in-out property <bool> checked: false;
+    in property <bool> enabled: true;
+    callback toggled(bool);
+
+    width: 44px;
+    height: 24px;
+    border-radius: 12px;
+    background: root.checked ? FluentTokens.accent : FluentTokens.surface-container-highest;
+    border-width: root.checked ? 0px : 1px;
+    border-color: touch.has-hover ? FluentTokens.outline : FluentTokens.border-card;
+    opacity: root.enabled ? 1.0 : 0.45;
+
+    animate background { duration: FluentTokens.anim-fast; easing: cubic-bezier(0.1, 0.9, 0.2, 1); }
+
+    Rectangle {
+        width: 18px;
+        height: 18px;
+        y: (parent.height - self.height) / 2;
+        x: root.checked ? parent.width - self.width - 3px : 3px;
+        border-radius: 9px;
+        background: root.checked ? FluentTokens.text-on-accent : FluentTokens.text-secondary;
+
+        animate x { duration: FluentTokens.anim-fast; easing: cubic-bezier(0.2, 0, 0, 1); }
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => {
+            root.checked = !root.checked;
+            root.toggled(root.checked);
+        }
+    }
+}

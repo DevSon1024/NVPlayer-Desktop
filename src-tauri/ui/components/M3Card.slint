@@ -1,0 +1,29 @@
+import { FluentTokens } from "../tokens.slint";
+
+export component M3Card inherits Rectangle {
+    in property <bool> selected: false;
+    in property <bool> interactive: true;
+    callback clicked();
+    callback double-clicked();
+
+    border-radius: FluentTokens.radius-xl;
+    background: root.interactive && touch.has-hover
+        ? FluentTokens.bg-card-hover
+        : FluentTokens.bg-card;
+    border-width: root.selected ? 2px : 1px;
+    border-color: root.selected
+        ? FluentTokens.accent
+        : (root.interactive && touch.has-hover ? FluentTokens.accent-border : FluentTokens.border-card);
+
+    animate background { duration: FluentTokens.anim-fast; easing: cubic-bezier(0.1, 0.9, 0.2, 1); }
+    animate border-color { duration: FluentTokens.anim-fast; easing: ease-out; }
+
+    @children
+
+    touch := TouchArea {
+        enabled: root.interactive;
+        mouse-cursor: root.interactive ? pointer : default;
+        clicked => { root.clicked(); }
+        double-clicked => { root.double-clicked(); }
+    }
+}

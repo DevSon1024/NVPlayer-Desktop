@@ -90,6 +90,8 @@ export global FluentTokens {
     in-out property <string> accent-preset: "default";
     in-out property <bool> high-contrast: false;
     in-out property <bool> compact-ui: false;
+    in-out property <bool> reduced-motion: false;
+    in-out property <bool> window-active: true;
 
     out property <bool> is-light: theme == ThemeKind.light;
     out property <bool> is-amoled: theme == ThemeKind.amoled;
@@ -265,4 +267,13 @@ export global FluentTokens {
     out property <length> breakpoint-medium: 1024px;
     out property <length> breakpoint-short: 560px;
     out property <float> card-aspect: 1.7777778;
+
+    // Motion & Reduced-Motion Durations
+    out property <duration> anim-fast: reduced-motion ? 0ms : 150ms;
+    out property <duration> anim-normal: reduced-motion ? 0ms : 250ms;
+    out property <duration> anim-slow: reduced-motion ? 0ms : 350ms;
+    out property <duration> anim-sidebar: reduced-motion ? 0ms : 180ms;
+    out property <duration> anim-nav-slide: reduced-motion ? 0ms : 220ms;
+    out property <duration> anim-nav-push: reduced-motion ? 0ms : 160ms;
+    out property <duration> anim-spring-back: reduced-motion ? 0ms : 200ms;
 }

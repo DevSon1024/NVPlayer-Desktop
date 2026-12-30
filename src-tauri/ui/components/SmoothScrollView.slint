@@ -1,0 +1,53 @@
+import { FluentTokens } from "../tokens.slint";
+
+export component SmoothScrollView inherits Rectangle {
+    in-out property <length> viewport-y <=> flick.viewport-y;
+    in property <length> content-height: flick.content-height;
+    in property <length> content-width: flick.content-width;
+
+    background: transparent;
+    clip: true;
+
+    flick := Flickable {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        interactive: true;
+
+        @children
+    }
+
+    // Thin themed overlay vertical scrollbar (only visible when scrollable)
+    if flick.content-height > flick.height : Rectangle {
+        x: parent.width - 8px;
+        y: 4px;
+        width: 6px;
+        height: parent.height - 8px;
+        background: transparent;
+
+        thumb := Rectangle {
+            width: sb-touch.has-hover || sb-touch.pressed ? 6px : 4px;
+            x: parent.width - self.width;
+            height: max(28px, parent.height * (flick.height / max(1px, flick.content-height)));
+            y: (parent.height - self.height) * clamp(-flick.viewport-y / max(1px, flick.content-height - flick.height), 0.0, 1.0);
+            border-radius: 3px;
+            background: sb-touch.has-hover || sb-touch.pressed
+                ? FluentTokens.text-secondary.with-alpha(0.55)
+                : FluentTokens.text-tertiary.with-alpha(0.32);
+
+            animate width { duration: FluentTokens.anim-fast; easing: ease-out; }
+            animate background { duration: FluentTokens.anim-fast; easing: ease-out; }
+        }
+
+        sb-touch := TouchArea {
+            mouse-cursor: pointer;
+            moved => {
+                if (self.pressed && flick.content-height > flick.height) {
+                    let ratio = clamp(self.mouse-y / max(1px, parent.height), 0.0, 1.0);
+                    flick.viewport-y = -(flick.content-height - flick.height) * ratio;
+                }
+            }
+        }
+    }
+}

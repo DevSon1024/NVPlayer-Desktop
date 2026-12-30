@@ -406,6 +406,41 @@ fn persist_last_visited_route(
     }
 }
 
+fn trigger_nav_transition(ui: &MainWindow, direction: &str) {
+    if ui.get_active_nav() == NavDestination::Player {
+        ui.set_nav_offset_x(0.0);
+        ui.set_nav_offset_y(0.0);
+        ui.set_nav_opacity(1.0);
+        return;
+    }
+    match direction {
+        "back" => {
+            ui.set_nav_offset_x(-28.0);
+            ui.set_nav_offset_y(0.0);
+            ui.set_nav_opacity(0.45);
+        }
+        "forward" => {
+            ui.set_nav_offset_x(28.0);
+            ui.set_nav_offset_y(0.0);
+            ui.set_nav_opacity(0.45);
+        }
+        _ => {
+            ui.set_nav_offset_x(0.0);
+            ui.set_nav_offset_y(8.0);
+            ui.set_nav_opacity(0.78);
+        }
+    }
+    let ui_w = ui.as_weak();
+    let timer = Timer::default();
+    timer.start(TimerMode::SingleShot, Duration::from_millis(16), move || {
+        if let Some(app) = ui_w.upgrade() {
+            app.set_nav_offset_x(0.0);
+            app.set_nav_offset_y(0.0);
+            app.set_nav_opacity(1.0);
+        }
+    });
+}
+
 fn apply_nav_entry(
     ui: &MainWindow,
     state: &AppState,
@@ -1136,12 +1171,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             label,
         };
         let mut hist = nav_hist_cb.borrow_mut();
-        hist.navigate(entry.clone());
+        let pushed = hist.navigate(entry.clone());
         if dest != NavDestination::Player {
             *prev_nav_cb.borrow_mut() = dest;
         }
         if let Some(app) = ui_w_nav_refresh.upgrade() {
             apply_nav_entry(&app, &state_nav, &hist, &entry);
+            if pushed {
+                trigger_nav_transition(&app, "push");
+            }
         }
     });
 
@@ -1158,6 +1196,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     *prev_gb.borrow_mut() = to_nav_destination(target.view);
                 }
                 apply_nav_entry(&app, &st_gb, &hist, &target);
+                trigger_nav_transition(&app, "back");
             }
         }
     });
@@ -1175,6 +1214,98 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     *prev_gf.borrow_mut() = to_nav_destination(target.view);
                 }
                 apply_nav_entry(&app, &st_gf, &hist, &target);
+                trigger_nav_transition(&app, "forward");
+            }
+        }
+    });
+
+    // Cancelable 2-finger touchpad swipe navigation (zero idle timers)
+    let swipe_ctrl = Rc::new(RefCell::new(
+        nosved_player_desktop_lib::ui_bridge::swipe::SwipeNavigationController::new(),
+    ));
+    let swipe_settle_timer = Rc::new(Timer::default());
+    let ui_w_sw = ui.as_weak();
+    let hist_sw = Rc::clone(&nav_history);
+    let swipe_ctrl_cb = Rc::clone(&swipe_ctrl);
+    let swipe_timer_cb = Rc::clone(&swipe_settle_timer);
+    ui.on_swipe_scroll_delta(move |dx, dy| {
+        use nosved_player_desktop_lib::ui_bridge::swipe::{SwipeDirection, SETTLE_TIMEOUT_MS};
+        let Some(app) = ui_w_sw.upgrade() else {
+            return;
+        };
+        let blocked = app.get_is_fullscreen()
+            || app.get_is_drawer_open()
+            || app.get_show_open_url()
+            || app.get_show_audio_sub()
+            || app.get_show_media_info()
+            || app.get_show_search()
+            || app.get_show_context_menu()
+            || app.get_active_nav() == NavDestination::Player;
+        let can_player = app.get_has_active_media();
+        let (can_back, can_fwd, back_lbl, fwd_lbl) = {
+            let hist = hist_sw.borrow();
+            (
+                hist.can_go_back(can_player),
+                hist.can_go_forward(can_player),
+                hist.back_entry(can_player)
+                    .map(|e| e.label.clone())
+                    .unwrap_or_else(|| "Previous Page".to_string()),
+                hist.forward_entry(can_player)
+                    .map(|e| e.label.clone())
+                    .unwrap_or_else(|| "Next Page".to_string()),
+            )
+        };
+        let now_ms = nosved_player_desktop_lib::db::current_epoch_millis() as u64;
+        if let Some(vis) = swipe_ctrl_cb
+            .borrow_mut()
+            .feed_wheel(dx, dy, now_ms, !blocked, can_back, can_fwd)
+        {
+            let is_back = vis.direction != Some(SwipeDirection::Forward);
+            app.set_swipe_active(vis.active);
+            app.set_swipe_settling(vis.settling);
+            app.set_swipe_is_back(is_back);
+            app.set_swipe_progress(vis.progress);
+            app.set_swipe_armed(vis.armed);
+            app.set_swipe_visual_offset(vis.visual_offset);
+            app.set_workspace_parallax_x(vis.parallax_x);
+            app.set_swipe_label(if is_back { back_lbl } else { fwd_lbl }.into());
+
+            if vis.active {
+                let ui_w_st = app.as_weak();
+                let ctrl_st = Rc::clone(&swipe_ctrl_cb);
+                swipe_timer_cb.start(
+                    TimerMode::SingleShot,
+                    Duration::from_millis(SETTLE_TIMEOUT_MS),
+                    move || {
+                        let now = nosved_player_desktop_lib::db::current_epoch_millis() as u64;
+                        let (committed, settled) = ctrl_st.borrow_mut().settle(now);
+                        if let Some(a) = ui_w_st.upgrade() {
+                            a.set_swipe_active(settled.active);
+                            a.set_swipe_settling(settled.settling);
+                            a.set_swipe_progress(settled.progress);
+                            a.set_swipe_armed(settled.armed);
+                            a.set_swipe_visual_offset(settled.visual_offset);
+                            a.set_workspace_parallax_x(settled.parallax_x);
+                            match committed {
+                                Some(SwipeDirection::Back) => a.invoke_go_back(),
+                                Some(SwipeDirection::Forward) => a.invoke_go_forward(),
+                                None => {
+                                    let ui_w_clr = a.as_weak();
+                                    let clr_timer = Timer::default();
+                                    clr_timer.start(
+                                        TimerMode::SingleShot,
+                                        Duration::from_millis(200),
+                                        move || {
+                                            if let Some(ap) = ui_w_clr.upgrade() {
+                                                ap.set_swipe_settling(false);
+                                            }
+                                        },
+                                    );
+                                }
+                            }
+                        }
+                    },
+                );
             }
         }
     });

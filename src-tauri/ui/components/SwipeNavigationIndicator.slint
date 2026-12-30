@@ -1,0 +1,92 @@
+import { FluentTokens } from "../tokens.slint";
+import { AppIcon } from "Icons.slint";
+
+export component SwipeNavigationIndicator inherits Rectangle {
+    in property <bool> active: false;
+    in property <bool> settling: false;
+    in property <bool> is-back: true;
+    in property <float> progress: 0.0;
+    in property <bool> armed: false;
+    in property <length> visual-offset: 0px;
+    in property <string> label: "Previous Page";
+
+    visible: root.active || root.settling;
+    background: transparent;
+
+    private property <length> shift-x: root.is-back
+        ? min(115px, abs(root.visual-offset) * 0.68)
+        : -min(115px, abs(root.visual-offset) * 0.68);
+
+    pill := Rectangle {
+        height: 44px;
+        width: inner.preferred-width + 24px;
+        x: root.is-back
+            ? (12px + root.shift-x)
+            : (parent.width - self.width - 12px + root.shift-x);
+        y: (parent.height - self.height) / 2;
+        border-radius: 22px;
+        background: root.armed ? FluentTokens.accent-container : FluentTokens.bg-flyout;
+        border-width: root.armed ? 1.5px : 1px;
+        border-color: root.armed ? FluentTokens.accent : FluentTokens.border-card;
+        opacity: root.settling ? 0.0 : clamp(0.45 + root.progress * 0.55, 0.0, 1.0);
+        drop-shadow-blur: 18px;
+        drop-shadow-color: #00000050;
+        drop-shadow-offset-y: 4px;
+
+        animate x { duration: FluentTokens.anim-spring-back; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+        animate opacity { duration: FluentTokens.anim-fast; easing: ease-out; }
+        animate background { duration: FluentTokens.anim-fast; easing: ease-out; }
+
+        inner := HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 14px;
+            spacing: 10px;
+
+            if root.is-back : Rectangle {
+                width: 28px;
+                height: 28px;
+                y: (parent.height - self.height) / 2;
+                border-radius: 14px;
+                background: root.armed ? FluentTokens.accent : FluentTokens.surface-container-highest;
+                border-width: 2px;
+                border-color: root.armed ? FluentTokens.accent : FluentTokens.accent.with-alpha(clamp(root.progress, 0.15, 1.0));
+
+                AppIcon {
+                    name: "arrow-left";
+                    size: 14px;
+                    icon-color: root.armed ? FluentTokens.text-on-accent : FluentTokens.text-primary;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                }
+            }
+
+            Text {
+                text: root.label;
+                font-size: 12px;
+                font-weight: 600;
+                color: root.armed ? FluentTokens.on-accent-container : FluentTokens.text-primary;
+                vertical-alignment: center;
+                max-width: 160px;
+                overflow: elide;
+            }
+
+            if !root.is-back : Rectangle {
+                width: 28px;
+                height: 28px;
+                y: (parent.height - self.height) / 2;
+                border-radius: 14px;
+                background: root.armed ? FluentTokens.accent : FluentTokens.surface-container-highest;
+                border-width: 2px;
+                border-color: root.armed ? FluentTokens.accent : FluentTokens.accent.with-alpha(clamp(root.progress, 0.15, 1.0));
+
+                AppIcon {
+                    name: "arrow-right";
+                    size: 14px;
+                    icon-color: root.armed ? FluentTokens.text-on-accent : FluentTokens.text-primary;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                }
+            }
+        }
+    }
+}

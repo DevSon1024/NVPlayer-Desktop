@@ -16,6 +16,7 @@ import { AppIcon } from "components/Icons.slint";
 import { Sidebar } from "components/Sidebar.slint";
 import { FloatingIsland } from "components/FloatingIsland.slint";
 import { ContextMenu } from "components/ContextMenu.slint";
+import { SwipeNavigationIndicator } from "components/SwipeNavigationIndicator.slint";
 import { PlayerView } from "views/PlayerView.slint";
 import { HomeView } from "views/HomeView.slint";
 import { LibraryView } from "views/LibraryView.slint";
@@ -75,6 +76,17 @@ export component MainWindow inherits Window {
     in-out property <[ContextMenuItemData]> context-menu-items;
     in-out property <length> context-menu-x: 0px;
     in-out property <length> context-menu-y: 0px;
+    in-out property <length> nav-offset-x: 0px;
+    in-out property <length> nav-offset-y: 0px;
+    in-out property <float> nav-opacity: 1.0;
+    in-out property <bool> swipe-active: false;
+    in-out property <bool> swipe-settling: false;
+    in-out property <bool> swipe-is-back: true;
+    in-out property <float> swipe-progress: 0.0;
+    in-out property <bool> swipe-armed: false;
+    in-out property <length> swipe-visual-offset: 0px;
+    in-out property <string> swipe-label: "Previous Page";
+    in-out property <length> workspace-parallax-x: 0px;
     in property <int> video-count: 0;
     in property <int> playlist-count: 0;
     in property <int> root-folder-count: 0;
@@ -147,6 +159,7 @@ export component MainWindow inherits Window {
     callback open-page-context-menu(length, length);
     callback open-mini-player-context-menu(length, length);
     callback context-menu-action(string, string);
+    callback swipe-scroll-delta(float, float);
     callback select-folder-clicked();
     callback refresh-library-clicked();
     callback library-mode-changed(LibraryViewMode);
@@ -504,6 +517,13 @@ export component MainWindow inherits Window {
                 background: active-nav == NavDestination.player ? #000000 : FluentTokens.bg-window;
 
                 if active-nav != NavDestination.player : TouchArea {
+                    scroll-event(ev) => {
+                        if (!ev.modifiers.control && abs(ev.delta-x) > abs(ev.delta-y) * 1.35) {
+                            root.swipe-scroll-delta(ev.delta-x / 1px, ev.delta-y / 1px);
+                            return accept;
+                        }
+                        return reject;
+                    }
                     pointer-event(ev) => {
                         if (ev.kind == PointerEventKind.up && ev.button == PointerEventButton.right) {
                             root.open-page-context-menu(
@@ -511,6 +531,107 @@ export component MainWindow inherits Window {
                                 workspace.absolute-position.y + self.mouse-y
                             );
                         }
+                    }
+                }
+
+                // Non-Player Workspace Views with GPU-composited directional transition & swipe parallax
+                ws-anim := Rectangle {
+                    visible: active-nav != NavDestination.player;
+                    x: root.nav-offset-x + root.workspace-parallax-x;
+                    y: root.nav-offset-y;
+                    width: parent.width;
+                    height: parent.height;
+                    opacity: root.nav-opacity;
+                    background: transparent;
+
+                    animate x { duration: FluentTokens.anim-nav-slide; easing: cubic-bezier(0.2, 0, 0, 1); }
+                    animate y { duration: FluentTokens.anim-nav-push; easing: cubic-bezier(0.2, 0, 0, 1); }
+                    animate opacity { duration: FluentTokens.anim-nav-push; easing: cubic-bezier(0.2, 0, 0, 1); }
+
+                    if active-nav == NavDestination.home : HomeView {
+                        x: 0;
+                        y: 0;
+                        width: parent.width;
+                        height: parent.height;
+                        has-continue: root.has-continue;
+                        continue-item: root.continue-item;
+                        recent-videos: root.recent-videos;
+                        library-videos: root.library-videos;
+                        total-videos: root.video-count;
+                        root-folder-count: root.root-folder-count;
+                        play-video(p, pos) => { root.play-video-at(p, pos); }
+                        select-folder => { root.select-folder-clicked(); }
+                        open-file => { root.open-file-clicked(); }
+                        open-library => {
+                            root.active-nav = NavDestination.library;
+                            root.navigate(NavDestination.library);
+                        }
+                        open-url => { root.open-url-clicked(); }
+                    }
+
+                    if active-nav == NavDestination.library : LibraryView {
+                        x: 0;
+                        y: 0;
+                        width: parent.width;
+                        height: parent.height;
+                        view-mode <=> root.library-view-mode;
+                        videos: root.library-videos;
+                        folders: root.library-folders;
+                        breadcrumbs: root.library-breadcrumbs;
+                        total-count: root.video-count;
+                        is-scanning: root.library-scanning;
+                        mode-changed(m) => { root.library-mode-changed(m); }
+                        select-folder => { root.select-folder-clicked(); }
+                        refresh-library => { root.refresh-library-clicked(); }
+                        open-folder(p) => { root.library-open-folder(p); }
+                        play-video(p, pos) => { root.play-video-at(p, pos); }
+                    }
+
+                    if active-nav == NavDestination.playlists : PlaylistsView {
+                        x: 0;
+                        y: 0;
+                        width: parent.width;
+                        height: parent.height;
+                        playlists: root.playlists-list;
+                        selected-playlist-id <=> root.selected-playlist-id;
+                        selected-playlist-name: root.selected-playlist-name;
+                        playlist-items: root.selected-playlist-items;
+                        create-playlist(n) => { root.create-playlist(n); }
+                        select-playlist(id) => { root.select-playlist(id); }
+                        delete-playlist(id) => { root.delete-playlist(id); }
+                        add-files-to-playlist(id) => { root.add-files-to-playlist(id); }
+                        remove-item(pid, path) => { root.remove-playlist-item(pid, path); }
+                        play-item(p, pos, idx) => { root.play-playlist-item(p, pos, idx); }
+                    }
+
+                    if active-nav == NavDestination.recent : RecentView {
+                        x: 0;
+                        y: 0;
+                        width: parent.width;
+                        height: parent.height;
+                        items: root.recent-videos;
+                        play-video(p, pos) => { root.play-video-at(p, pos); }
+                        refresh-recent => { root.refresh-recent-clicked(); }
+                    }
+
+                    if active-nav == NavDestination.settings : SettingsView {
+                        x: 0;
+                        y: 0;
+                        width: parent.width;
+                        height: parent.height;
+                        theme-mode <=> root.settings-theme-mode;
+                        amoled-mode <=> root.settings-amoled-mode;
+                        accent-preset <=> root.settings-accent-preset;
+                        root-folders: root.settings-root-folders;
+                        cache-status: root.settings-cache-status;
+                        default-player-status: root.settings-default-player-status;
+                        theme-changed(m, a) => { root.settings-theme-changed(m, a); }
+                        accent-changed(p) => { root.settings-accent-changed(p); }
+                        select-folder => { root.select-folder-clicked(); }
+                        remove-folder(p) => { root.settings-remove-folder(p); }
+                        prune-cache => { root.settings-prune-cache(); }
+                        clear-thumbnails => { root.settings-clear-thumbnails(); }
+                        register-default-player => { root.settings-register-default-player(); }
                     }
                 }
 
@@ -549,92 +670,6 @@ export component MainWindow inherits Window {
                     open-file-clicked => { root.open-file-clicked(); }
                     audio-sub-clicked => { root.open-audio-sub-modal(); }
                     media-info-clicked => { root.open-media-info-modal(); }
-                }
-
-                if active-nav == NavDestination.home : HomeView {
-                    x: 0;
-                    y: 0;
-                    width: parent.width;
-                    height: parent.height;
-                    has-continue: root.has-continue;
-                    continue-item: root.continue-item;
-                    recent-videos: root.recent-videos;
-                    library-videos: root.library-videos;
-                    total-videos: root.video-count;
-                    root-folder-count: root.root-folder-count;
-                    play-video(p, pos) => { root.play-video-at(p, pos); }
-                    select-folder => { root.select-folder-clicked(); }
-                    open-file => { root.open-file-clicked(); }
-                    open-library => {
-                        root.active-nav = NavDestination.library;
-                        root.navigate(NavDestination.library);
-                    }
-                    open-url => { root.open-url-clicked(); }
-                }
-
-                if active-nav == NavDestination.library : LibraryView {
-                    x: 0;
-                    y: 0;
-                    width: parent.width;
-                    height: parent.height;
-                    view-mode <=> root.library-view-mode;
-                    videos: root.library-videos;
-                    folders: root.library-folders;
-                    breadcrumbs: root.library-breadcrumbs;
-                    total-count: root.video-count;
-                    is-scanning: root.library-scanning;
-                    mode-changed(m) => { root.library-mode-changed(m); }
-                    select-folder => { root.select-folder-clicked(); }
-                    refresh-library => { root.refresh-library-clicked(); }
-                    open-folder(p) => { root.library-open-folder(p); }
-                    play-video(p, pos) => { root.play-video-at(p, pos); }
-                }
-
-                if active-nav == NavDestination.playlists : PlaylistsView {
-                    x: 0;
-                    y: 0;
-                    width: parent.width;
-                    height: parent.height;
-                    playlists: root.playlists-list;
-                    selected-playlist-id <=> root.selected-playlist-id;
-                    selected-playlist-name: root.selected-playlist-name;
-                    playlist-items: root.selected-playlist-items;
-                    create-playlist(n) => { root.create-playlist(n); }
-                    select-playlist(id) => { root.select-playlist(id); }
-                    delete-playlist(id) => { root.delete-playlist(id); }
-                    add-files-to-playlist(id) => { root.add-files-to-playlist(id); }
-                    remove-item(pid, path) => { root.remove-playlist-item(pid, path); }
-                    play-item(p, pos, idx) => { root.play-playlist-item(p, pos, idx); }
-                }
-
-                if active-nav == NavDestination.recent : RecentView {
-                    x: 0;
-                    y: 0;
-                    width: parent.width;
-                    height: parent.height;
-                    items: root.recent-videos;
-                    play-video(p, pos) => { root.play-video-at(p, pos); }
-                    refresh-recent => { root.refresh-recent-clicked(); }
-                }
-
-                if active-nav == NavDestination.settings : SettingsView {
-                    x: 0;
-                    y: 0;
-                    width: parent.width;
-                    height: parent.height;
-                    theme-mode <=> root.settings-theme-mode;
-                    amoled-mode <=> root.settings-amoled-mode;
-                    accent-preset <=> root.settings-accent-preset;
-                    root-folders: root.settings-root-folders;
-                    cache-status: root.settings-cache-status;
-                    default-player-status: root.settings-default-player-status;
-                    theme-changed(m, a) => { root.settings-theme-changed(m, a); }
-                    accent-changed(p) => { root.settings-accent-changed(p); }
-                    select-folder => { root.select-folder-clicked(); }
-                    remove-folder(p) => { root.settings-remove-folder(p); }
-                    prune-cache => { root.settings-prune-cache(); }
-                    clear-thumbnails => { root.settings-clear-thumbnails(); }
-                    register-default-player => { root.settings-register-default-player(); }
                 }
             }
         }
@@ -903,5 +938,19 @@ export component MainWindow inherits Window {
             root.show-context-menu = false;
             root.modal-visibility-changed();
         }
+    }
+
+    SwipeNavigationIndicator {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        active: root.swipe-active;
+        settling: root.swipe-settling;
+        is-back: root.swipe-is-back;
+        progress: root.swipe-progress;
+        armed: root.swipe-armed;
+        visual-offset: root.swipe-visual-offset;
+        label: root.swipe-label;
     }
 }

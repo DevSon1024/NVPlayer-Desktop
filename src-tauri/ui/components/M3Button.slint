@@ -1,0 +1,55 @@
+import { FluentTokens } from "../tokens.slint";
+import { AppIcon } from "Icons.slint";
+
+export component M3Button inherits Rectangle {
+    in property <string> label: "";
+    in property <string> icon-name: "";
+    in property <bool> primary: false;
+    in property <bool> danger: false;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    height: 34px;
+    border-radius: FluentTokens.radius-lg;
+    background: !root.enabled
+        ? FluentTokens.surface-container
+        : root.danger
+            ? (touch.pressed ? FluentTokens.destructive.darker(0.1) : touch.has-hover ? FluentTokens.destructive.brighter(0.1) : FluentTokens.destructive)
+            : root.primary
+                ? (touch.pressed ? FluentTokens.accent-active : touch.has-hover ? FluentTokens.accent-hover : FluentTokens.accent)
+                : (touch.pressed ? FluentTokens.bg-subtle-active : touch.has-hover ? FluentTokens.bg-card-hover : FluentTokens.bg-card);
+    border-width: root.primary || root.danger ? 0px : 1px;
+    border-color: touch.has-hover ? FluentTokens.accent-border : FluentTokens.border-card;
+    opacity: root.enabled ? 1.0 : 0.45;
+
+    animate background { duration: FluentTokens.anim-fast; easing: cubic-bezier(0.1, 0.9, 0.2, 1); }
+    animate border-color { duration: FluentTokens.anim-fast; easing: ease-out; }
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 8px;
+        alignment: center;
+
+        if root.icon-name != "" : AppIcon {
+            name: root.icon-name;
+            size: 15px;
+            icon-color: root.danger ? #ffffff : (root.primary ? FluentTokens.text-on-accent : FluentTokens.text-primary);
+            y: (parent.height - self.height) / 2;
+        }
+
+        if root.label != "" : Text {
+            text: root.label;
+            font-size: FluentTokens.font-base;
+            font-weight: 600;
+            color: root.danger ? #ffffff : (root.primary ? FluentTokens.text-on-accent : FluentTokens.text-primary);
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
