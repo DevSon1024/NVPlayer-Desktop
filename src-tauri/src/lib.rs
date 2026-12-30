@@ -211,9 +211,12 @@ pub fn run() {
                     Ok(raw_hwnd) => {
                         let parent_hwnd = raw_hwnd.0 as isize;
                         let initially_focused = main_win.is_focused().unwrap_or(true);
+                        let media_key_handle = app.handle().clone();
                         crate::windows::media_keys::install(
                             parent_hwnd,
-                            app.handle().clone(),
+                            Arc::new(move |action: &str| {
+                                let _ = media_key_handle.emit("media:hardware-key", action);
+                            }),
                             initially_focused,
                         );
                         match state.windows().create_video_surface(parent_hwnd) {

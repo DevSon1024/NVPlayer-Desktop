@@ -1,5 +1,6 @@
-use std::sync::{Mutex, OnceLock};
-use tauri::{AppHandle, Emitter};
+use std::sync::{Arc, Mutex, OnceLock};
+
+pub type MediaKeyCallback = Arc<dyn Fn(&str) + Send + Sync + 'static>;
 
 #[cfg(windows)]
 mod win32 {
@@ -41,7 +42,7 @@ mod win32 {
     struct HookState {
         hwnd: isize,
         orig_wndproc: isize,
-        app: AppHandle,
+        on_action: MediaKeyCallback,
         hotkeys_registered: bool,
     }
 
@@ -54,7 +55,7 @@ mod win32 {
     fn emit_media_action(action: &str) {
         if let Ok(guard) = state_lock().lock() {
             if let Some(ref st) = *guard {
-                let _ = st.app.emit("media:hardware-key", action);
+                (st.on_action)(action);
             }
         }
     }
@@ -143,7 +144,7 @@ mod win32 {
         }
     }
 
-    pub fn install(hwnd: isize, app: AppHandle, initially_focused: bool) {
+    pub fn install(hwnd: isize, on_action: MediaKeyCallback, initially_focused: bool) {
         if hwnd == 0 {
             return;
         }
@@ -158,7 +159,7 @@ mod win32 {
                 *guard = Some(HookState {
                     hwnd,
                     orig_wndproc: orig,
-                    app,
+                    on_action,
                     hotkeys_registered: initially_focused,
                 });
             }
@@ -207,8 +208,8 @@ mod win32 {
 }
 
 #[cfg(windows)]
-pub fn install(hwnd: isize, app: AppHandle, initially_focused: bool) {
-    win32::install(hwnd, app, initially_focused);
+pub fn install(hwnd: isize, on_action: MediaKeyCallback, initially_focused: bool) {
+    win32::install(hwnd, on_action, initially_focused);
 }
 
 #[cfg(windows)]
@@ -222,7 +223,7 @@ pub fn uninstall() {
 }
 
 #[cfg(not(windows))]
-pub fn install(_hwnd: isize, _app: AppHandle, _initially_focused: bool) {}
+pub fn install(_hwnd: isize, _on_action: MediaKeyCallback, _initially_focused: bool) {}
 
 #[cfg(not(windows))]
 pub fn set_foreground_hotkeys(_active: bool) {}
