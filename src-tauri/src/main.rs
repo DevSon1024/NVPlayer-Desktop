@@ -324,9 +324,109 @@ fn sync_video_modal_occlusion(ui: &MainWindow, state: &AppState) {
     let any_modal = ui.get_show_open_url()
         || ui.get_show_audio_sub()
         || ui.get_show_media_info()
-        || ui.get_show_search();
+        || ui.get_show_search()
+        || ui.get_show_context_menu()
+        || ui.get_is_drawer_open();
     let should_show = ui.get_active_nav() == NavDestination::Player && !any_modal;
     let _ = state.windows().set_video_visible(should_show);
+}
+
+fn to_nav_view(dest: NavDestination) -> nosved_player_desktop_lib::ui_bridge::navigation::NavView {
+    use nosved_player_desktop_lib::ui_bridge::navigation::NavView;
+    match dest {
+        NavDestination::Home => NavView::Home,
+        NavDestination::Library => NavView::Library,
+        NavDestination::Playlists => NavView::Playlists,
+        NavDestination::Recent => NavView::Recent,
+        NavDestination::Settings => NavView::Settings,
+        NavDestination::Player => NavView::Player,
+    }
+}
+
+fn to_nav_destination(view: nosved_player_desktop_lib::ui_bridge::navigation::NavView) -> NavDestination {
+    use nosved_player_desktop_lib::ui_bridge::navigation::NavView;
+    match view {
+        NavView::Home => NavDestination::Home,
+        NavView::Library => NavDestination::Library,
+        NavView::Playlists => NavDestination::Playlists,
+        NavView::Recent => NavDestination::Recent,
+        NavView::Settings => NavDestination::Settings,
+        NavView::Player => NavDestination::Player,
+    }
+}
+
+fn apply_saved_sidebar_layout(ui: &MainWindow, state: &AppState) {
+    let settings = state.database().get_all_settings().unwrap_or_default();
+    let collapsed = settings
+        .get("sidebarCollapsed")
+        .map(|v| v == "true")
+        .unwrap_or(false);
+    let width = settings
+        .get("sidebarWidth")
+        .and_then(|v| v.parse::<f32>().ok())
+        .unwrap_or(220.0)
+        .clamp(116.0, 300.0);
+    ui.set_sidebar_collapsed(collapsed);
+    ui.set_sidebar_width(width);
+}
+
+fn sync_history_flags(
+    ui: &MainWindow,
+    history: &nosved_player_desktop_lib::ui_bridge::navigation::NavigationHistory,
+) {
+    let can_player = ui.get_has_active_media();
+    ui.set_can_go_back(history.can_go_back(can_player));
+    ui.set_can_go_forward(history.can_go_forward(can_player));
+}
+
+fn persist_last_visited_route(
+    state: &AppState,
+    entry: &nosved_player_desktop_lib::ui_bridge::navigation::NavEntry,
+) {
+    use nosved_player_desktop_lib::ui_bridge::navigation::{LastVisitedRoute, NavView};
+    if entry.view == NavView::Player {
+        return;
+    }
+    let settings = state.database().get_all_settings().unwrap_or_default();
+    let remember = settings
+        .get("rememberLastPage")
+        .map(|v| v == "true")
+        .unwrap_or(false);
+    if !remember {
+        return;
+    }
+    let route = LastVisitedRoute {
+        view: entry.view,
+        library_folder: entry.library_folder.clone(),
+        playlist_id: entry.playlist_id.clone(),
+        settings_tab: entry.settings_tab.clone(),
+    };
+    if let Ok(json) = serde_json::to_string(&route) {
+        let _ = state.database().set_setting("lastVisitedRoute", &json);
+    }
+}
+
+fn apply_nav_entry(
+    ui: &MainWindow,
+    state: &AppState,
+    history: &nosved_player_desktop_lib::ui_bridge::navigation::NavigationHistory,
+    entry: &nosved_player_desktop_lib::ui_bridge::navigation::NavEntry,
+) {
+    use nosved_player_desktop_lib::ui_bridge::navigation::NavView;
+    let dest = to_nav_destination(entry.view);
+    ui.set_active_nav(dest);
+    if entry.view != NavView::Player {
+        let _ = state.windows().set_video_visible(false);
+        if entry.view == NavView::Recent {
+            refresh_recent_ui(ui, state);
+        } else if entry.view == NavView::Playlists {
+            refresh_playlists_ui(ui, state);
+        }
+        persist_last_visited_route(state, entry);
+    } else {
+        sync_video_modal_occlusion(ui, state);
+    }
+    sync_history_flags(ui, history);
 }
 
 fn refresh_recent_ui(ui: &MainWindow, state: &AppState) {
@@ -693,6 +793,8 @@ fn load_and_play_file(ui: &MainWindow, state: &Arc<AppState>, path: &str, start_
         .unwrap_or(path)
         .to_string();
     ui.set_media_title(title.into());
+    ui.set_has_active_media(true);
+    ui.set_mini_player_dismissed(false);
     ui.set_active_nav(NavDestination::Player);
     let bounds = compute_player_bounds(ui);
     let _ = state.windows().set_video_bounds(bounds);
@@ -785,6 +887,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // libmpv initializes lazily on first load_media / load_network_stream call.
     apply_saved_theme(&ui, &state);
+    apply_saved_sidebar_layout(&ui, &state);
     {
         let dp_status =
             nosved_player_desktop_lib::windows::file_association::get_default_player_status();
@@ -802,6 +905,41 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     refresh_recent_ui(&ui, &state);
 
     let prev_nav = Rc::new(RefCell::new(NavDestination::Home));
+    let nav_history = Rc::new(RefCell::new(
+        nosved_player_desktop_lib::ui_bridge::navigation::NavigationHistory::default(),
+    ));
+    {
+        let settings = state.database().get_all_settings().unwrap_or_default();
+        let remember = settings
+            .get("rememberLastPage")
+            .map(|v| v == "true")
+            .unwrap_or(false);
+        if remember {
+            if let Some(saved) =
+                nosved_player_desktop_lib::ui_bridge::navigation::sanitize_last_visited_route(
+                    settings.get("lastVisitedRoute").map(|s| s.as_str()),
+                )
+            {
+                let label = nosved_player_desktop_lib::ui_bridge::navigation::build_nav_label(
+                    saved.view,
+                    saved.library_folder.as_deref(),
+                    None,
+                    saved.settings_tab.as_deref(),
+                );
+                let entry = nosved_player_desktop_lib::ui_bridge::navigation::NavEntry {
+                    view: saved.view,
+                    library_folder: saved.library_folder,
+                    playlist_id: saved.playlist_id,
+                    settings_tab: saved.settings_tab,
+                    label,
+                };
+                if nav_history.borrow_mut().hydrate_initial(entry.clone()) {
+                    *prev_nav.borrow_mut() = to_nav_destination(entry.view);
+                    apply_nav_entry(&ui, &state, &nav_history.borrow(), &entry);
+                }
+            }
+        }
+    }
     let last_bounds = Rc::new(RefCell::new(None::<WindowSurfaceBounds>));
     let last_activity = Rc::new(RefCell::new(Instant::now()));
     let overlay_interacting = Arc::new(AtomicBool::new(false));
@@ -913,10 +1051,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     .to_uppercase();
 
                 if let Some(app) = ui_w.upgrade() {
+                    let has_media = status_clone.current_file.is_some()
+                        && !matches!(status_clone.media_state, MediaPlaybackState::Idle);
+                    app.set_has_active_media(has_media);
                     app.set_playback_position(pos);
                     app.set_playback_duration(dur);
                     app.set_elapsed_text(elapsed.clone().into());
                     app.set_duration_text(dur_str.clone().into());
+                    app.set_mini_player_time_text(format!("{elapsed} / {dur_str}").into());
+                    let prog = if dur > 0.0 { (pos / dur).clamp(0.0, 1.0) } else { 0.0 };
+                    app.set_mini_player_progress(prog);
                     app.set_playback_paused(status_clone.paused);
                     app.set_playback_volume(status_clone.volume);
                     app.set_playback_muted(status_clone.muted);
@@ -974,23 +1118,186 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
     })));
 
-    // Navigation & Video Surface Visibility
+    // Navigation, History Stack, Sidebar Persistence & Video Surface Visibility
     let state_nav = Arc::clone(&state);
     let prev_nav_cb = Rc::clone(&prev_nav);
+    let nav_hist_cb = Rc::clone(&nav_history);
     let ui_w_nav_refresh = ui.as_weak();
     ui.on_navigate(move |dest| {
+        let view = to_nav_view(dest);
+        let label = nosved_player_desktop_lib::ui_bridge::navigation::build_nav_label(
+            view, None, None, None,
+        );
+        let entry = nosved_player_desktop_lib::ui_bridge::navigation::NavEntry {
+            view,
+            library_folder: None,
+            playlist_id: None,
+            settings_tab: None,
+            label,
+        };
+        let mut hist = nav_hist_cb.borrow_mut();
+        hist.navigate(entry.clone());
         if dest != NavDestination::Player {
             *prev_nav_cb.borrow_mut() = dest;
-            let _ = state_nav.windows().set_video_visible(false);
-            if let Some(app) = ui_w_nav_refresh.upgrade() {
-                if dest == NavDestination::Recent {
-                    refresh_recent_ui(&app, &state_nav);
-                } else if dest == NavDestination::Playlists {
-                    refresh_playlists_ui(&app, &state_nav);
+        }
+        if let Some(app) = ui_w_nav_refresh.upgrade() {
+            apply_nav_entry(&app, &state_nav, &hist, &entry);
+        }
+    });
+
+    let ui_w_gb = ui.as_weak();
+    let st_gb = Arc::clone(&state);
+    let hist_gb = Rc::clone(&nav_history);
+    let prev_gb = Rc::clone(&prev_nav);
+    ui.on_go_back(move || {
+        if let Some(app) = ui_w_gb.upgrade() {
+            let can_player = app.get_has_active_media();
+            let mut hist = hist_gb.borrow_mut();
+            if let Some(target) = hist.go_back(can_player).cloned() {
+                if target.view != nosved_player_desktop_lib::ui_bridge::navigation::NavView::Player {
+                    *prev_gb.borrow_mut() = to_nav_destination(target.view);
                 }
+                apply_nav_entry(&app, &st_gb, &hist, &target);
             }
-        } else {
-            let _ = state_nav.windows().set_video_visible(true);
+        }
+    });
+
+    let ui_w_gf = ui.as_weak();
+    let st_gf = Arc::clone(&state);
+    let hist_gf = Rc::clone(&nav_history);
+    let prev_gf = Rc::clone(&prev_nav);
+    ui.on_go_forward(move || {
+        if let Some(app) = ui_w_gf.upgrade() {
+            let can_player = app.get_has_active_media();
+            let mut hist = hist_gf.borrow_mut();
+            if let Some(target) = hist.go_forward(can_player).cloned() {
+                if target.view != nosved_player_desktop_lib::ui_bridge::navigation::NavView::Player {
+                    *prev_gf.borrow_mut() = to_nav_destination(target.view);
+                }
+                apply_nav_entry(&app, &st_gf, &hist, &target);
+            }
+        }
+    });
+
+    let ui_w_sb = ui.as_weak();
+    let st_sb = Arc::clone(&state);
+    ui.on_toggle_sidebar(move || {
+        if let Some(app) = ui_w_sb.upgrade() {
+            let collapsed = app.get_sidebar_collapsed();
+            let _ = st_sb
+                .database()
+                .set_setting("sidebarCollapsed", if collapsed { "true" } else { "false" });
+        }
+    });
+
+    let st_sbl = Arc::clone(&state);
+    ui.on_commit_sidebar_layout(move |collapsed, width_px| {
+        let _ = st_sbl
+            .database()
+            .set_setting("sidebarCollapsed", if collapsed { "true" } else { "false" });
+        let clamped = width_px.clamp(116.0, 300.0).round() as i32;
+        let _ = st_sbl
+            .database()
+            .set_setting("sidebarWidth", &clamped.to_string());
+    });
+
+    // Context Menus
+    let ui_w_pcm = ui.as_weak();
+    ui.on_open_page_context_menu(move |mx, my| {
+        if let Some(app) = ui_w_pcm.upgrade() {
+            let view_str = match app.get_active_nav() {
+                NavDestination::Home => "home",
+                NavDestination::Library => "library",
+                NavDestination::Playlists => "playlists",
+                NavDestination::Recent => "recent",
+                NavDestination::Settings => "settings",
+                NavDestination::Player => "player",
+            };
+            let is_light = app.global::<FluentTokens>().get_is_light();
+            let entries = nosved_player_desktop_lib::ui_bridge::context_menu::build_page_menu(
+                view_str,
+                app.get_has_active_media(),
+                is_light,
+            );
+            let slint_items: Vec<ContextMenuItemData> = entries
+                .into_iter()
+                .map(|e| ContextMenuItemData {
+                    id: e.id.into(),
+                    label: e.label.into(),
+                    icon_name: e.icon_name.into(),
+                    shortcut: e.shortcut.into(),
+                    danger: e.danger,
+                    disabled: e.disabled,
+                    separator: e.separator,
+                    target: e.target.into(),
+                })
+                .collect();
+            app.set_context_menu_items(ModelRc::new(VecModel::from(slint_items)));
+            app.set_context_menu_x(mx);
+            app.set_context_menu_y(my);
+            app.set_show_context_menu(true);
+        }
+    });
+
+    let ui_w_mcm = ui.as_weak();
+    ui.on_open_mini_player_context_menu(move |mx, my| {
+        if let Some(app) = ui_w_mcm.upgrade() {
+            let entries = nosved_player_desktop_lib::ui_bridge::context_menu::build_mini_player_menu(
+                app.get_playback_paused(),
+                app.get_playback_muted(),
+                app.get_mini_player_can_prev(),
+                app.get_mini_player_can_next(),
+            );
+            let slint_items: Vec<ContextMenuItemData> = entries
+                .into_iter()
+                .map(|e| ContextMenuItemData {
+                    id: e.id.into(),
+                    label: e.label.into(),
+                    icon_name: e.icon_name.into(),
+                    shortcut: e.shortcut.into(),
+                    danger: e.danger,
+                    disabled: e.disabled,
+                    separator: e.separator,
+                    target: e.target.into(),
+                })
+                .collect();
+            app.set_context_menu_items(ModelRc::new(VecModel::from(slint_items)));
+            app.set_context_menu_x(mx);
+            app.set_context_menu_y(my);
+            app.set_show_context_menu(true);
+        }
+    });
+
+    let ui_w_cma = ui.as_weak();
+    let st_cma = Arc::clone(&state);
+    ui.on_context_menu_action(move |action_id, _target| {
+        if let Some(app) = ui_w_cma.upgrade() {
+            match action_id.as_str() {
+                "open-file" => app.invoke_open_file_clicked(),
+                "refresh-library" => app.invoke_refresh_library_clicked(),
+                "nav-player" => app.invoke_navigate(NavDestination::Player),
+                "nav-home" => app.invoke_navigate(NavDestination::Home),
+                "nav-library" => app.invoke_navigate(NavDestination::Library),
+                "nav-playlists" => app.invoke_navigate(NavDestination::Playlists),
+                "nav-recent" => app.invoke_navigate(NavDestination::Recent),
+                "nav-settings" => app.invoke_navigate(NavDestination::Settings),
+                "toggle-theme" => {
+                    let is_light = app.global::<FluentTokens>().get_is_light();
+                    let next_mode = if is_light { "dark" } else { "light" };
+                    app.invoke_settings_theme_changed(
+                        next_mode.into(),
+                        app.get_settings_amoled_mode(),
+                    );
+                }
+                "toggle-fullscreen" => app.invoke_player_toggle_fullscreen(),
+                "mini-toggle-play" => app.invoke_player_toggle_pause(),
+                "mini-toggle-mute" => app.invoke_player_toggle_mute(),
+                "mini-prev" => app.invoke_player_prev(),
+                "mini-next" => app.invoke_player_next(),
+                "mini-expand" => app.invoke_navigate(NavDestination::Player),
+                _ => {}
+            }
+            let _ = &st_cma;
         }
     });
 
@@ -1500,10 +1807,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let ui_weak_back = ui.as_weak();
     let state_back = Arc::clone(&state);
     let prev_nav_back = Rc::clone(&prev_nav);
+    let hist_back = Rc::clone(&nav_history);
     ui.on_player_back(move || {
         let _ = state_back.windows().set_video_visible(false);
         if let Some(app) = ui_weak_back.upgrade() {
-            app.set_active_nav(*prev_nav_back.borrow());
+            let mut hist = hist_back.borrow_mut();
+            if let Some(target) = hist.go_back(false).cloned() {
+                *prev_nav_back.borrow_mut() = to_nav_destination(target.view);
+                apply_nav_entry(&app, &state_back, &hist, &target);
+            } else {
+                app.set_active_nav(*prev_nav_back.borrow());
+                sync_history_flags(&app, &hist);
+            }
         }
     });
 
@@ -1650,7 +1965,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let any_modal = app.get_show_open_url()
                 || app.get_show_audio_sub()
                 || app.get_show_media_info()
-                || app.get_show_search();
+                || app.get_show_search()
+                || app.get_show_context_menu()
+                || app.get_is_drawer_open();
             if app.get_active_nav() != NavDestination::Player || any_modal {
                 return;
             }

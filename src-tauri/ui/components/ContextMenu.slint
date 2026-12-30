@@ -1,0 +1,140 @@
+import { FluentTokens, ContextMenuItemData } from "../tokens.slint";
+import { AppIcon } from "Icons.slint";
+
+export component ContextMenu inherits Rectangle {
+    in property <[ContextMenuItemData]> items;
+    in property <length> anchor-x: 0px;
+    in property <length> anchor-y: 0px;
+
+    callback item-clicked(string, string);
+    callback close();
+
+    background: transparent;
+
+    // Click outside to dismiss
+    TouchArea {
+        clicked => { root.close(); }
+    }
+
+    FocusScope {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        init => { self.focus(); }
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                root.close();
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    menu := Rectangle {
+        width: min(260px, max(216px, root.width - 16px));
+        height: min(content-col.preferred-height + 12px, root.height - 16px);
+        x: clamp(root.anchor-x, 8px, max(8px, root.width - self.width - 8px));
+        y: clamp(root.anchor-y, 8px, max(8px, root.height - self.height - 8px));
+        border-radius: FluentTokens.radius-lg;
+        background: FluentTokens.bg-flyout;
+        border-width: 1px;
+        border-color: FluentTokens.border-card;
+        drop-shadow-blur: 20px;
+        drop-shadow-color: #0000005c;
+        drop-shadow-offset-y: 6px;
+        clip: true;
+
+        TouchArea { }
+
+        Flickable {
+            x: 0;
+            y: 6px;
+            width: parent.width;
+            height: parent.height - 12px;
+            content-height: content-col.preferred-height;
+
+            content-col := VerticalLayout {
+                padding-left: 4px;
+                padding-right: 4px;
+                spacing: 2px;
+
+                for item in root.items : Rectangle {
+                    height: item.separator ? 9px : 32px;
+                    border-radius: FluentTokens.radius-md;
+                    background: item.separator || item.disabled
+                        ? transparent
+                        : row-touch.has-hover
+                            ? (item.danger ? FluentTokens.destructive-container : FluentTokens.accent-container)
+                            : transparent;
+
+                    if item.separator : Rectangle {
+                        x: 6px;
+                        y: 4px;
+                        width: parent.width - 12px;
+                        height: 1px;
+                        background: FluentTokens.border-divider;
+                    }
+
+                    if !item.separator : HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        spacing: 10px;
+                        alignment: space-between;
+
+                        HorizontalLayout {
+                            spacing: 9px;
+                            horizontal-stretch: 1;
+
+                            if item.icon-name != "" : AppIcon {
+                                name: item.icon-name;
+                                size: 14px;
+                                icon-color: item.disabled
+                                    ? FluentTokens.text-disabled
+                                    : item.danger
+                                        ? FluentTokens.destructive
+                                        : row-touch.has-hover
+                                            ? FluentTokens.accent
+                                            : FluentTokens.text-secondary;
+                                y: (parent.height - self.height) / 2;
+                            }
+
+                            Text {
+                                text: item.label;
+                                font-size: 12px;
+                                font-weight: 500;
+                                color: item.disabled
+                                    ? FluentTokens.text-disabled
+                                    : item.danger
+                                        ? FluentTokens.destructive
+                                        : row-touch.has-hover
+                                            ? FluentTokens.on-accent-container
+                                            : FluentTokens.text-primary;
+                                vertical-alignment: center;
+                                overflow: elide;
+                                horizontal-stretch: 1;
+                            }
+                        }
+
+                        if item.shortcut != "" : Text {
+                            text: item.shortcut;
+                            font-family: FluentTokens.font-mono;
+                            font-size: 10px;
+                            color: FluentTokens.text-tertiary;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    row-touch := TouchArea {
+                        visible: !item.separator;
+                        enabled: !item.separator && !item.disabled;
+                        mouse-cursor: item.disabled ? default : pointer;
+                        clicked => {
+                            root.item-clicked(item.id, item.target);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

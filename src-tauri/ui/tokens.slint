@@ -72,6 +72,17 @@ export struct SearchResultData {
     resume-pos: float,
 }
 
+export struct ContextMenuItemData {
+    id: string,
+    label: string,
+    icon-name: string,
+    shortcut: string,
+    danger: bool,
+    disabled: bool,
+    separator: bool,
+    target: string,
+}
+
 export global FluentTokens {
     // Reactive Theme & Palette Controls
     in-out property <ThemeKind> theme: ThemeKind.dark;

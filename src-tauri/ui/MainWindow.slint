@@ -10,8 +10,12 @@ import {
     TrackItemData,
     InfoRowData,
     SearchResultData,
+    ContextMenuItemData,
 } from "tokens.slint";
+import { AppIcon } from "components/Icons.slint";
 import { Sidebar } from "components/Sidebar.slint";
+import { FloatingIsland } from "components/FloatingIsland.slint";
+import { ContextMenu } from "components/ContextMenu.slint";
 import { PlayerView } from "views/PlayerView.slint";
 import { HomeView } from "views/HomeView.slint";
 import { LibraryView } from "views/LibraryView.slint";
@@ -36,6 +40,7 @@ export {
     TrackItemData,
     InfoRowData,
     SearchResultData,
+    ContextMenuItemData,
     FullscreenOverlay,
 }
 
@@ -50,7 +55,26 @@ export component MainWindow inherits Window {
 
     in-out property <NavDestination> active-nav: NavDestination.home;
     in-out property <bool> sidebar-collapsed: false;
+    in-out property <length> sidebar-width: 220px;
+    in-out property <bool> is-drawer-open: false;
     in-out property <bool> is-fullscreen: false;
+    in-out property <bool> can-go-back: false;
+    in-out property <bool> can-go-forward: false;
+    in-out property <bool> has-active-media: false;
+    in-out property <bool> show-hover-island: true;
+    in-out property <bool> mini-player-dismissed: false;
+    in-out property <string> mini-player-time-text: "00:00 / 00:00";
+    in-out property <float> mini-player-progress: 0.0;
+    in-out property <bool> mini-player-has-playlist: false;
+    in-out property <string> mini-player-playlist-badge: "";
+    in-out property <bool> mini-player-can-prev: false;
+    in-out property <bool> mini-player-can-next: false;
+    in-out property <image> mini-player-thumbnail;
+    in-out property <bool> mini-player-has-thumbnail: false;
+    in-out property <bool> show-context-menu: false;
+    in-out property <[ContextMenuItemData]> context-menu-items;
+    in-out property <length> context-menu-x: 0px;
+    in-out property <length> context-menu-y: 0px;
     in property <int> video-count: 0;
     in property <int> playlist-count: 0;
     in property <int> root-folder-count: 0;
@@ -117,6 +141,12 @@ export component MainWindow inherits Window {
     callback open-url-clicked();
     callback search-clicked();
     callback toggle-sidebar();
+    callback commit-sidebar-layout(bool, length);
+    callback go-back();
+    callback go-forward();
+    callback open-page-context-menu(length, length);
+    callback open-mini-player-context-menu(length, length);
+    callback context-menu-action(string, string);
     callback select-folder-clicked();
     callback refresh-library-clicked();
     callback library-mode-changed(LibraryViewMode);
@@ -165,7 +195,15 @@ export component MainWindow inherits Window {
     callback player-toggle-fullscreen();
     callback player-exit-fullscreen();
 
-    property <bool> is-compact: root.width < 640px;
+    out property <bool> is-compact: root.width < 640px;
+    out property <bool> is-medium: root.width >= 640px && root.width < 1024px;
+    out property <bool> is-expanded: root.width >= 1024px;
+    out property <bool> is-short-viewport: root.height < 560px;
+    private property <bool> mini-player-visible: root.show-hover-island
+        && !root.mini-player-dismissed
+        && root.has-active-media
+        && root.active-nav != NavDestination.player
+        && !root.is-fullscreen;
 
     key-handler := FocusScope {
         x: 0;
@@ -175,6 +213,16 @@ export component MainWindow inherits Window {
 
         key-pressed(event) => {
             if (event.text == Key.Escape) {
+                if (root.show-context-menu) {
+                    root.show-context-menu = false;
+                    root.modal-visibility-changed();
+                    return accept;
+                }
+                if (root.is-drawer-open) {
+                    root.is-drawer-open = false;
+                    root.modal-visibility-changed();
+                    return accept;
+                }
                 if (root.show-search || root.show-open-url || root.show-audio-sub || root.show-media-info) {
                     root.show-search = false;
                     root.show-open-url = false;
@@ -187,6 +235,14 @@ export component MainWindow inherits Window {
                     root.player-exit-fullscreen();
                     return accept;
                 }
+            }
+            if (event.modifiers.alt && event.text == Key.LeftArrow && !root.show-search && !root.show-open-url && !root.show-audio-sub && !root.show-media-info) {
+                root.go-back();
+                return accept;
+            }
+            if (event.modifiers.alt && event.text == Key.RightArrow && !root.show-search && !root.show-open-url && !root.show-audio-sub && !root.show-media-info) {
+                root.go-forward();
+                return accept;
             }
             if (event.modifiers.control && (event.text == "f" || event.text == "F")) {
                 root.show-search = !root.show-search;
@@ -207,8 +263,13 @@ export component MainWindow inherits Window {
                 return accept;
             }
             if (event.modifiers.control && (event.text == "b" || event.text == "B")) {
-                root.sidebar-collapsed = !root.sidebar-collapsed;
-                root.toggle-sidebar();
+                if (root.is-medium) {
+                    root.is-drawer-open = !root.is-drawer-open;
+                    root.modal-visibility-changed();
+                } else {
+                    root.sidebar-collapsed = !root.sidebar-collapsed;
+                    root.toggle-sidebar();
+                }
                 return accept;
             }
             if (event.text == Key.F11) {
@@ -220,11 +281,11 @@ export component MainWindow inherits Window {
                     root.player-toggle-pause();
                     return accept;
                 }
-                if (event.text == Key.LeftArrow) {
+                if (event.text == Key.LeftArrow && !event.modifiers.alt) {
                     root.player-seek-relative(-5.0);
                     return accept;
                 }
-                if (event.text == Key.RightArrow) {
+                if (event.text == Key.RightArrow && !event.modifiers.alt) {
                     root.player-seek-relative(5.0);
                     return accept;
                 }
@@ -251,14 +312,162 @@ export component MainWindow inherits Window {
         width: root.width;
         height: root.height;
 
+        // Compact Top Bar (< 640px)
+        if root.is-compact && !root.is-fullscreen && root.active-nav != NavDestination.player : Rectangle {
+            height: 48px;
+            background: FluentTokens.bg-sidebar;
+
+            Rectangle {
+                y: parent.height - 1px;
+                width: parent.width;
+                height: 1px;
+                background: FluentTokens.border-subtle;
+            }
+
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 10px;
+                spacing: 8px;
+                alignment: space-between;
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    horizontal-stretch: 1;
+
+                    Rectangle {
+                        width: 28px;
+                        height: 28px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: FluentTokens.radius-md;
+                        background: cb-t.has-hover && root.can-go-back ? FluentTokens.bg-subtle-hover : transparent;
+                        opacity: root.can-go-back ? 1.0 : 0.3;
+
+                        AppIcon {
+                            name: "arrow-left";
+                            size: 15px;
+                            icon-color: FluentTokens.text-primary;
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
+                        }
+                        cb-t := TouchArea {
+                            enabled: root.can-go-back;
+                            mouse-cursor: root.can-go-back ? pointer : default;
+                            clicked => { root.go-back(); }
+                        }
+                    }
+
+                    Rectangle {
+                        width: 28px;
+                        height: 28px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: FluentTokens.radius-md;
+                        background: cf-t.has-hover && root.can-go-forward ? FluentTokens.bg-subtle-hover : transparent;
+                        opacity: root.can-go-forward ? 1.0 : 0.3;
+
+                        AppIcon {
+                            name: "arrow-right";
+                            size: 15px;
+                            icon-color: FluentTokens.text-primary;
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
+                        }
+                        cf-t := TouchArea {
+                            enabled: root.can-go-forward;
+                            mouse-cursor: root.can-go-forward ? pointer : default;
+                            clicked => { root.go-forward(); }
+                        }
+                    }
+
+                    Image {
+                        source: @image-url("../icons/128x128.png");
+                        width: 24px;
+                        height: 24px;
+                        y: (parent.height - self.height) / 2;
+                        image-fit: contain;
+                    }
+
+                    Text {
+                        text: "Nosved Player";
+                        font-size: 13px;
+                        font-weight: 700;
+                        color: FluentTokens.text-primary;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        horizontal-stretch: 1;
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 6px;
+
+                    Rectangle {
+                        width: 32px;
+                        height: 32px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: FluentTokens.radius-lg;
+                        background: cs-t.has-hover ? FluentTokens.bg-card-hover : FluentTokens.bg-card;
+                        border-width: 1px;
+                        border-color: FluentTokens.border-card;
+
+                        AppIcon {
+                            name: "search";
+                            size: 15px;
+                            icon-color: FluentTokens.text-primary;
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
+                        }
+                        cs-t := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.show-search = true;
+                                root.search-query-changed("");
+                                root.modal-visibility-changed();
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        width: 32px;
+                        height: 32px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: FluentTokens.radius-lg;
+                        background: cu-t.has-hover ? FluentTokens.bg-card-hover : FluentTokens.bg-card;
+                        border-width: 1px;
+                        border-color: FluentTokens.border-card;
+
+                        AppIcon {
+                            name: "globe";
+                            size: 15px;
+                            icon-color: FluentTokens.text-primary;
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
+                        }
+                        cu-t := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.open-url-error = "";
+                                root.show-open-url = true;
+                                root.modal-visibility-changed();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         HorizontalLayout {
             vertical-stretch: 1;
 
-            if !is-compact && !is-fullscreen : Sidebar {
+            if !is-compact && !is-fullscreen && active-nav != NavDestination.player : Sidebar {
                 active-nav <=> root.active-nav;
                 collapsed <=> root.sidebar-collapsed;
+                expanded-width <=> root.sidebar-width;
+                max-allowed-width: max(116px, min(300px, root.width - 420px));
+                is-medium: root.is-medium;
                 video-count: root.video-count;
                 playlist-count: root.playlist-count;
+                can-go-back: root.can-go-back;
+                can-go-forward: root.can-go-forward;
                 navigate(dest) => {
                     root.active-nav = dest;
                     root.navigate(dest);
@@ -274,15 +483,36 @@ export component MainWindow inherits Window {
                     root.modal-visibility-changed();
                 }
                 toggle-collapse => {
-                    root.sidebar-collapsed = !root.sidebar-collapsed;
-                    root.toggle-sidebar();
+                    if (root.is-medium) {
+                        root.is-drawer-open = !root.is-drawer-open;
+                        root.modal-visibility-changed();
+                    } else {
+                        root.sidebar-collapsed = !root.sidebar-collapsed;
+                        root.toggle-sidebar();
+                    }
                 }
+                commit-sidebar-layout(c, w) => {
+                    root.commit-sidebar-layout(c, w);
+                }
+                go-back => { root.go-back(); }
+                go-forward => { root.go-forward(); }
             }
 
             // Primary Workspace Area
-            Rectangle {
+            workspace := Rectangle {
                 horizontal-stretch: 1;
                 background: active-nav == NavDestination.player ? #000000 : FluentTokens.bg-window;
+
+                if active-nav != NavDestination.player : TouchArea {
+                    pointer-event(ev) => {
+                        if (ev.kind == PointerEventKind.up && ev.button == PointerEventButton.right) {
+                            root.open-page-context-menu(
+                                workspace.absolute-position.x + self.mouse-x,
+                                workspace.absolute-position.y + self.mouse-y
+                            );
+                        }
+                    }
+                }
 
                 pv := PlayerView {
                     visible: active-nav == NavDestination.player;
@@ -409,9 +639,39 @@ export component MainWindow inherits Window {
             }
         }
 
-        // Compact Bottom Navigation Bar (< 640px)
-        if is-compact && !is-fullscreen : Rectangle {
-            height: 56px;
+        // Compact Docked Mini-Player above Bottom Nav
+        if root.mini-player-visible && root.is-compact : FloatingIsland {
+            width: parent.width;
+            is-compact: true;
+            title: root.media-title;
+            time-text: root.mini-player-time-text;
+            progress: root.mini-player-progress;
+            paused: root.playback-paused;
+            muted: root.playback-muted;
+            has-playlist: root.mini-player-has-playlist;
+            playlist-badge: root.mini-player-playlist-badge;
+            can-prev: root.mini-player-can-prev;
+            can-next: root.mini-player-can-next;
+            thumbnail: root.mini-player-thumbnail;
+            has-thumbnail: root.mini-player-has-thumbnail;
+
+            expand-clicked => {
+                root.active-nav = NavDestination.player;
+                root.navigate(NavDestination.player);
+            }
+            toggle-pause => { root.player-toggle-pause(); }
+            toggle-mute => { root.player-toggle-mute(); }
+            prev-clicked => { root.player-prev(); }
+            next-clicked => { root.player-next(); }
+            close-clicked => { root.mini-player-dismissed = true; }
+            context-menu-requested(mx, my) => {
+                root.open-mini-player-context-menu(self.absolute-position.x + mx, self.absolute-position.y + my);
+            }
+        }
+
+        // Material 3 Bottom Navigation Bar (Compact < 640px, hidden in Player)
+        if is-compact && !is-fullscreen && active-nav != NavDestination.player : Rectangle {
+            height: 64px;
             background: FluentTokens.bg-sidebar;
 
             Rectangle {
@@ -422,31 +682,44 @@ export component MainWindow inherits Window {
             }
 
             HorizontalLayout {
-                padding-left: 8px;
-                padding-right: 8px;
+                padding-left: 4px;
+                padding-right: 4px;
 
                 for item in [
-                    { dest: NavDestination.home, label: "Home", glyph: "⌂" },
-                    { dest: NavDestination.library, label: "Library", glyph: "▤" },
-                    { dest: NavDestination.playlists, label: "Playlists", glyph: "≡" },
-                    { dest: NavDestination.recent, label: "Recent", glyph: "◷" },
-                    { dest: NavDestination.settings, label: "Settings", glyph: "⚙" },
+                    { dest: NavDestination.home, label: "Home", icon: "home" },
+                    { dest: NavDestination.library, label: "Library", icon: "library" },
+                    { dest: NavDestination.playlists, label: "Playlists", icon: "playlists" },
+                    { dest: NavDestination.recent, label: "Recent", icon: "recent" },
+                    { dest: NavDestination.settings, label: "Settings", icon: "settings" },
                 ] : Rectangle {
                     horizontal-stretch: 1;
                     background: transparent;
 
                     VerticalLayout {
                         alignment: center;
-                        spacing: 2px;
-                        Text {
-                            text: item.glyph;
-                            font-size: 16px;
-                            color: root.active-nav == item.dest ? FluentTokens.accent : FluentTokens.text-secondary;
-                            horizontal-alignment: center;
+                        spacing: 3px;
+
+                        Rectangle {
+                            width: 48px;
+                            height: 26px;
+                            x: (parent.width - self.width) / 2;
+                            border-radius: FluentTokens.radius-pill;
+                            background: root.active-nav == item.dest ? FluentTokens.accent-container : transparent;
+
+                            AppIcon {
+                                name: item.icon;
+                                size: 17px;
+                                filled: root.active-nav == item.dest;
+                                icon-color: root.active-nav == item.dest ? FluentTokens.accent : FluentTokens.text-secondary;
+                                x: (parent.width - self.width) / 2;
+                                y: (parent.height - self.height) / 2;
+                            }
                         }
+
                         Text {
                             text: item.label;
                             font-size: 10px;
+                            font-weight: root.active-nav == item.dest ? 700 : 500;
                             color: root.active-nav == item.dest ? FluentTokens.accent : FluentTokens.text-secondary;
                             horizontal-alignment: center;
                         }
@@ -460,6 +733,95 @@ export component MainWindow inherits Window {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    // Floating Pill Mini-Player (Expanded & Medium Modes)
+    if root.mini-player-visible && !root.is-compact : FloatingIsland {
+        width: min(560px, max(280px, root.width - 110px));
+        x: root.width - self.width - 24px;
+        y: root.height - self.height - 24px;
+        is-compact: false;
+        title: root.media-title;
+        time-text: root.mini-player-time-text;
+        progress: root.mini-player-progress;
+        paused: root.playback-paused;
+        muted: root.playback-muted;
+        has-playlist: root.mini-player-has-playlist;
+        playlist-badge: root.mini-player-playlist-badge;
+        can-prev: root.mini-player-can-prev;
+        can-next: root.mini-player-can-next;
+        thumbnail: root.mini-player-thumbnail;
+        has-thumbnail: root.mini-player-has-thumbnail;
+
+        expand-clicked => {
+            root.active-nav = NavDestination.player;
+            root.navigate(NavDestination.player);
+        }
+        toggle-pause => { root.player-toggle-pause(); }
+        toggle-mute => { root.player-toggle-mute(); }
+        prev-clicked => { root.player-prev(); }
+        next-clicked => { root.player-next(); }
+        close-clicked => { root.mini-player-dismissed = true; }
+        context-menu-requested(mx, my) => {
+            root.open-mini-player-context-menu(self.absolute-position.x + mx, self.absolute-position.y + my);
+        }
+    }
+
+    // Medium-Mode Temporary Slide-Over Drawer
+    if root.is-medium && root.is-drawer-open && !root.is-fullscreen && root.active-nav != NavDestination.player : Rectangle {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        background: FluentTokens.scrim-light;
+
+        TouchArea {
+            clicked => {
+                root.is-drawer-open = false;
+                root.modal-visibility-changed();
+            }
+        }
+
+        Sidebar {
+            x: 0;
+            y: 0;
+            height: parent.height;
+            drawer-mode: true;
+            active-nav <=> root.active-nav;
+            video-count: root.video-count;
+            playlist-count: root.playlist-count;
+            can-go-back: root.can-go-back;
+            can-go-forward: root.can-go-forward;
+            navigate(dest) => {
+                root.is-drawer-open = false;
+                root.active-nav = dest;
+                root.navigate(dest);
+            }
+            open-url-clicked => {
+                root.is-drawer-open = false;
+                root.open-url-error = "";
+                root.show-open-url = true;
+                root.modal-visibility-changed();
+            }
+            search-clicked => {
+                root.is-drawer-open = false;
+                root.show-search = true;
+                root.search-query-changed("");
+                root.modal-visibility-changed();
+            }
+            go-back => {
+                root.is-drawer-open = false;
+                root.go-back();
+            }
+            go-forward => {
+                root.is-drawer-open = false;
+                root.go-forward();
+            }
+            close-drawer => {
+                root.is-drawer-open = false;
+                root.modal-visibility-changed();
             }
         }
     }
@@ -520,6 +882,25 @@ export component MainWindow inherits Window {
         }
         close => {
             root.show-search = false;
+            root.modal-visibility-changed();
+        }
+    }
+
+    if root.show-context-menu : ContextMenu {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        items: root.context-menu-items;
+        anchor-x: root.context-menu-x;
+        anchor-y: root.context-menu-y;
+        item-clicked(id, target) => {
+            root.show-context-menu = false;
+            root.modal-visibility-changed();
+            root.context-menu-action(id, target);
+        }
+        close => {
+            root.show-context-menu = false;
             root.modal-visibility-changed();
         }
     }
